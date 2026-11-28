@@ -111,6 +111,12 @@ the chart on a one-node [kind](https://kind.sigs.k8s.io/) cluster
    an event every half second, then checks that every acknowledged event
    was stored (`scripts/helm_smoke.py traffic`).
 
+The first run found a chart bug: the schema migrations run as a
+pre-install hook and read the chart's Secret, which Helm creates only after
+pre-install hooks, so a first install with chart-managed secrets hung. The
+Secret is now a hook too, created first. Like every hook it stays after
+`helm uninstall`; delete it by hand (or use `secrets.existingSecret`).
+
 It doesn't cover replicated ClickHouse, several nodes or real cloud
 clusters; those are open in the [enterprise plan](ENTERPRISE_PLAN.md).
 

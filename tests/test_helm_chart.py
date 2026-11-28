@@ -120,3 +120,13 @@ def test_the_kind_ci_values_render():
                          capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
     assert "image: logforge/api:local" in out.stdout and "lf-logforge-api" in out.stdout
+
+
+def test_the_secret_exists_before_the_migrations_hook_runs():
+    """Found by the kind install: the pre-install migrations Job reads the
+    chart's Secret, which Helm creates only after pre-install hooks."""
+    objs = render("secrets.jwtSecret=x")
+    secret = objs[("Secret", "t-logforge-secrets")]["metadata"]["annotations"]
+    job = objs[("Job", "t-logforge-migrations")]["metadata"]["annotations"]
+    assert "pre-install" in secret["helm.sh/hook"] and "pre-upgrade" in secret["helm.sh/hook"]
+    assert int(secret["helm.sh/hook-weight"]) < int(job.get("helm.sh/hook-weight", "0"))
