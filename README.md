@@ -1,10 +1,10 @@
 # Logforge
 
-[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
+[![License](https://img.shields.io/badge/License-BSL_1.1-blue.svg)](./LICENSING.md)
 [![CI](https://github.com/miteshpant/logforge/actions/workflows/ci.yml/badge.svg)](https://github.com/miteshpant/logforge/actions/workflows/ci.yml)
 [![API docs](https://img.shields.io/badge/API-OpenAPI%203.1-6BA539.svg)](./docs/api/openapi.yaml)
 
-**Logforge is an open-source, multi-tenant observability and SIEM platform.**
+**Logforge is a source-available, multi-tenant observability and SIEM platform, free in production up to 50 GB/day.**
 It ingests logs, metrics and traces, stores them in ClickHouse, lets you query
 them with a pipe-style query language, raises alerts, and runs Sigma detection
 rules (with MITRE ATT&CK tags) over incoming logs to produce security events.
@@ -14,7 +14,8 @@ rules (with MITRE ATT&CK tags) over incoming logs to produce security events.
 > detection rules, cases, threat intel, SSO/SCIM and the AI features (each with
 > a rule-based fallback) are live, tested in CI and benchmarked. What isn't done
 > yet is listed plainly in [Feature status](#feature-status) and
-> [docs/ROADMAP.md](./docs/ROADMAP.md).
+> [docs/ROADMAP.md](./docs/ROADMAP.md); where it's headed, in the
+> [enterprise plan](./docs/ENTERPRISE_PLAN.md).
 
 ## At a glance
 
@@ -412,6 +413,18 @@ Read [CONTRIBUTING.md](./CONTRIBUTING.md) for details, and see [docs/ROADMAP.md]
 
 ## License
 
-Logforge is licensed under the [Apache License 2.0](./LICENSE).
+Logforge is source-available under the [Business Source License 1.1](./LICENSE).
+In plain terms ([LICENSING.md](./LICENSING.md)):
 
+- **Free**: evaluation, development and testing at any scale, and production
+  use up to **50 GB/day** of ingest (30-day average), for one organization
+  and one tenant, not offered to others as a service. No key or
+  registration.
+- **Commercial license**: production above 50 GB/day, several tenants, or
+  offering Logforge to others (managed SIEM/SOC, MSSP, hosting, embedding).
+- **Each version becomes Apache 2.0** four years after its release.
+  Versions up to and including commit `b3d3fc0` were released under Apache
+  2.0 and stay under it.
+
+Contributions are accepted under the [Contributor License Agreement](./CLA.md).
 The vendored SigmaHQ rules in `apps/api/content/rules/` remain under the [Detection Rule License 1.1](./apps/api/content/rules/LICENSE).
