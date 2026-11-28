@@ -486,6 +486,15 @@ window.
   summary instead of every event. The partial hours at each end of the
   window are counted from the events, so the answer is exact. The response's
   `query_info.hourly_counts` says when this happened.
+- **Promoted attributes.** `attrs.outcome`, `attrs.duration_ms`,
+  `attrs.uri`, `attrs.country`, `attrs.method`, `attrs.bytes`,
+  `attrs.user_agent` and `attrs.query` are also stored as their own columns
+  (`apps/api/promoted_attrs.py`, migration 044), so reading them doesn't parse
+  each event's JSON. Queries use them automatically, with the same answers.
+  Events stored before an upgrade to 0.3 are read from the JSON until
+  `python scripts/materialize_promoted_attrs.py` has backfilled them (a few
+  minutes per column per 100 M events). To promote another key, add it to
+  `promoted_attrs.py` and a migration.
 - **Cost limit.** Before a query runs, the database estimates how many rows
   it will read. Each plan has a limit per query; a query over it is refused
   with a message. `POST /v1/query/estimate` (same body as `/query/logql`)

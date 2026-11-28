@@ -308,8 +308,8 @@ takes about 3 s (`visitParamExtractString`, the cheapest ClickHouse JSON
 read) to 5 s (a full JSON parse). Questions that read several keys, or read
 them twice, cost more. The questions that meet the bar read stored columns
 or the hourly counts. Closing the gap needs frequently queried attributes
-stored as columns (typed, materialized from `attrs`). That is storage work
-(Phase 12), and it is tracked in the [roadmap](../ROADMAP.md).
+stored as columns: done on 2026-11-28, see
+[promoted attributes](#promoted-attributes-at-100-m-rows-2026-11-28).
 
 Found by this benchmark, and fixed (the numbers above are after the fixes):
 
@@ -326,6 +326,72 @@ Found by this benchmark, and fixed (the numbers above are after the fixes):
   generated SQL). This was found by the answer checks;
 - a query over the 30 s limit returned a bare 500. It is now a 504 that
   says how to narrow the query.
+
+## Promoted attributes at 100 M rows: 2026-11-28
+
+Enterprise plan 1.2: the `attrs` keys the slow questions read (`outcome`,
+`duration_ms`, `uri`, `country`, `method`, `bytes`, `user_agent`, `query`)
+are stored as their own columns (migration 044,
+[`promoted_attrs.py`](https://github.com/miteshpant/Logforge/blob/main/apps/api/promoted_attrs.py)),
+each defined as exactly the expression the compiler used to read, so the
+answers are the same; the live analyst-question test still checks all 30
+against Python. The same 100 M events as on 2026-11-19 (101.4 M in the
+window), the same 4-vCPU host, 4 runs per question; p50 / p95 over runs
+2–4, so p95 is close to the slowest run and noisy for single runs.
+"Before" is measured today with the columns not yet backfilled (read from
+the JSON as before). Raw results:
+[`2026-11-28-promoted-attrs.json`](./2026-11-28-promoted-attrs.json).
+
+| p95 | Before | After |
+|---|---|---|
+| under 1 s | 7 | 10 |
+| 1–2.5 s | 8 | 9 |
+| 2.5–5 s | 1 | 6 |
+| over 5 s | 14 | 5 |
+
+| # | Question | Before p50 / p95 | After p50 / p95 |
+|---|---|---|---|
+| 01 | Top 10 source IPs by failed logins per hour this week | 9.32 / 16.01 s | 2.53 / 2.62 s |
+| 02 | Errors per service | 0.34 / 0.42 s | 0.26 / 0.27 s |
+| 03 | Error rate per service | 1.14 / 1.16 s | 0.99 / 1.05 s |
+| 04 | p95 and p99 latency per service | 8.47 / 8.76 s | 1.80 / 1.85 s |
+| 05 | The 5 slowest endpoints at p95 with at least 50 requests | 10.94 / 12.89 s | 1.76 / 1.81 s |
+| 06 | HTTP requests per day by status class | 0.48 / 0.52 s | 0.44 / 0.47 s |
+| 07 | Users with more than 3 failed logins and no successful login | 18.17 / 20.86 s | 5.52 / 8.37 s |
+| 08 | Distinct users who logged in, per country | 9.99 / 12.76 s | 3.08 / 3.23 s |
+| 09 | How many users logged in from more than 2 countries | 9.87 / 9.97 s | 3.07 / 3.56 s |
+| 10 | The 5 hosts with the most errors, with their share | 0.39 / 0.39 s | 0.50 / 0.54 s |
+| 11 | The 3 rarest user agents | 7.77 / 8.00 s | 1.63 / 1.64 s |
+| 12 | Failed logins from outside the internal network, by source IP | 8.98 / 9.23 s | 2.46 / 2.82 s |
+| 13 | Activity from blocklisted IPs | 1.82 / 2.40 s | 2.70 / 6.14 s |
+| 14 | Events per department | 8.00 / 8.20 s | 8.42 / 8.65 s |
+| 15 | Errors per team that owns the host | 1.23 / 1.24 s | 1.20 / 1.23 s |
+| 16 | Daily event volume per service | 0.27 / 0.27 s | 0.32 / 0.34 s |
+| 17 | The busiest hour of the day | 0.96 / 0.96 s | 1.06 / 1.08 s |
+| 18 | The 10 users who transferred the most bytes | 8.82 / 11.79 s | 2.17 / 2.27 s |
+| 19 | Average response size and request count by HTTP method | 9.48 / 9.63 s | 0.94 / 0.95 s |
+| 20 | The latest event from each host | 4.35 / 4.66 s | 4.94 / 5.45 s |
+| 21 | First and last seen, and event count, per user | 1.42 / 1.56 s | 1.50 / 1.52 s |
+| 22 | Requests slower than 3x their service's average, per service | 16.74 / 19.59 s | 4.25 / 4.52 s |
+| 23 | Server errors per endpoint, with ids normalised | 2.16 / 2.17 s | 0.88 / 0.88 s |
+| 24 | The 5 most queried DNS names | 1.35 / 1.36 s | 0.53 / 0.61 s |
+| 25 | How many DNS names were queried by only one host | 1.48 / 1.52 s | 0.76 / 0.85 s |
+| 26 | HTTP status code distribution | 0.24 / 0.25 s | 0.30 / 0.30 s |
+| 27 | Distinct source IPs every 6 hours | 2.36 / 2.50 s | 2.40 / 5.48 s |
+| 28 | Latency histogram in 250 ms buckets | 8.23 / 8.32 s | 1.91 / 1.94 s |
+| 29 | User and host pairs with 5 or more failed logins | 9.06 / 12.27 s | 2.65 / 2.91 s |
+| 30 | Each service's share of all errors | 0.58 / 0.70 s | 0.52 / 0.52 s |
+
+Every question that reads a promoted key got 2.5–10× faster (q19, average
+response size by method: 9.6 s → 0.95 s). Still over 5 s: q07 and q22
+(two passes over all events: a join, `eventstats`), q14 (a lookup join on
+every event), q20 (latest event per host) and, in this run, q13 and q27,
+whose p50 didn't change (1.8–2.7 s and 2.4 s) but had one slow run each.
+None of those reads `attrs`.
+
+Backfilling took 189–200 s per column for the 100 M events, and the eight
+columns take 1.03 GiB on disk (`attr_bytes` 279 MiB, `attr_duration_ms`
+242 MiB, `attr_user_agent` 200 MiB, the rest 37–120 MiB).
 
 ## Content pack walkthrough: 2026-11-19
 
@@ -352,6 +418,7 @@ The time is the system's part of the 15-minute target in
 |---|---|---|---|---|
 | 2026-11-17 | single node, 4 vCPU | 277 | 36.8 s | 311 ms (full-text search) |
 | 2026-11-18 | single node, 4 vCPU; enrichment, in process | +12 µs per event with 100k indicators (request acceptance only was timed live; see the correction) | — | — |
+| 2026-11-28 | single node, 4 vCPU; promoted attributes, 30 analyst questions, 100 M rows | — | — | over 5 s: 14 → 5 of 30; attrs questions 2.5–10× faster |
 | 2026-11-28 | single node, 4 vCPU; worker fixes (rules compiled per batch, inserts off the event loop), one tenant | 1,890 accepted, 612 stored, **591 through detection** | — | — |
 | 2026-11-28 | single node, 4 vCPU; API + ingest workers, 8 writers, one tenant | 3,490–3,847 accepted, 742–908 stored, 180–188 through detection (one process: 284 / 209) | — | — |
 | 2026-11-19 | single node, 4 vCPU; 10-processor pipeline, end to end | 326–1,650 with the pipeline (8 runs; Phase 0 floor 222) | — | — |

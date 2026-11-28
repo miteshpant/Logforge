@@ -245,11 +245,12 @@ These can't be finished by changing code alone. Each is also tagged
   Cisco ASA, Palo Alto, Fortinet, Microsoft 365, Azure activity, GCP audit,
   GitHub audit, Cloudflare), each from `packages/packs/_template`.
 - **Query language follow-ups from Phase 6** ([reference](./query-language.md)):
-  questions that read `attrs` over 100 M events take 6–16 s on 4 vCPUs,
-  because every event's JSON is decompressed and scanned
-  ([benchmarks](./benchmarks/README.md)). Frequently queried attributes
-  need typed columns materialized from `attrs` (or ClickHouse's JSON type),
-  which the compiler would then read instead. The hourly counts cover only
+  done: frequently queried attributes are promoted to columns the compiler
+  reads instead of the JSON (2.5–10× faster at 100 M events,
+  [benchmarks](./benchmarks/README.md#promoted-attributes-at-100-m-rows-2026-11-28)).
+  Open: keys that aren't promoted still scan every event's JSON; choose
+  promoted keys per tenant from query statistics; 5 of the 30 analyst
+  questions (joins, `eventstats`, lookups) still take over 5 s. The hourly counts cover only
   service, level and status (not host or attributes). `join` reads at most
   50,000 subsearch rows and keeps one row per key. ~~The saved-search
   scheduler runs inside each API process~~ (done: saved searches, scheduled

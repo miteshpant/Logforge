@@ -42,7 +42,7 @@ and [benchmarks](./benchmarks/README.md) (one 4-vCPU VM unless noted):
 |---|---|---|
 | Ingest | 277 events/s on one API, 731/s accepted on two replicas; 37 s until searchable under load | 50,000+ events/s per ingest node, linear scale-out; seconds to searchable |
 | Cost | 50 GB/day for a year modelled at $3,030/month, over its $2,000 target; compute (the API) is the cost | Under $0.10 per GB ingested, all in, at 1 TB/day |
-| Query | p95 133–323 ms for 30 analyst questions at 100 M rows; JSON-reading questions 6–16 s | Interactive (< 2 s p95) on 30 days of a 1 TB/day tenant |
+| Query | p95 133–323 ms for counts at 100 M rows; single-pass questions on promoted attributes 0.9–3.6 s (were 2.2–16 s); 5 of 30 questions still over 5 s | Interactive (< 2 s p95) on 30 days of a 1 TB/day tenant |
 | Detection | ~300 fixture-verified rules; correlation, sequences with `until`, alert correlation; backtests in 5–27 s over 100 M events | 1,500+ rules, measured coverage and false-positive rates on real customer data |
 | Data sources | JSON, OTLP, syslog, CEF; packs for Linux, nginx/Apache, CloudTrail, VPC Flow, Okta, Google Workspace, Windows/Sysmon, Kubernetes | 100+ sources with parsers, OCSF mapping, content and pull connectors |
 | Response | Playbooks with approvals; Slack, Teams, PagerDuty, Opsgenie, email, Jira, GitHub; containment only through your own webhook | Built-in containment for identity, cloud, EDR, firewall, email |
@@ -203,7 +203,8 @@ writes. Under load it is CPU-bound while ClickHouse idles.
 | Deliverable | State |
 |---|---|
 | 1.1 Ingest gateway and processing workers | Done: `LOGFORGE_ROLE` (`api`, `worker`, `all`); compose runs an `ingest-worker` service, Helm a worker Deployment with a PDB and an optional autoscaler; consumer-group timeouts sized for long batches. Partitions chosen by Kafka's key partitioner (was a per-process salted hash). On one 4-vCPU host, one tenant: accepted 284 → 3,490 events/s with no failed request. Profiled: rules compiled once per batch (Sigma stage 1.98 → 0.46 s per 500 events) and ClickHouse inserts moved off the worker's event loop: **591 events/s through detection** (was 188), detection 5 s behind storage ([runs](benchmarks/README.md#worker-fixes-2026-11-28)). **Open:** share correlation state so one tenant can use many workers (today one tenant is one partition, one worker); numbers on dedicated nodes |
-| 1.2 Query isolation | Done: per-tenant concurrent-query slots across replicas (Redis) with a 10 s queue then 429, `max_memory_usage` per query by plan, `lf-<tenant>-<uuid>` query ids, list and cancel running queries (API and a Cancel button). **Open:** ClickHouse 24, typed columns for hot attributes, per-tenant storage sizes, search at 1 TB/day |
+| 1.2 Query isolation | Done: per-tenant concurrent-query slots across replicas (Redis) with a 10 s queue then 429, `max_memory_usage` per query by plan, `lf-<tenant>-<uuid>` query ids, list and cancel running queries (API and a Cancel button). **Open:** ClickHouse 24, per-tenant storage sizes, search at 1 TB/day |
+| 1.2 Promoted attributes | Done: 8 hot `attrs` keys as MATERIALIZED columns (migration 044) defined as exactly the compiler's expression, read automatically; a backfill script. At 100 M rows, questions over 5 s: 14 → 5 of 30, attrs questions 2.5–10× faster ([run](benchmarks/README.md#promoted-attributes-at-100-m-rows-2026-11-28)). **Open:** choosing keys per tenant from query statistics; typed (numeric) columns; the 5 questions still over 5 s (joins, `eventstats`, lookups, latest per host) |
 
 ### Exit criteria
 

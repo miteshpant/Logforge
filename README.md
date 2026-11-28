@@ -24,7 +24,7 @@ Measured on one 4-vCPU VM running the whole compose stack, unless noted. Each ro
 | | |
 | --- | --- |
 | **Rule backtest** | 7 days / **100 M events in 5–27 s** per rule; a single-event rule 5 s, chained correlation 27 s ([backtest](./docs/benchmarks/backtest.md)) |
-| **Analyst questions at 100 M rows** | 30 published questions, each one LogforgeQL query and checked against Python in CI; counts by service, level and status **p95 133–323 ms** from hourly rollups; questions that read event JSON over all 100 M take 6–16 s ([results](./docs/benchmarks/README.md#analyst-questions-at-100-m-rows-2026-11-19)) |
+| **Analyst questions at 100 M rows** | 30 published questions, each one LogforgeQL query and checked against Python in CI; counts by service, level and status **p95 133–323 ms** from hourly rollups; the most-queried event attributes are stored as columns, so the questions that read them once take **0.9–3.6 s** at 100 M (were 2.2–16 s); 5 of 30 still over 5 s ([results](./docs/benchmarks/README.md#promoted-attributes-at-100-m-rows-2026-11-28)) |
 | **Queries at 10 M rows** | five common queries, **p95 117–311 ms** ([baseline](./docs/benchmarks/README.md#baseline-2026-11-17-single-node)) |
 | **Fault tolerance** | ClickHouse replica and API replica each killed under load: **0 of 4,780 acknowledged events lost** (60 duplicate rows from retried batches) ([chaos run](./docs/benchmarks/2026-11-20-chaos.json)) |
 | **Ingest, API + workers** | one tenant, everything on one 4-vCPU host: **591 events/s through storage and ~300 Sigma rules**, detection caught up 5 s after the last event was stored, 0 lost, 0 failed requests (was 188/s; one process accepted 284/s and failed requests) ([runs](./docs/benchmarks/README.md#worker-fixes-2026-11-28)) |

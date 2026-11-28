@@ -265,7 +265,7 @@ def test_function_results_are_single_operands():
 def test_an_attrs_field_is_parsed_once_in_the_common_case():
     """JSONHas + JSONExtractString parsed every row's JSON twice; reading the
     key and falling back only when it is empty parses it once."""
-    q = compile_("| stats count() by attrs.outcome")
+    q = compile_("| stats count() by attrs.team")  # not promoted: read from the JSON
     assert "JSONHas" not in q.sql
     assert q.sql.count("JSONExtractString(attrs, 'attrs'") >= 1  # the legacy envelope is still read
 

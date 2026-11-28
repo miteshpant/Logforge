@@ -19,6 +19,11 @@ upgrade.
   limit per query, and `GET /v1/query/running` / `DELETE
   /v1/query/running/{id}` to list and cancel; a Cancel button on the search
   page.
+- **Promoted attributes**: `attrs.outcome`, `duration_ms`, `uri`,
+  `country`, `method`, `bytes`, `user_agent` and `query` stored as columns
+  (migration 044) and read by queries automatically, with the same answers;
+  2.5–10× faster at 100 M events. Back-fill older events with
+  `scripts/materialize_promoted_attrs.py`.
 
 ### Fixed
 

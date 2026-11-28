@@ -96,13 +96,14 @@ def lookups(client) -> None:
 
 
 def run_questions(client, questions: List[Dict[str, Any]], repeats: int = 20,
-                  clock=time.perf_counter) -> Dict[str, Dict[str, Any]]:
+                  clock=time.perf_counter, window: Optional[Dict[str, str]] = None) -> Dict[str, Dict[str, Any]]:
+    window = window or {"since": "7d"}
     results = {}
     for q in questions:
         timings, info, rows = [], {}, None
         for _ in range(repeats):
             start = clock()
-            response = client.post("/v1/query/logql", {"query": q["query"], "since": "7d"})
+            response = client.post("/v1/query/logql", {"query": q["query"], **window})
             timings.append(clock() - start)
             info = response.get("query_info") or {}
             rows = response.get("total_count")
@@ -120,6 +121,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--batch", type=int, default=10_000_000)
     parser.add_argument("--repeats", type=int, default=20)
     parser.add_argument("--out")
+    parser.add_argument("--start", help="query this window (ISO) instead of the last 7 days, no seeding: "
+                                         "re-measure an existing dataset")
+    parser.add_argument("--end")
+    parser.add_argument("--only", help="comma-separated question ids")
     args = parser.parse_args(argv)
     email, password = os.getenv("BENCH_EMAIL"), os.getenv("BENCH_PASSWORD")
     if not email or not password:
@@ -127,8 +132,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
     client = login(args.api, email, password)
     tenant = client.tenant_id.replace("'", "")
-    have = int(clickhouse(f"SELECT count() FROM logs_raw_mt WHERE customer_id = '{tenant}' "
-                          f"AND ts >= now() - INTERVAL 7 DAY").strip() or 0)
+    if args.start:
+        window = {"start_time": args.start, "end_time": args.end}
+        span = f"ts >= parseDateTime64BestEffort('{args.start}') AND ts <= parseDateTime64BestEffort('{args.end}')"
+        args.rows = 0  # measure what is there
+    else:
+        window = {"since": "7d"}
+        span = "ts >= now() - INTERVAL 7 DAY"
+    have = int(clickhouse(f"SELECT count() FROM logs_raw_mt WHERE customer_id = '{tenant}' AND {span}").strip() or 0)
     seeded = 0
     while have + seeded < args.rows:
         n = min(args.batch, args.rows - have - seeded)
@@ -137,10 +148,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         seeded += n
         print(f"seeded {have + seeded:,} rows ({time.time() - began:.0f} s for {n:,})", flush=True)
     lookups(client)
-    total = int(clickhouse(f"SELECT count() FROM logs_raw_mt WHERE customer_id = '{tenant}' "
-                           f"AND ts >= now() - INTERVAL 7 DAY").strip())
-    results = run_questions(client, load_questions(), repeats=args.repeats)
-    report = {"rows_in_window": total, "repeats": args.repeats, "window": "7d", "questions": results}
+    total = int(clickhouse(f"SELECT count() FROM logs_raw_mt WHERE customer_id = '{tenant}' AND {span}").strip())
+    questions = [q for q in load_questions() if not args.only or q["id"] in args.only.split(",")]
+    results = run_questions(client, questions, repeats=args.repeats, window=window)
+    report = {"rows_in_window": total, "repeats": args.repeats, "window": window, "questions": results}
     for qid, r in results.items():
         print(f"{qid} p50 {r['p50_ms']:8.1f} ms  p95 {r['p95_ms']:8.1f} ms  first {r['first_ms']:8.1f} ms  "
               f"read {r['estimated_rows_read']}  {'(hourly counts) ' if r['hourly_counts'] else ''}{r['question']}")

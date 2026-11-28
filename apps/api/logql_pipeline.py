@@ -285,7 +285,12 @@ class Compiler:
                  f"ts <= {self.bind(self.end)}"]
         if text_search:
             where.append(f"msg LIKE {self.bind('%' + like_escape(text_search) + '%')}")
-        sql = f"SELECT * FROM {self.table} WHERE {' AND '.join(where)}"
+        import promoted_attrs
+
+        # `*` leaves out MATERIALIZED columns: name the promoted ones so later
+        # stages can read them (ClickHouse drops the ones a query doesn't use).
+        extra = "".join(f", {c}" for c in promoted_attrs.columns_of(self.table))
+        sql = f"SELECT *{extra} FROM {self.table} WHERE {' AND '.join(where)}"
         return Scope(sql=sql, cols={}, open=True, events=True, real=set(LOG_COLUMNS))
 
     def rollup_base(self) -> Scope:
@@ -327,6 +332,12 @@ class Compiler:
         try:
             if is_complex_field(name):
                 field_name = validate_field(name)
+                import promoted_attrs
+
+                # A promoted key has its own column holding exactly this value.
+                promoted = promoted_attrs.column_for(field_name, self.table)
+                if promoted:
+                    return Col(promoted, STR, json_text="attrs")
                 return Col(f"({complex_field_sql(field_name, self.bind_hint)})", STR,
                            json_text="attrs" if field_name.startswith("attrs.") else None)
             validate_field(name)
