@@ -34,6 +34,23 @@ paths:
       summary: Health Check
       tags:
       - Health
+  /health/consumers:
+    get:
+      description: 'Liveness of an ingest worker''s Kafka consumers: 503 when one has stopped
+
+        progressing with messages waiting (the Helm chart restarts the pod), 200
+
+        otherwise, including in a process that runs no consumers.'
+      operationId: consumers_check_health_consumers_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+      summary: Consumers Check
+      tags:
+      - Health
   /health/detailed:
     get:
       description: Detailed health check with comprehensive metrics and diagnostics
