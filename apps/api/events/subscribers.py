@@ -94,6 +94,20 @@ def load_event_config():
 EVENT_CONFIG = load_event_config()
 
 
+def group_timeouts() -> Dict[str, int]:
+    """Consumer-group timeouts (ms), from LOGFORGE_KAFKA_* (the defaults suit
+    ingest workers that process large batches)."""
+    def ms(name: str, default: int) -> int:
+        return int(os.getenv(name, default))
+
+    return {
+        "session_timeout_ms": ms("LOGFORGE_KAFKA_SESSION_TIMEOUT_MS", 45000),
+        "heartbeat_interval_ms": ms("LOGFORGE_KAFKA_HEARTBEAT_INTERVAL_MS", 3000),
+        "rebalance_timeout_ms": ms("LOGFORGE_KAFKA_REBALANCE_TIMEOUT_MS", 60000),
+        "max_poll_interval_ms": ms("LOGFORGE_KAFKA_MAX_POLL_INTERVAL_MS", 300000),
+    }
+
+
 @dataclass
 class SubscriberConfig:
     """Configuration for event subscribers"""
@@ -225,6 +239,12 @@ class KafkaEventSubscriber(EventSubscriber):
             max_poll_records=consumer_config.get("max_poll_records", 500),
             fetch_min_bytes=consumer_config.get("fetch_min_bytes", 1),
             fetch_max_wait_ms=consumer_config.get("fetch_max_wait_ms", 500),
+            # Ingest workers spend whole seconds on a large batch (pipelines,
+            # detection) on this event loop. With aiokafka's 10 s default
+            # session, a busy member missed heartbeats, was dropped and
+            # rejoined; with two or more workers the group never finished
+            # rebalancing and nothing was stored. Generous, configurable limits:
+            **group_timeouts(),
             value_deserializer=lambda m: json.loads(m.decode('utf-8'))
         )
 
@@ -609,14 +629,15 @@ class EventSubscriberManager:
         if self.is_started:
             return
 
-        # Register default subscribers
+        # Register default subscribers: those of this process's role
+        # (LOGFORGE_ROLE, process_role.py); all of them by default.
         if kafka_available:
-            self.register_subscriber("usage_subscriber", KafkaEventSubscriber)
-            self.register_subscriber("alert_subscriber", KafkaEventSubscriber)
-            self.register_subscriber("log_subscriber", KafkaEventSubscriber)
-            self.register_subscriber("tenant_subscriber", KafkaEventSubscriber)
-            self.register_subscriber("ui_subscriber", KafkaEventSubscriber)
-            self.register_subscriber("system_subscriber", KafkaEventSubscriber)
+            from process_role import runs_subscriber
+
+            for name in ("usage_subscriber", "alert_subscriber", "log_subscriber",
+                         "tenant_subscriber", "ui_subscriber", "system_subscriber"):
+                if runs_subscriber(name):
+                    self.register_subscriber(name, KafkaEventSubscriber)
 
         # Mock subscriber registration removed - using only real Kafka subscribers
 

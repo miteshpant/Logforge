@@ -37,15 +37,14 @@ These can't be finished by changing code alone. Each is also tagged
 
 ## Bugs and gaps
 
-- **Sustained ingest is slow: 277 events/s, 37 s until searchable**
-  (the measured numbers on dedicated nodes are **Blocked:** dedicated
-  hardware)
-  ([benchmarks](./benchmarks/README.md)). A single 1,000-event batch takes
-  60–95 ms, but under sustained load the API container is CPU-bound (~100%)
-  while ClickHouse idles, and requests slow to seconds. Profile the ingest
-  path, move post-ingest work (normalisation, detection) out of the
-  request-serving process into separate workers, and run the API with
-  multiple workers instead of a single `--reload` process.
+- **Sustained ingest on one host: 1,884 events/s stored** (was 277; the
+  measured numbers on dedicated nodes are **Blocked:** dedicated hardware)
+  ([benchmarks](./benchmarks/README.md#ingest-workers-2026-11-28)). Done:
+  ingest processing runs in separate workers (`LOGFORGE_ROLE=worker`), and
+  the API only queues it, accepting 2,922 events/s with no failed requests.
+  Open: profile the worker's hot path (normalisation and ~300 detection
+  rules per event), move detection into its own consumer group, and measure
+  searchable latency under that load.
 - ~~**The normalizer maps `hostname` onto the DNS `query` field**~~: done;
   the mapping is gone and the detection evaluation in CI still passes.
 - **Detection engine follow-ups from Phase 1**

@@ -1,0 +1,50 @@
+{
+  "date": "2026-11-28",
+  "what": "POST /v1/ingest/logs/batch, 8 concurrent writers, 500-event batches, ~45 s; stored = rows in logs_raw_mt for the run",
+  "machine": "4 vCPUs, every service (API, workers, ClickHouse, Redpanda, Redis) on one host",
+  "command": "python tests/bench/ingest_bench.py --writers 8 --seconds 45 --api-replicas 1",
+  "runs": {
+    "all_in_one": {
+      "writers": 8,
+      "batch": 500,
+      "api_replicas": 1,
+      "seconds_sending": 54.6,
+      "accepted_events": 15500,
+      "failed_requests": 8,
+      "accepted_per_second": 284,
+      "request_bytes": 3519106,
+      "stored_events": 15500,
+      "seconds_until_stored": 74.2,
+      "stored_per_second": 209,
+      "machine": "4 vCPUs, every service on one host"
+    },
+    "api_plus_1_worker": {
+      "writers": 8,
+      "batch": 500,
+      "api_replicas": 1,
+      "seconds_sending": 45.6,
+      "accepted_events": 147000,
+      "failed_requests": 0,
+      "accepted_per_second": 3225,
+      "request_bytes": 33517084,
+      "stored_events": 147000,
+      "seconds_until_stored": 96.1,
+      "stored_per_second": 1530,
+      "machine": "4 vCPUs, every service on one host"
+    },
+    "api_plus_2_workers": {
+      "writers": 8,
+      "batch": 500,
+      "api_replicas": 1,
+      "seconds_sending": 45.9,
+      "accepted_events": 134000,
+      "failed_requests": 0,
+      "accepted_per_second": 2922,
+      "request_bytes": 30545121,
+      "stored_events": 134000,
+      "seconds_until_stored": 71.1,
+      "stored_per_second": 1884,
+      "machine": "4 vCPUs, every service on one host"
+    }
+  }
+}

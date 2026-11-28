@@ -198,6 +198,12 @@ writes. Under load it is CPU-bound while ClickHouse idles.
   drill (restore a region from object storage) run monthly.
 - **Autoscaling** of gateways and workers on lag and CPU.
 
+**Status (2026-11-28):**
+
+| Deliverable | State |
+|---|---|
+| 1.1 Ingest gateway and processing workers | Done: `LOGFORGE_ROLE` (`api`, `worker`, `all`); compose runs an `ingest-worker` service, Helm a worker Deployment with a PDB and an optional autoscaler; consumer-group timeouts sized for long batches. On one 4-vCPU host: **209 → 1,884 events/s stored** ([run](benchmarks/2026-11-28-ingest-workers.json)). **Open:** separate detection workers with shared correlation state; profiling the hot path |
+
 ### Exit criteria
 
 - 100,000 events/s sustained for 24 hours on a published hardware spec, with

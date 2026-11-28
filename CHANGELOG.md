@@ -7,6 +7,18 @@ upgrade.
 
 ## [Unreleased]
 
+### Added
+
+- **Separate ingest workers** (`LOGFORGE_ROLE=api|worker|all`): an
+  `ingest-worker` service in compose and a worker Deployment in Helm
+  (`worker.*`); the API only queues ingest. 209 → 1,884 events/s stored on
+  one 4-vCPU host.
+
+### Fixed
+
+- Consumer-group timeouts sized for long batches (`LOGFORGE_KAFKA_*`): two
+  or more workers no longer rebalance without end.
+
 ## [0.2.0] - unreleased
 
 The first tagged release, and the first under the Business Source License

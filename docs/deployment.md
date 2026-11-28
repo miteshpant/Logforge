@@ -44,6 +44,41 @@ does the work and the others skip it. If Redis is down, every replica runs
 every tick, which can send a report or a search's alert twice. The hourly
 retention job is a CronJob in Kubernetes instead (one runner per cluster).
 
+## API and ingest workers
+
+The API container runs in one of three roles (`LOGFORGE_ROLE`):
+
+| Role | Does | Scale on |
+|---|---|---|
+| `api` | HTTP API and ingest gateway: authenticates, meters and queues ingest to Redpanda (answering once the broker has it), queries, the UIs' live streams, schedulers | requests |
+| `worker` | ingest processing: consumes the ingest, alert and usage topics, runs pipelines and detection, writes to ClickHouse | ingest volume (up to 10 replicas: the log topic's partitions) |
+| `all` | both, in one process (the default for a bare `uvicorn main:app`) | |
+
+The compose stack and the Helm chart run `api` and `worker` separately
+(`worker.replicas`, default 2, with an optional autoscaler); Helm's
+`worker.enabled=false` goes back to one `all` process. Scale workers in
+compose with `docker compose up -d --scale ingest-worker=3`.
+
+Splitting them keeps ingest processing from competing with the API for CPU:
+in one process, sustained ingest made the API CPU-bound (requests slowed to
+seconds and some failed) while ClickHouse idled. Kafka delivers each batch to
+one worker of the consumer group; a worker that stops mid-batch leaves it
+uncommitted, so another worker processes it, and storage deduplicates
+(migration 038).
+
+Measured on one 4-vCPU host with everything else on it: one process stored
+209 events/s; the API with two workers stored **1,884/s** and accepted
+2,922/s, with no request failing ([benchmarks](benchmarks/README.md#ingest-workers-2026-11-28)).
+
+Workers process large batches for whole seconds, so the consumer-group
+limits are generous: `LOGFORGE_KAFKA_SESSION_TIMEOUT_MS` (45000),
+`LOGFORGE_KAFKA_HEARTBEAT_INTERVAL_MS` (3000),
+`LOGFORGE_KAFKA_REBALANCE_TIMEOUT_MS` (60000) and
+`LOGFORGE_KAFKA_MAX_POLL_INTERVAL_MS` (300000). With aiokafka's 10 s
+default, two workers kept dropping out of the group and nothing was stored.
+
+The HA compose below still runs its two API replicas as `all`.
+
 ## The HA compose
 
 ```bash

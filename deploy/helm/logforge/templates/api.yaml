@@ -35,6 +35,7 @@ spec:
           envFrom: [{configMapRef: {name: {{ include "logforge.fullname" . }}-config}}]
           env:
             {{- include "logforge.apiEnv" . | nindent 12 }}
+            - {name: LOGFORGE_ROLE, value: {{ ternary "api" "all" .Values.worker.enabled | quote }}}
             {{- with .Values.api.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

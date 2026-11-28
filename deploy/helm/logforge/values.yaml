@@ -40,6 +40,27 @@ api:
   # Spread replicas across nodes, so losing a node loses one replica.
   topologySpread: true
 
+# Ingest processing (docs/deployment.md#api-and-ingest-workers): consumes what
+# the API queues in Redpanda (pipelines, detection, writes to ClickHouse).
+# Scale on load; at most the log topic's partitions (10) are busy at once.
+worker:
+  enabled: true        # false: the API pods process ingest themselves (role all)
+  replicas: 2
+  resources:
+    requests: {cpu: "1", memory: 1Gi}
+    limits: {memory: 2Gi}
+  podDisruptionBudget:
+    minAvailable: 1
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+  extraEnv: []
+  nodeSelector: {}
+  tolerations: []
+  topologySpread: true
+
 ui:
   enabled: true
   replicas: 2

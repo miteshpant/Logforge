@@ -90,3 +90,19 @@ def test_a_commercial_license_is_mounted_from_a_secret():
     assert pod["volumes"] == [{"name": "license", "secret": {"secretName": "logforge-license"}}]
     free = render("secrets.jwtSecret=x")[("Deployment", "t-logforge-api")]["spec"]["template"]["spec"]
     assert "volumes" not in free and "LOGFORGE_LICENSE_FILE" not in {e["name"] for e in free["containers"][0]["env"]}
+
+
+def test_ingest_workers_run_beside_the_api():
+    objs = render("secrets.jwtSecret=x")
+    api = objs[("Deployment", "t-logforge-api")]["spec"]["template"]["spec"]["containers"][0]
+    worker_dep = objs[("Deployment", "t-logforge-worker")]
+    worker = worker_dep["spec"]["template"]["spec"]["containers"][0]
+    role = lambda c: {e["name"]: e.get("value") for e in c["env"]}["LOGFORGE_ROLE"]  # noqa: E731
+    assert (role(api), role(worker)) == ("api", "worker")
+    assert worker_dep["spec"]["replicas"] == 2 and worker["image"] == api["image"]
+    assert ("PodDisruptionBudget", "t-logforge-worker") in objs
+    single = render("secrets.jwtSecret=x", "worker.enabled=false")
+    assert ("Deployment", "t-logforge-worker") not in single
+    assert role(single[("Deployment", "t-logforge-api")]["spec"]["template"]["spec"]["containers"][0]) == "all"
+    scaled = render("secrets.jwtSecret=x", "worker.autoscaling.enabled=true")
+    assert scaled[("HorizontalPodAutoscaler", "t-logforge-worker")]["spec"]["maxReplicas"] == 10

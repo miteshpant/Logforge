@@ -47,6 +47,34 @@ That is the likely bottleneck; it has not been profiled yet. Profiling the
 ingest path, moving detection to separate workers and running the API with
 multiple workers are tracked in [ROADMAP.md](../ROADMAP.md).
 
+### Ingest workers: 2026-11-28
+
+Phase 1.1 of the [enterprise plan](../ENTERPRISE_PLAN.md): the API only
+accepts and queues ingest (`LOGFORGE_ROLE=api`); separate workers
+(`LOGFORGE_ROLE=worker`) consume it, run pipelines and detection and write to
+ClickHouse. 8 concurrent writers, 500-event batches, ~45 s, on the same
+4-vCPU host as everything else (`tests/bench/ingest_bench.py --writers 8
+--seconds 45`). Raw results:
+[`2026-11-28-ingest-workers.json`](./2026-11-28-ingest-workers.json).
+
+| Setup | Accepted | Stored | Events | Failed requests | Until all stored |
+|---|---|---|---|---|---|
+| One process (`all`) | 284/s | 209/s | 15,500 | 8 | 74 s |
+| API + 1 worker | 3,225/s | 1,530/s | 147,000 | 0 | 96 s |
+| API + 2 workers | 2,922/s | **1,884/s** | 134,000 | 0 | 71 s |
+
+Every accepted event was stored in each run. The API now answers as soon as
+the broker has the batch, so it accepts ~10× more; storage is limited by the
+workers, which share the 4 vCPUs with the API, ClickHouse and Redpanda, so a
+second worker on the same host adds ~25%, not 2×. Scaling out needs more
+cores, not more replicas on one host.
+
+The first two-worker run stored nothing: each worker spends seconds on a
+large batch on its event loop, missed aiokafka's 10 s session timeout, was
+dropped from the consumer group and rejoined, and the group never stopped
+rebalancing. The consumer now uses a 45 s session, 60 s rebalance and 300 s
+poll limit (`LOGFORGE_KAFKA_*`), and this run is with that fix.
+
 ### Query latency
 
 | Query | 1 M rows p50 / p95 | 10 M rows p50 / p95 |
@@ -269,6 +297,7 @@ The time is the system's part of the 15-minute target in
 |---|---|---|---|---|
 | 2026-11-17 | single node, 4 vCPU | 277 | 36.8 s | 311 ms (full-text search) |
 | 2026-11-18 | single node, 4 vCPU; enrichment, in process | +12 µs per event with 100k indicators (request acceptance only was timed live; see the correction) | — | — |
+| 2026-11-28 | single node, 4 vCPU; API + 2 ingest workers, 8 writers | 2,922 accepted, 1,884 stored (one process: 284 / 209) | — | — |
 | 2026-11-19 | single node, 4 vCPU; 10-processor pipeline, end to end | 326–1,650 with the pipeline (8 runs; Phase 0 floor 222) | — | — |
 | 2026-11-19 | single node, 4 vCPU; search-time extraction, 10 M rows | — | — | rex 1.19×, parse 1.22×, json 0.66× of the ingest-time field |
 | 2026-11-19 | single node, 4 vCPU; 30 analyst questions, 100 M rows, 7 days | — | — | p95 < 1 s for 8 of 30 (counts and stored columns); 6–16 s for the 13 that read `attrs` over all 100 M events |
