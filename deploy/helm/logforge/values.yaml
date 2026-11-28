@@ -89,6 +89,13 @@ secrets:
   s3AccessKey: ""
   s3SecretKey: ""
 
+license:
+  # A commercial license (LICENSING.md): a Secret holding the signed file under
+  # the key `license.json`, e.g.
+  #   kubectl create secret generic logforge-license --from-file=license.json=acme.license.json
+  # Empty: the free tier (production up to 50 GB/day, one tenant).
+  existingSecret: ""
+
 retention:
   # One runner per cluster: the API replicas don't run it.
   schedule: "17 * * * *"

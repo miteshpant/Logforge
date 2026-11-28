@@ -15,6 +15,7 @@ import {
   Activity
 } from 'lucide-react'
 import { apiRequest, fetchTenantStats } from '@/lib/api'
+import LicenseCard from '@/components/LicenseCard'
 
 interface PlatformStat {
   title: string
@@ -85,10 +86,12 @@ export default function AdminDashboard() {
         setLoading(true)
         
         // Use actual APIs from the user story
-        const [healthData, tenantStatsData, usageData] = await Promise.all([
+        const month = new Date().toISOString().slice(0, 7)
+        const [healthData, tenantStatsData, licenseData, billsData] = await Promise.all([
           apiRequest('/health').catch(e => ({ status: 'error', services: {} })),
           apiRequest('/v1/tenants/stats').catch(e => ({ total_tenants: 0, active_tenants: 0 })),
-          apiRequest('/v1/analytics/usage-trends').catch(e => ({ total_revenue: 0, total_data: '0TB' }))
+          apiRequest('/v1/admin/license').catch(e => null),
+          apiRequest(`/v1/admin/billing/bills?limit=2000&period=${month}`).catch(e => null)
         ])
         
         // Only update state if component is still mounted
@@ -97,9 +100,15 @@ export default function AdminDashboard() {
         const totalTenants = tenantStatsData.total_tenants || 0
         const activeTenants = tenantStatsData.active_tenants || 0
         
-        // Calculate uptime from health data
+        // API health, from the health check
         const isHealthy = healthData.status === 'healthy'
-        const uptime = isHealthy ? '99.97%' : 'Degraded'
+        // Real numbers only: the ingest meter (last 30 days) and this month's bills.
+        const ingestedGb = licenseData ? licenseData.usage.daily.reduce((t: number, d: any) => t + d.gb, 0) : null
+        const billed = billsData
+          ? Object.entries(billsData.totals as Record<string, number>)
+              .map(([c, t]) => new Intl.NumberFormat('en-US', { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(t))
+              .join(' + ') || '$0'
+          : 'Unavailable'
 
         setPlatformStats([
           {
@@ -109,21 +118,21 @@ export default function AdminDashboard() {
             icon: Users
           },
           {
-            title: "Monthly Revenue", 
-            value: usageData.total_revenue ? `$${usageData.total_revenue.toLocaleString()}` : '$0',
-            description: "Platform monthly revenue",
+            title: "Billed this month",
+            value: billed,
+            description: "Bills generated for this month",
             icon: DollarSign
           },
           {
-            title: "Total Data Ingested",
-            value: usageData.total_data || '0TB',
-            description: "Platform data volume",
+            title: "Ingested, last 30 days",
+            value: ingestedGb === null ? 'Unavailable' : ingestedGb >= 1024 ? `${(ingestedGb / 1024).toFixed(2)} TB` : `${ingestedGb.toFixed(2)} GB`,
+            description: "Measured by the ingest meter",
             icon: Database
           },
           {
-            title: "System Uptime",
-            value: uptime,
-            description: "Platform operational status",
+            title: "API status",
+            value: isHealthy ? 'Healthy' : 'Degraded',
+            description: "From the API health check",
             icon: Activity
           }
         ])
@@ -197,6 +206,9 @@ export default function AdminDashboard() {
           })
         )}
       </div>
+
+      {/* Free tier and license (LICENSING.md) */}
+      <LicenseCard />
 
       {/* Navigation Grid */}
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">

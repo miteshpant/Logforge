@@ -78,3 +78,15 @@ def test_autoscaling_and_ingress():
     paths = [p["path"] for p in objs[("Ingress", "t-logforge")]["spec"]["rules"][0]["http"]["paths"]]
     assert paths == ["/v1", "/health", "/"]
     assert ("CronJob", "t-logforge-backup") not in objs
+
+
+def test_a_commercial_license_is_mounted_from_a_secret():
+    objs = render("secrets.jwtSecret=x", "license.existingSecret=logforge-license")
+    pod = objs[("Deployment", "t-logforge-api")]["spec"]["template"]["spec"]
+    container = pod["containers"][0]
+    env = {e["name"]: e.get("value") for e in container["env"]}
+    assert env["LOGFORGE_LICENSE_FILE"] == "/etc/logforge/license/license.json"
+    assert container["volumeMounts"] == [{"name": "license", "mountPath": "/etc/logforge/license", "readOnly": True}]
+    assert pod["volumes"] == [{"name": "license", "secret": {"secretName": "logforge-license"}}]
+    free = render("secrets.jwtSecret=x")[("Deployment", "t-logforge-api")]["spec"]["template"]["spec"]
+    assert "volumes" not in free and "LOGFORGE_LICENSE_FILE" not in {e["name"] for e in free["containers"][0]["env"]}

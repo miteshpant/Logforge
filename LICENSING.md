@@ -38,12 +38,17 @@ after first contact), or contact the maintainer through GitHub.
 
 ## How ingest is measured
 
-Ingest is the size of the data Logforge receives for storage: log, metric,
-trace and event payloads as received by the ingest endpoints, before
-compression, summed over all tenants of a deployment. Logforge meters it
-already: the admin UI's Usage page and `GET /v1/usage/...` show it per day.
-Data you drop before it reaches Logforge (in a shipper or collector) doesn't
-count. Data an ingest pipeline drops after it arrives does.
+Ingest is the size of the data Logforge accepts for storage: the bodies of
+successful requests to the ingest endpoints (`/v1/ingest/...`, and the trace
+and metric ingest endpoints), counted after gzip decompression so the number
+doesn't depend on a shipper's compression, summed over all tenants of a
+deployment. Refused and failed requests don't count. Data you drop before it
+reaches Logforge (in a shipper or collector) doesn't count; data an ingest
+pipeline drops after it arrives does.
+
+Logforge meters this itself, per tenant and day (`ingest_meter_mt`), and the
+admin UI's home page shows the 30-day average, the busiest day and the
+number of tenants against the limits (`GET /v1/admin/license`).
 
 The average is the total over 30 consecutive days divided by 30, so a
 one-day spike above 50 GB is fine as long as the month stays under the limit.
@@ -74,8 +79,18 @@ free tier, yes. Selling or hosting it for others needs a commercial license.
 (`apps/api/assets/fonts/`), and third-party dependencies, each under its own
 license.
 
-**Is there a license check in the product?** No. The free tier works on
-trust; the Usage page shows your ingest so you can see where you stand.
+**Is there a license check in the product?** It shows, it never stops. The
+admin UI's home page shows your usage against the free tier (or your
+commercial license), and above a limit, or with a license that is expiring,
+expired or invalid, it says so there and in the API's log once a day.
+Ingest, search, detection and response carry on regardless. Nothing is sent
+anywhere: there is no phone-home.
+
+**How do I install a commercial license?** It's a signed file. Point
+`LOGFORGE_LICENSE_FILE` at it (or put its JSON in `LOGFORGE_LICENSE`) and
+restart the API. With Helm, put it in a Secret under the key `license.json`
+and set `license.existingSecret`. It's checked offline against the licensor's
+public key.
 
 ## Contributing
 

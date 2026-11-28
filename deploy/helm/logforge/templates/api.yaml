@@ -38,6 +38,13 @@ spec:
             {{- with .Values.api.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
+            {{- if .Values.license.existingSecret }}
+            - {name: LOGFORGE_LICENSE_FILE, value: /etc/logforge/license/license.json}
+            {{- end }}
+          {{- if .Values.license.existingSecret }}
+          volumeMounts:
+            - {name: license, mountPath: /etc/logforge/license, readOnly: true}
+          {{- end }}
           readinessProbe:
             httpGet: {path: /health, port: http}
             periodSeconds: 5
@@ -55,6 +62,11 @@ spec:
           whenUnsatisfiable: ScheduleAnyway
           labelSelector:
             matchLabels: {{- include "logforge.selector" $sel | nindent 14 }}
+      {{- end }}
+      {{- if .Values.license.existingSecret }}
+      volumes:
+        - name: license
+          secret: {secretName: {{ .Values.license.existingSecret | quote }}}
       {{- end }}
       {{- with .Values.api.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}

@@ -615,6 +615,12 @@ async def lifespan(app):
     from ingest_pipeline import start_ingest_pipeline
     await start_ingest_pipeline()
 
+    # Ingest metering for the free tier (LICENSING.md): flushed every minute.
+    import ingest_meter
+    ingest_meter.start()
+    import licensing
+    licensing.start()
+
     logger.info("Logforge API server started successfully")
 
     yield
@@ -631,6 +637,11 @@ async def lifespan(app):
         logger.warning(f"Failed to stop storage quota sync service: {str(e)}")
 
     # Shutdown write buffer service (flushes remaining logs)
+    try:
+        import ingest_meter
+        await asyncio.to_thread(ingest_meter.flush_now)
+    except Exception as e:
+        logger.warning(f"Failed to flush the ingest meter: {str(e)}")
     try:
         from services.write_buffer_service import shutdown_write_buffer
         await shutdown_write_buffer()

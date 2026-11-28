@@ -75,6 +75,11 @@ app = FastAPI(
 # Decode gzip-compressed request bodies (shippers compress batches), with the
 # decompressed size capped at the request body limit. Registered first, so it
 # is innermost: auth and the compressed-size check run before it.
+# The ingest meter (free tier, LICENSING.md) is innermost of all: it counts
+# the decompressed body and reads the tenant the auth middleware resolved.
+from ingest_meter import IngestMeterMiddleware
+app.add_middleware(IngestMeterMiddleware)
+
 from request_decompression import RequestDecompressionMiddleware
 app.add_middleware(RequestDecompressionMiddleware)
 

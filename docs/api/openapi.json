@@ -9153,6 +9153,30 @@
         ]
       }
     },
+    "/v1/admin/license": {
+      "get": {
+        "description": "Free-tier usage (30-day average ingest, tenants) and the commercial\nlicense, if any (LICENSING.md). Informational: nothing is ever stopped.",
+        "operationId": "license_status_v1_admin_license_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response License Status V1 Admin License Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "License Status",
+        "tags": [
+          "Platform admin"
+        ]
+      }
+    },
     "/v1/admin/quotas/check-and-reset": {
       "post": {
         "description": "Manually trigger quota reset check (admin operation)",
