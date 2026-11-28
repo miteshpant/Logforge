@@ -61,6 +61,7 @@ nav:
   - API reference: https://miteshpant.github.io/Logforge/api/
   - Roadmap:
       - Roadmap: ROADMAP.md
+      - Enterprise plan: ENTERPRISE_PLAN.md
       - Platform roadmap: PLATFORM_ROADMAP.md
   - Quality:
       - Benchmarks: benchmarks/README.md

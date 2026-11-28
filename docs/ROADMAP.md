@@ -7,6 +7,9 @@ knowledge of the system.
 
 The long-range product plan (phased path to a unified, AI-assisted security
 and observability platform) is in [PLATFORM_ROADMAP.md](./PLATFORM_ROADMAP.md).
+Where it goes next, to an enterprise product (scale, data coverage,
+response, enterprise readiness, MSSP), is in the
+[enterprise plan](./ENTERPRISE_PLAN.md).
 This file lists the short, claimable tasks.
 
 A full code analysis (architecture, security, quality, priorities) is in
