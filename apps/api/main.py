@@ -129,6 +129,8 @@ app.add_middleware(
 
 # Include all routers
 app.include_router(health_router, tags=["Health"])
+from security_txt import router as security_txt_router  # noqa: E402
+app.include_router(security_txt_router)
 app.include_router(ingestion_router, tags=["Ingestion"])
 app.include_router(lookups_router)
 app.include_router(searches_router)

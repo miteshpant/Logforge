@@ -138,6 +138,19 @@ adopt. **Duration:** 1–2 months. **Overlaps everything else.**
 what they may do; a release can be installed, upgraded and verified
 (`cosign verify`) by someone who isn't the maintainer.
 
+**Status (2026-11-28):**
+
+| Deliverable | State |
+|---|---|
+| License, CLA | Done ([LICENSING.md](https://github.com/miteshpant/Logforge/blob/main/LICENSING.md), [CLA.md](https://github.com/miteshpant/Logforge/blob/main/CLA.md)). **Open:** legal review by a lawyer |
+| Free-tier visibility | Done: ingest meter (decompressed bytes of successful ingest, per tenant and day), license status on the admin home page and `GET /v1/admin/license`, a daily log notice; never stops anything |
+| Commercial license | Done: Ed25519-signed files verified offline, `scripts/license_tool.py`, Helm `license.existingSecret`. **Open:** the licensor generates the key pair offline and adds the public key to `apps/api/license_keys.py` |
+| Releases | Done: one version (0.2.0) checked in CI, CHANGELOG, release notes from it, the migrations image built and signed, SBOMs; [releases and upgrades](releases.md). **Open:** pushing the first tag (`v0.2.0`) |
+| Upgrades | Done: additive-migration policy enforced by a test; CI re-applies the schema to a migrated database. **Open:** an upgrade test from the previous release's images once there is one; a rolling-upgrade test on a cluster (Phase 1.3) |
+| Security of the product | Done: [SECURITY.md](https://github.com/miteshpant/Logforge/blob/main/SECURITY.md) with response times, safe harbor, scope; `/.well-known/security.txt` on the API and both UIs. **Open:** a paid bug bounty |
+| Support | Done: [SUPPORT.md](https://github.com/miteshpant/Logforge/blob/main/SUPPORT.md) (community, and commercial severities and response times). **Open:** enabling GitHub Discussions; a support inbox |
+| Brand | Policy done ([TRADEMARKS.md](https://github.com/miteshpant/Logforge/blob/main/TRADEMARKS.md)). **Open:** registering the trademark |
+
 ## Phase 1: Scale
 
 **Goal:** ingest and query at enterprise volume, at a cost per GB well under

@@ -407,7 +407,7 @@ Contributions are welcome! Here is the short version:
 2. Make your change, add tests, and regenerate the OpenAPI spec if you touched the API.
 3. **Open a pull request against `main`.** `main` is protected: every change needs a passing CI run and an approving review from a maintainer, and nobody pushes to it directly.
 
-Read [CONTRIBUTING.md](./CONTRIBUTING.md) for details, and see [docs/ROADMAP.md](./docs/ROADMAP.md) for concrete, scoped tasks, including good first issues. Please follow the [Code of Conduct](./CODE_OF_CONDUCT.md). Report security issues privately as described in [SECURITY.md](./SECURITY.md).
+Read [CONTRIBUTING.md](./CONTRIBUTING.md) for details ([CHANGELOG](./CHANGELOG.md), [support](./SUPPORT.md), [releases and upgrades](./docs/releases.md), [trademarks](./TRADEMARKS.md)), and see [docs/ROADMAP.md](./docs/ROADMAP.md) for concrete, scoped tasks, including good first issues. Please follow the [Code of Conduct](./CODE_OF_CONDUCT.md). Report security issues privately as described in [SECURITY.md](./SECURITY.md).
 
 ---
 

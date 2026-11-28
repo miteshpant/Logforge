@@ -909,6 +909,7 @@ class UnifiedAuthMiddleware(BaseHTTPMiddleware):
         self.public_endpoints = [
             "/",
             "/health",
+            "/.well-known/security.txt",
             # ENH-019: Prometheus scrape target. Reports no tenant-identifying
             # data; expected to be restricted at the ingress.
             "/metrics",

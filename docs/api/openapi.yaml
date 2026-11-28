@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   description: Open Observability + SIEM Platform API
   title: Logforge API
-  version: 0.1.0
+  version: 0.2.0
 servers:
 - description: Local Docker Compose stack
   url: http://localhost:7080
@@ -17475,6 +17475,10 @@ components:
         timestamp:
           format: date-time
           title: Timestamp
+          type: string
+        version:
+          default: ''
+          title: Version
           type: string
       required:
       - status
