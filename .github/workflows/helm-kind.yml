@@ -1,0 +1,76 @@
+# Enterprise plan 1.3: install the Helm chart on a real (kind) cluster, check
+# that ingest flows end to end, then upgrade it under traffic and check that
+# nothing acknowledged is lost. Everything runs on the one GitHub runner.
+name: Helm on kind
+
+on:
+  pull_request:
+    paths: ["deploy/helm/**", "apps/api/**", "infra/docker/clickhouse/**", "scripts/helm_smoke.py", ".github/workflows/helm-kind.yml"]
+  push:
+    # main, and agent branches (no pull request yet), when what it tests changed
+    branches: [main, "claude/**"]
+    paths: ["deploy/helm/**", "apps/api/**", "infra/docker/clickhouse/**", "scripts/helm_smoke.py", ".github/workflows/helm-kind.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+
+      - name: Create the cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: logforge
+
+      - name: Build the images and load them into kind
+        run: |
+          docker compose -f infra/docker/compose.yml build api minio
+          docker build -f infra/docker/clickhouse/Dockerfile.migrations -t logforge/migrations:ci infra/docker/clickhouse
+          kind load docker-image logforge/api:local logforge/minio:local logforge/migrations:ci --name logforge
+
+      - name: Dependencies (test-only, single replicas)
+        run: |
+          kubectl create configmap clickhouse-config --from-file=infra/docker/clickhouse/config.d/s3_storage.xml
+          kubectl create configmap clickhouse-users --from-file=infra/docker/clickhouse/users.d/archive_access.xml
+          kubectl create configmap checks --from-file=scripts/helm_smoke.py --from-file=scripts/bootstrap_demo.py
+          kubectl apply -f deploy/helm/ci/deps.yaml
+          kubectl wait --for=condition=available deployment --all --timeout=300s
+
+      - name: Install the chart
+        run: helm install lf deploy/helm/logforge -f deploy/helm/ci/values-kind.yaml --wait --timeout 15m
+
+      - name: Ingest and query back
+        run: |
+          sed -e 's/NAME/smoke/' -e 's/MODE_ARGS/[smoke]/' deploy/helm/ci/check-job.yaml | kubectl apply -f -
+          kubectl wait --for=condition=complete job/smoke --timeout=600s || { kubectl logs job/smoke; exit 1; }
+          kubectl logs job/smoke
+
+      - name: Rolling upgrade under traffic
+        run: |
+          sed -e 's/NAME/traffic/' -e 's/MODE_ARGS/[traffic, --seconds, "240"]/' deploy/helm/ci/check-job.yaml | kubectl apply -f -
+          sleep 20
+          # A new pod template rolls every API and worker pod; the
+          # pre-upgrade hook re-applies the migrations first.
+          helm upgrade lf deploy/helm/logforge -f deploy/helm/ci/values-kind.yaml \
+            --set-string 'api.extraEnv[0].name=CI_ROLL,api.extraEnv[0].value=2' \
+            --set-string 'worker.extraEnv[0].name=CI_ROLL,worker.extraEnv[0].value=2' --wait --timeout 15m
+          kubectl wait --for=condition=complete job/traffic --timeout=600s || { kubectl logs job/traffic; exit 1; }
+          kubectl logs job/traffic | tee traffic.json
+          # The bar: no acknowledged event lost. Requests refused while pods
+          # roll are reported (a shipper retries them), not failed on.
+          python3 -c "import json,sys; r=json.loads(open('traffic.json').read().strip().splitlines()[-1]); print(r); sys.exit(0 if r['stored'] >= r['acknowledged'] > 0 else 1)"
+
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl get pods -o wide
+          kubectl describe pods | tail -200
+          for d in lf-logforge-api lf-logforge-worker clickhouse redpanda; do echo "== $d"; kubectl logs deployment/$d --tail=150 || true; done
+          kubectl logs job/lf-logforge-migrations --tail=100 || true

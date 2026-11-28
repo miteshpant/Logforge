@@ -86,6 +86,34 @@ default, two workers kept dropping out of the group and nothing was stored.
 
 The HA compose below still runs its two API replicas as `all`.
 
+**A stalled worker is restarted.** A worker's liveness probe is
+`/health/consumers`: it fails when the consume loop has ended, or when an
+assigned partition has messages waiting and the worker's position hasn't
+moved for `LOGFORGE_CONSUMER_STALL_SECONDS` (default 300). Kubernetes then
+restarts the pod and its partitions move to another worker. (A worker was
+once seen holding a partition, idle, after a rebalance; it didn't recur in
+testing, and this makes it recover on its own if it does.)
+
+## Helm in CI
+
+Every pull request that touches the API, the chart or the schema installs
+the chart on a one-node [kind](https://kind.sigs.k8s.io/) cluster
+(`.github/workflows/helm-kind.yml`):
+
+1. builds the API, migrations and MinIO images and loads them into kind;
+2. starts test-only ClickHouse, Redpanda, Redis and MinIO
+   (`deploy/helm/ci/deps.yaml`, single replicas, no persistence);
+3. `helm install` with `deploy/helm/ci/values-kind.yaml` (2 API pods, 2
+   workers), the migrations hook creating the schema;
+4. inside the cluster, bootstraps a tenant, ingests 50 events and waits
+   until a query returns all of them (`scripts/helm_smoke.py smoke`);
+5. `helm upgrade` that rolls every API and worker pod while a client ingests
+   an event every half second, then checks that every acknowledged event
+   was stored (`scripts/helm_smoke.py traffic`).
+
+It doesn't cover replicated ClickHouse, several nodes or real cloud
+clusters; those are open in the [enterprise plan](ENTERPRISE_PLAN.md).
+
 ## The HA compose
 
 ```bash

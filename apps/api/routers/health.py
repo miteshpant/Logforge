@@ -170,6 +170,23 @@ async def liveness_check():
     }
 
 
+@router.get("/health/consumers")
+async def consumers_check():
+    """Liveness of an ingest worker's Kafka consumers: 503 when one has stopped
+    progressing with messages waiting (the Helm chart restarts the pod), 200
+    otherwise, including in a process that runs no consumers."""
+    import dependencies
+
+    manager = getattr(dependencies, "event_subscriber_manager", None)
+    stuck: list = []
+    for subscriber in (getattr(manager, "subscribers", None) or {}).values():
+        if hasattr(subscriber, "stalled"):
+            stuck += await subscriber.stalled()
+    if stuck:
+        raise HTTPException(status_code=503, detail={"stalled": stuck})
+    return {"status": "progressing", "timestamp": datetime.now(timezone.utc).isoformat()}
+
+
 @router.get("/")
 async def root():
     """Root endpoint with basic info"""

@@ -167,8 +167,39 @@ class KafkaEventSubscriber(EventSubscriber):
         from .offsets import OffsetTracker
 
         self._offsets = OffsetTracker() if config.commit_after_processing else None
+        self._progress: Dict[tuple, tuple] = {}  # (topic, partition) -> (position, since)
 
         logger.info("KafkaEventSubscriber initialized", subscriber=config.name)
+
+    async def stalled(self, after_s: Optional[float] = None, now: Optional[float] = None) -> List[str]:
+        """What keeps this consumer from progressing: its consume loop ended, or
+        an assigned partition has unread messages and its position hasn't moved
+        for `after_s` seconds (LOGFORGE_CONSUMER_STALL_SECONDS, default 300).
+        The worker's liveness probe restarts the pod when this isn't empty: a
+        worker was once seen holding a partition, idle, after a rebalance."""
+        import time
+
+        if not self.consumer or not self.is_started:
+            return []
+        if self._consumer_task is not None and self._consumer_task.done():
+            return [f"{self.config.name}: consume loop ended"]
+        after_s = float(os.getenv("LOGFORGE_CONSUMER_STALL_SECONDS", "300")) if after_s is None else after_s
+        now = time.monotonic() if now is None else now
+        stuck = []
+        for tp in list(self.consumer.assignment()):
+            key = (tp.topic, tp.partition)
+            try:
+                position = await self.consumer.position(tp)
+            except Exception:
+                continue
+            highwater = self.consumer.highwater(tp)
+            seen = self._progress.get(key)
+            if highwater is None or position >= highwater or seen is None or seen[0] != position:
+                self._progress[key] = (position, now)
+                continue
+            if now - seen[1] >= after_s:
+                stuck.append(f"{tp.topic}[{tp.partition}] at {position} of {highwater} for {int(now - seen[1])} s")
+        return stuck
 
     def register_handler(self, handler: EventHandler):
         """Register an event handler"""

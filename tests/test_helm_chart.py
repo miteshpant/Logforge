@@ -106,3 +106,17 @@ def test_ingest_workers_run_beside_the_api():
     assert role(single[("Deployment", "t-logforge-api")]["spec"]["template"]["spec"]["containers"][0]) == "all"
     scaled = render("secrets.jwtSecret=x", "worker.autoscaling.enabled=true")
     assert scaled[("HorizontalPodAutoscaler", "t-logforge-worker")]["spec"]["maxReplicas"] == 10
+
+
+def test_a_stalled_worker_fails_its_liveness_probe():
+    worker = render("secrets.jwtSecret=x")[("Deployment", "t-logforge-worker")]["spec"]["template"]["spec"]["containers"][0]
+    assert worker["livenessProbe"]["httpGet"]["path"] == "/health/consumers"
+    assert worker["readinessProbe"]["httpGet"]["path"] == "/health"
+
+
+def test_the_kind_ci_values_render():
+    """deploy/helm/ci/values-kind.yaml (.github/workflows/helm-kind.yml)."""
+    out = subprocess.run([HELM, "template", "lf", str(CHART), "-f", str(CHART.parent / "ci" / "values-kind.yaml")],
+                         capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    assert "image: logforge/api:local" in out.stdout and "lf-logforge-api" in out.stdout

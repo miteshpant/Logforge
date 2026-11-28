@@ -1,0 +1,21 @@
+# Runs scripts/helm_smoke.py inside the cluster, against the API Service
+# (a port-forward would break when the upgrade replaces its pod).
+# The workflow fills in NAME and MODE_ARGS.
+apiVersion: batch/v1
+kind: Job
+metadata: {name: NAME}
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: check
+          image: logforge/api:local
+          imagePullPolicy: Never
+          command: [python, /checks/helm_smoke.py]
+          args: MODE_ARGS
+          env:
+            - {name: LOGFORGE_API_URL, value: "http://lf-logforge-api:8080"}
+          volumeMounts: [{name: checks, mountPath: /checks}]
+      volumes: [{name: checks, configMap: {name: checks}}]

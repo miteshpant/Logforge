@@ -1,0 +1,28 @@
+# The chart on a one-node kind cluster in CI (.github/workflows/helm-kind.yml),
+# against deploy/helm/ci/deps.yaml. Images are built in the job and loaded
+# into kind, never pulled.
+image:
+  api: {repository: logforge/api, tag: local, pullPolicy: Never}
+  migrations: {repository: logforge/migrations, tag: ci, pullPolicy: Never}
+api:
+  replicas: 2
+  resources: {requests: {cpu: 100m, memory: 512Mi}, limits: {memory: 1536Mi}}
+worker:
+  replicas: 2
+  resources: {requests: {cpu: 100m, memory: 512Mi}, limits: {memory: 1536Mi}}
+ui:
+  enabled: false
+clickhouse:
+  host: clickhouse
+  replicated: false
+  cluster: ""
+redpanda: {brokers: "redpanda:9092"}
+redis: {host: redis}
+objectStorage: {endpoint: "http://minio:9000"}
+secrets:
+  jwtSecret: ci-only-jwt-secret-not-used-anywhere-else
+  clickhousePassword: ci-clickhouse-pass
+  s3AccessKey: minio
+  s3SecretKey: ci-minio-secret
+backup:
+  enabled: false

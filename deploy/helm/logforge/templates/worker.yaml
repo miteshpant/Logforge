@@ -45,10 +45,13 @@ spec:
           readinessProbe:
             httpGet: {path: /health, port: http}
             periodSeconds: 10
+          # /health/consumers fails when a Kafka consumer holds partitions with
+          # messages waiting and hasn't moved for LOGFORGE_CONSUMER_STALL_SECONDS
+          # (300): the pod is restarted and its partitions go to another worker.
           livenessProbe:
-            httpGet: {path: /health, port: http}
+            httpGet: {path: /health/consumers, port: http}
             initialDelaySeconds: 60
-            periodSeconds: 10
+            periodSeconds: 30
             failureThreshold: 6
           resources: {{- toYaml .Values.worker.resources | nindent 12 }}
       {{- if .Values.worker.topologySpread }}
