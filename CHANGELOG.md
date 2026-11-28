@@ -1,0 +1,64 @@
+# Changelog
+
+All notable changes, per release. Versions follow [semantic
+versioning](https://semver.org/); see [docs/releases.md](docs/releases.md)
+for what that means before 1.0, which versions are supported, and how to
+upgrade.
+
+## [Unreleased]
+
+## [0.2.0] - unreleased
+
+The first tagged release, and the first under the Business Source License
+1.1 ([LICENSING.md](LICENSING.md)).
+
+### License
+
+- **Source-available under BSL 1.1**: free for evaluation and development,
+  and in production up to 50 GB/day of ingest (30-day average) for one
+  organization and one tenant; a commercial license beyond that; each version
+  becomes Apache 2.0 four years after release. Code up to commit `b3d3fc0`
+  stays under Apache 2.0.
+- Contributions under a Contributor License Agreement ([CLA.md](CLA.md)).
+
+### Added
+
+- **Ingest metering and license status**: ingest per tenant and day
+  (migration 043), the free-tier position and any commercial license on the
+  admin home page (`GET /v1/admin/license`); signed, offline-verified license
+  files (`scripts/license_tool.py`, Helm `license.existingSecret`). Nothing
+  is ever stopped.
+- **Admin console**: billing (bills across tenants, an idempotent monthly
+  run, bill PDFs, feature rates), features by plan, support tickets
+  (migration 042).
+- **Support** page for tenant members, with answers delivered to the bell.
+- **Compliance evidence report** for SOC 2 and ISO 27001.
+- **Detection**: sequence `until` rules; correlations over alerts with a
+  shipped "3+ techniques on one host" rule.
+- **Cases**: @mention and assignment notifications (migration 041), SLA
+  targets per tenant (039), merge and split in the UI, create a case from the
+  SIEM dashboard and Centrum.
+- **Playbooks**: conditional steps, parallel groups, 400-day run history
+  (040).
+- **Access**: MFA (035), data scopes for traces, metrics and alerts, field
+  masking (037); Centrum shows each role only what it can read.
+- **Exactly-once log storage** (038), per-tick scheduler leases across
+  replicas, Unicode PDFs, metric unit conversion.
+- A single version across the API, UIs and Helm chart, on `/health`.
+
+### Changed
+
+- Next.js 15.5 and React 19 for both UIs.
+- `POST /v1/query/advanced` needs `logs:read`; `/v1/stream/alerts` needs
+  `alerts:read`, `/v1/stream/security` `security:read`.
+- Legacy Enterprise RBAC, OIDC-config, MFA-setup and integrations routes
+  answer 410 Gone, naming their successors.
+
+### Fixed
+
+- Cross-tenant tenant reads; concurrent ClickHouse session errors; lost
+  quota increments; NLQ injection paths; the admin billing helpers that called
+  routes that didn't exist; a merge picker that hid its button.
+
+Everything before this release, Phases 0 to 14 of the
+[platform roadmap](docs/PLATFORM_ROADMAP.md), is described there.

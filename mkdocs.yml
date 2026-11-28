@@ -53,6 +53,7 @@ nav:
   - Entities and UEBA: entities.md
   - Storage and retention: storage.md
   - Deployment and backups: deployment.md
+  - Releases and upgrades: releases.md
   - Response automation: response.md
   - Enterprise access: enterprise.md
   - Platform administration: admin.md

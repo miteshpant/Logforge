@@ -64,11 +64,13 @@ logger = structlog.get_logger()
 config = load_config()
 setup_logging(config)
 
+from version import __version__  # noqa: E402
+
 # Create FastAPI app with lifespan management
 app = FastAPI(
     title="Logforge API",
     description="Open Observability + SIEM Platform API",
-    version="0.1.0",
+    version=__version__,
     lifespan=lifespan
 )
 

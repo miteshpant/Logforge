@@ -55,6 +55,9 @@ def _get_circuit_breaker_status() -> Dict[str, Any]:
     except ImportError:
         return {"error": "Module not available"}
 
+from version import __version__  # noqa: E402
+
+
 @router.get("/health", response_model=HealthResponse)
 async def health_check():
     """Real health check endpoint with actual service connectivity tests"""
@@ -65,7 +68,8 @@ async def health_check():
         return HealthResponse(
             status=health_status["status"],
             timestamp=health_status["timestamp"],
-            services=health_status["services"]
+            services=health_status["services"],
+            version=__version__,
         )
     except Exception as e:
         # If health service itself fails, return unhealthy status
@@ -78,7 +82,8 @@ async def health_check():
                 "clickhouse": "unknown",
                 "storage": "unknown",
                 "error": f"Health service failed: {str(e)}"
-            }
+            },
+            version=__version__,
         )
 
 @router.get("/health/detailed")
@@ -170,7 +175,7 @@ async def root():
     """Root endpoint with basic info"""
     return {
         "message": "Logforge API - Advanced observability and SIEM platform",
-        "version": "1.0.0",
+        "version": __version__,
         "docs": "/docs",
         "features": [
             "Multi-format log ingestion",

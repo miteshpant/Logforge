@@ -289,6 +289,7 @@ class HealthResponse(BaseModel):
     status: str
     timestamp: datetime
     services: Dict[str, str]
+    version: str = ""
 
 class QueryResponse(BaseModel):
     """Log query response"""
