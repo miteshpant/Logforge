@@ -202,7 +202,7 @@ writes. Under load it is CPU-bound while ClickHouse idles.
 
 | Deliverable | State |
 |---|---|
-| 1.1 Ingest gateway and processing workers | Done: `LOGFORGE_ROLE` (`api`, `worker`, `all`); compose runs an `ingest-worker` service, Helm a worker Deployment with a PDB and an optional autoscaler; consumer-group timeouts sized for long batches. On one 4-vCPU host: **209 → 1,884 events/s stored** ([run](benchmarks/2026-11-28-ingest-workers.json)). **Open:** separate detection workers with shared correlation state; profiling the hot path |
+| 1.1 Ingest gateway and processing workers | Done: `LOGFORGE_ROLE` (`api`, `worker`, `all`); compose runs an `ingest-worker` service, Helm a worker Deployment with a PDB and an optional autoscaler; consumer-group timeouts sized for long batches. Partitions chosen by Kafka's key partitioner (was a per-process salted hash). On one 4-vCPU host, one tenant: accepted 284 → 3,490 events/s with no failed request; stored 209 → 908/s; **188/s through detection**, which is the limit ([run](benchmarks/2026-11-28-ingest-workers.json)). **Open:** profile the Sigma stage; share correlation state so one tenant can use many workers (today one tenant is one partition, one worker) |
 | 1.2 Query isolation | Done: per-tenant concurrent-query slots across replicas (Redis) with a 10 s queue then 429, `max_memory_usage` per query by plan, `lf-<tenant>-<uuid>` query ids, list and cancel running queries (API and a Cancel button). **Open:** ClickHouse 24, typed columns for hot attributes, per-tenant storage sizes, search at 1 TB/day |
 
 ### Exit criteria

@@ -66,9 +66,16 @@ one worker of the consumer group; a worker that stops mid-batch leaves it
 uncommitted, so another worker processes it, and storage deduplicates
 (migration 038).
 
-Measured on one 4-vCPU host with everything else on it: one process stored
-209 events/s; the API with two workers stored **1,884/s** and accepted
-2,922/s, with no request failing ([benchmarks](benchmarks/README.md#ingest-workers-2026-11-28)).
+Measured on one 4-vCPU host with everything else on it, one tenant: the
+single process accepted 284 events/s and failed requests; the API with
+workers accepted **3,490/s** with none failing, stored 908/s, and detection
+kept up at ~190/s ([benchmarks](benchmarks/README.md#ingest-workers-2026-11-28)).
+
+**One tenant uses one worker.** Events are keyed by tenant, so all of a
+tenant's batches go to one partition and one worker, which holds that
+tenant's correlation state. More workers process more tenants at once; they
+don't speed up a single tenant (yet: sharing correlation state is open in
+the [enterprise plan](ENTERPRISE_PLAN.md)).
 
 Workers process large batches for whole seconds, so the consumer-group
 limits are generous: `LOGFORGE_KAFKA_SESSION_TIMEOUT_MS` (45000),

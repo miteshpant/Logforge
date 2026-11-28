@@ -1,6 +1,6 @@
 {
   "date": "2026-11-28",
-  "what": "POST /v1/ingest/logs/batch, 8 concurrent writers, 500-event batches, ~45 s; stored = rows in logs_raw_mt for the run",
+  "what": "POST /v1/ingest/logs/batch, 8 concurrent writers, 500-event batches, ~45 s, one tenant. stored = rows in logs_raw_mt; fully processed = also through detection (~300 Sigma rules and correlation), when the consumer group's lag reached 0.",
   "machine": "4 vCPUs, every service (API, workers, ClickHouse, Redpanda, Redis) on one host",
   "command": "python tests/bench/ingest_bench.py --writers 8 --seconds 45 --api-replicas 1",
   "runs": {
@@ -18,6 +18,43 @@
       "stored_per_second": 209,
       "machine": "4 vCPUs, every service on one host"
     },
+    "api_plus_1_worker": {
+      "writers": 8,
+      "batch": 500,
+      "api_replicas": 1,
+      "seconds_sending": 45.5,
+      "accepted_events": 175000,
+      "failed_requests": 0,
+      "accepted_per_second": 3847,
+      "request_bytes": 39918206,
+      "stored_events": 175000,
+      "seconds_until_stored": 235.7,
+      "stored_per_second": 742,
+      "machine": "4 vCPUs, every service on one host",
+      "seconds_after_stored_until_detection_caught_up": 735,
+      "seconds_until_fully_processed": 970.7,
+      "fully_processed_per_second": 180
+    },
+    "api_plus_2_workers": {
+      "writers": 8,
+      "batch": 500,
+      "api_replicas": 1,
+      "seconds_sending": 45.8,
+      "accepted_events": 160000,
+      "failed_requests": 0,
+      "accepted_per_second": 3490,
+      "request_bytes": 36489040,
+      "stored_events": 160000,
+      "seconds_until_stored": 176.2,
+      "stored_per_second": 908,
+      "machine": "4 vCPUs, every service on one host",
+      "seconds_after_stored_until_detection_caught_up": 673,
+      "seconds_until_fully_processed": 849.2,
+      "fully_processed_per_second": 188
+    }
+  },
+  "superseded": {
+    "note": "Measured before the partitioning fix: the publisher chose partitions with Python's per-process salted hash(), so one tenant's events were spread over several partitions and workers (and its correlation state split between them). These overstated what more workers give one tenant.",
     "api_plus_1_worker": {
       "writers": 8,
       "batch": 500,
