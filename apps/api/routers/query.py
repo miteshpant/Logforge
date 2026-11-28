@@ -2,6 +2,7 @@
 Advanced query API endpoints - M2 core functionality
 """
 
+from contextlib import asynccontextmanager
 import json
 import os
 import re
@@ -302,8 +303,9 @@ async def advanced_query_logs(query_request: AdvancedQueryRequest, customer_id: 
                 customer_id=customer_id
             )
         
-        # Execute advanced query
-        result = await query_engine.execute_query(query_request)
+        # Execute advanced query, in one of the tenant's query slots
+        async with query_slot(customer_id, "advanced", "", None, query_request.timeout_seconds) as ticket:
+            result = await query_engine.execute_query(query_request, extra_settings=ticket.settings)
         
         # Cache the result for future use (5 minutes TTL)
         await get_query_service().cache_query_result(
@@ -322,6 +324,7 @@ async def advanced_query_logs(query_request: AdvancedQueryRequest, customer_id: 
     except QueryFieldError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
+        raise_for_isolation(e)
         raise internal_error(e, "Advanced query failed")
 
 @router.post("/query/logql")
@@ -378,12 +381,16 @@ async def logql_query(
             raise HTTPException(status_code=500, detail="Query engine not initialized")
 
         query_request = build_query_request(payload, customer_id)
-        result = await query_engine.execute_query(query_request)
+        async with query_slot(customer_id, "logql", query_text, request_body.get("query_id"),
+                              query_request.timeout_seconds) as ticket:
+            result = await query_engine.execute_query(query_request, extra_settings=ticket.settings)
 
         result.customer_id = customer_id
         response = result.model_dump(mode="json")
         # LF-022: echo the effective window so callers see what was scanned.
         response["time_range"] = _time_range_payload(start, end)
+        response.setdefault("query_info", {})
+        response["query_info"] = {**(response["query_info"] or {}), "query_id": ticket.query_id}
         return response
 
     except HTTPException:
@@ -391,10 +398,38 @@ async def logql_query(
     except QueryFieldError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
+        raise_for_isolation(e)
         raise internal_error(e, "LogQL query failed")
 
 
 PIPELINE_QUERY_TIMEOUT_SECONDS = int(os.getenv("LOGFORGE_PIPELINE_QUERY_TIMEOUT_SECONDS", "30"))
+
+
+@asynccontextmanager
+async def query_slot(customer_id: str, kind: str, text: str = "", client_query_id: Optional[str] = None,
+                     timeout_seconds: int = PIPELINE_QUERY_TIMEOUT_SECONDS):
+    """One of the tenant's query slots (query_isolation): 429 with Retry-After
+    when the plan's concurrent queries are all running past the queue time."""
+    import query_isolation
+
+    try:
+        async with query_isolation.slot(customer_id, kind=kind, text=text, client_query_id=client_query_id,
+                                        lease_seconds=int(timeout_seconds) + 30) as ticket:
+            yield ticket
+    except query_isolation.QueryBusy as busy:
+        raise HTTPException(status_code=429, detail=str(busy), headers={"Retry-After": str(busy.retry_after)})
+
+
+def raise_for_isolation(e: BaseException, what: str = "query") -> None:
+    """A cancelled query is 409 and one over its memory limit 400, each with what to do."""
+    import query_isolation
+
+    if query_isolation.matches(e, query_isolation.CANCELLED):
+        raise HTTPException(status_code=409, detail=f"The {what} was cancelled.")
+    if query_isolation.matches(e, query_isolation.MEMORY):
+        raise HTTPException(status_code=400, detail=(
+            f"The {what} needed more memory than your plan allows for one query. Narrow the time range, "
+            "filter first, or group by fewer or lower-cardinality fields."))
 
 
 def _check_variables(variables: Any) -> Dict[str, Any]:
@@ -429,7 +464,8 @@ async def _lookup_metas(customer_id: str, query_text: str) -> Dict[str, Any]:
 
 
 async def execute_pipeline_text(query_text: str, customer_id: str, start: datetime, end: datetime,
-                                variables: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                                variables: Optional[Dict[str, Any]] = None,
+                                client_query_id: Optional[str] = None) -> Dict[str, Any]:
     """Compile a pipeline query and run it: {"rows", "columns", "result_type", "truncated"}.
 
     The tenant is bound into the innermost SELECT by the compiler, so no stage
@@ -458,9 +494,11 @@ async def execute_pipeline_text(query_text: str, customer_id: str, start: dateti
             raise HTTPException(status_code=500, detail="Query engine not initialized")
         settings = {"readonly": 2, "max_execution_time": PIPELINE_QUERY_TIMEOUT_SECONDS,
                     "max_bytes_to_read": AdvancedQueryEngine.DEFAULT_MAX_BYTES_TO_READ}
-        result = await asyncio.to_thread(pattern_query.run, query_engine.client, base, mode, customer_id, start, end,
-                                         settings, lookups)
-        return {**result, "estimated_rows": None, "rollup": False}
+        async with query_slot(customer_id, "logql", query_text, client_query_id) as ticket:
+            result = await asyncio.to_thread(pattern_query.run, query_engine.client, base, mode, customer_id, start,
+                                             end, {**settings, **ticket.settings}, lookups)
+        return {**result, "estimated_rows": None, "rollup": False, "query_id": ticket.query_id,
+                "queued_ms": ticket.waited_ms}
 
     lookups = await _lookup_metas(customer_id, query_text)
     try:
@@ -482,8 +520,10 @@ async def execute_pipeline_text(query_text: str, customer_id: str, start: dateti
         "max_execution_time": PIPELINE_QUERY_TIMEOUT_SECONDS,
         "max_bytes_to_read": AdvancedQueryEngine.DEFAULT_MAX_BYTES_TO_READ,
     }
-    result = await asyncio.to_thread(execute, query_engine.client, compiled, settings)
-    return {**result, "estimated_rows": estimated, "rollup": compiled.rollup}
+    async with query_slot(customer_id, "logql", query_text, client_query_id) as ticket:
+        result = await asyncio.to_thread(execute, query_engine.client, compiled, {**settings, **ticket.settings})
+    return {**result, "estimated_rows": estimated, "rollup": compiled.rollup, "query_id": ticket.query_id,
+            "queued_ms": ticket.waited_ms}
 
 
 async def validate_pipeline_text(query_text: str, customer_id: str,
@@ -525,10 +565,12 @@ async def run_pipeline_query(query_text: str, request_body: Dict[str, Any], cust
 
     began = time.time()
     try:
-        result = await execute_pipeline_text(query_text, customer_id, start, end, variables)
+        result = await execute_pipeline_text(query_text, customer_id, start, end, variables,
+                                             client_query_id=request_body.get("query_id"))
     except HTTPException:
         raise
     except Exception as e:
+        raise_for_isolation(e)
         if "TIMEOUT_EXCEEDED" in str(e) or "Code: 159." in str(e):
             raise HTTPException(status_code=504, detail=(
                 f"The query did not finish within {PIPELINE_QUERY_TIMEOUT_SECONDS} s. Narrow the time range, "
@@ -544,7 +586,8 @@ async def run_pipeline_query(query_text: str, request_body: Dict[str, Any], cust
         "aggregations": {},
         "execution_time_ms": round((time.time() - began) * 1000, 2),
         "query_info": {"engine": "pipeline", "rows_returned": len(result["rows"]),
-                       "estimated_rows": result.get("estimated_rows"), "hourly_counts": result.get("rollup", False)},
+                       "estimated_rows": result.get("estimated_rows"), "hourly_counts": result.get("rollup", False),
+                       "query_id": result.get("query_id"), "queued_ms": result.get("queued_ms")},
         "customer_id": customer_id,
         "time_range": _time_range_payload(start, end),
     }
@@ -588,18 +631,60 @@ async def run_archive_query(query_text: str, request_body: Dict[str, Any], custo
     settings = {"readonly": 2, "max_execution_time": PIPELINE_QUERY_TIMEOUT_SECONDS}
     began = time.time()
     try:
-        result = await asyncio.to_thread(execute, mgr.client, compiled, settings)
+        async with query_slot(customer_id, "archive", query_text, request_body.get("query_id")) as ticket:
+            result = await asyncio.to_thread(execute, mgr.client, compiled, {**settings, **ticket.settings})
+    except HTTPException:
+        raise
     except Exception as e:
+        raise_for_isolation(e, "archive query")
         if "TIMEOUT_EXCEEDED" in str(e) or "Code: 159." in str(e):
             raise HTTPException(status_code=504, detail=(
                 f"The archive query did not finish within {PIPELINE_QUERY_TIMEOUT_SECONDS} s. Narrow the time "
                 "range, or rehydrate the days and query them in ClickHouse."))
         raise internal_error(e, "Archive query failed")
     info["rows_returned"] = len(result["rows"])
+    info["query_id"] = ticket.query_id
     return {"logs": result["rows"], "columns": result["columns"], "result_type": result["result_type"],
             "total_count": len(result["rows"]), "truncated": result["truncated"], "aggregations": {},
             "execution_time_ms": round((time.time() - began) * 1000, 2), "query_info": info,
             "customer_id": customer_id, "time_range": _time_range_payload(start, end)}
+
+
+@router.get("/query/running")
+async def running_queries(customer_id: str = MiddlewareTenant):
+    """Your organization's queries running now, across API replicas, with the
+    plan's limits. Pass your own `query_id` (a UUID) in a query body to find
+    and cancel that query here before it returns."""
+    import query_cost
+    import query_isolation
+
+    limits = query_isolation.limits_for(await query_cost.tier_for(customer_id))
+    return {"queries": await query_isolation.running(customer_id),
+            "limits": {"max_concurrent": limits.max_concurrent, "max_memory_bytes": limits.max_memory_bytes,
+                       "queue_seconds": limits.queue_seconds}}
+
+
+@router.delete("/query/running/{query_id}")
+async def cancel_query(query_id: str, customer_id: str = MiddlewareTenant):
+    """Cancel one of your organization's running queries. Its caller gets 409.
+
+    `query_id` is the full id (`lf-<tenant>-<hex>`, from GET /v1/query/running)
+    or the UUID the caller sent as the query's `query_id`."""
+    import query_isolation
+
+    if not query_engine:
+        raise HTTPException(status_code=500, detail="Query engine not initialized")
+    if not query_isolation.owns(customer_id, query_id):
+        own = query_isolation.query_id_for(customer_id, query_id)
+        if own.endswith(query_id.replace("-", "").lower()):
+            query_id = own
+        else:
+            raise HTTPException(status_code=404, detail="No such query")
+    try:
+        await query_isolation.cancel(query_engine.client, customer_id, query_id)
+    except Exception as e:
+        raise internal_error(e, "Could not cancel the query")
+    return {"query_id": query_id, "cancelled": True}
 
 
 @router.post("/query/estimate")

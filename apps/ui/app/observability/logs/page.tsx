@@ -21,6 +21,7 @@ import {
   fetchLogs,
   fetchServiceNames,
   runLogQL,
+  cancelLogQL,
   LogQLError,
   NormalizedLog,
   LogQLResult,
@@ -129,6 +130,7 @@ export default function LogExplorerPage() {
   const [logqlSyntaxError, setLogqlSyntaxError] = useState<string | null>(null)
   const [logqlRunError, setLogqlRunError] = useState<string | null>(null)
   const [isRunningQuery, setIsRunningQuery] = useState(false)
+  const runningQueryId = useRef<string | null>(null)
 
   // --- Live tail (LF-024) ---------------------------------------------------
   const [isTailing, setIsTailing] = useState(false)
@@ -233,23 +235,38 @@ export default function LogExplorerPage() {
 
   const runQuery = useCallback(async () => {
     if (!logqlQuery.trim() || isRunningQuery) return
+    const queryId = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : undefined
+    runningQueryId.current = queryId ?? null
     try {
       setIsRunningQuery(true)
       setLogqlSyntaxError(null)
       setLogqlRunError(null)
-      const result = await runLogQL(logqlQuery, getApiTimeRange())
+      const result = await runLogQL(logqlQuery, getApiTimeRange(), queryId)
       setLogqlResult(result)
     } catch (error: any) {
-      if (error instanceof LogQLError && error.isSyntaxError) {
+      if (error instanceof LogQLError && (error.status === 409 || /was cancelled/i.test(error.message))) {
+        setLogqlRunError('The query was cancelled.')
+      } else if (error instanceof LogQLError && error.isSyntaxError) {
         // Render the parser message verbatim, keeping the input intact.
         setLogqlSyntaxError(error.message)
       } else {
         setLogqlRunError(error?.message || 'Query failed')
       }
     } finally {
+      runningQueryId.current = null
       setIsRunningQuery(false)
     }
   }, [logqlQuery, isRunningQuery, getApiTimeRange])
+
+  const cancelQuery = useCallback(async () => {
+    const id = runningQueryId.current
+    if (!id) return
+    try {
+      await cancelLogQL(id)
+    } catch (error: any) {
+      setLogqlRunError(error?.message || 'Could not cancel the query')
+    }
+  }, [])
   logqlRunRef.current = runQuery
 
   // A drafted or suggested query (Phase 9): switch to LogforgeQL, fill it in and run it.
@@ -781,6 +798,19 @@ export default function LogExplorerPage() {
               services={services}
               fields={catalogueFields}
             />
+            {isRunningQuery && (
+              <div className="flex items-center gap-2 mt-2 text-xs text-slate-400">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                Running…
+                <button
+                  data-testid="logql-cancel"
+                  onClick={cancelQuery}
+                  className="px-2 py-0.5 rounded border border-slate-600 text-slate-300 hover:bg-white/5"
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
             {logqlRunError && (
               <div className="flex items-center gap-2 px-3 py-2 mt-2 rounded-lg text-sm bg-red-500/10 text-red-400 border border-red-500/30">
                 <AlertCircle className="w-4 h-4" />

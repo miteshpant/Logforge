@@ -28,7 +28,7 @@ class FakeEngine:
         self.client = client
         self.v1_requests = []
 
-    async def execute_query(self, request):
+    async def execute_query(self, request, extra_settings=None):
         self.v1_requests.append(request)
         from models import QueryResponse
         return QueryResponse(logs=[], aggregations={}, total_count=0)

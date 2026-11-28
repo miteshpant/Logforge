@@ -613,7 +613,8 @@ class AdvancedQueryEngine:
         self.base_table = "logs_raw_mt"
         self.normalized_table = "logs_normalized_mt"
     
-    async def execute_query(self, query: AdvancedQueryRequest) -> QueryResponse:
+    async def execute_query(self, query: AdvancedQueryRequest,
+                            extra_settings: Optional[Dict[str, Any]] = None) -> QueryResponse:
         """Execute advanced query and return results"""
         import time
         start_time = time.time()
@@ -633,7 +634,7 @@ class AdvancedQueryEngine:
         # the cluster for everyone -- a noisy-neighbour failure. `timeout_seconds`
         # was declared on the request model but never passed to the client, so
         # the documented timeout did nothing.
-        settings = self._build_query_settings(query)
+        settings = {**self._build_query_settings(query), **(extra_settings or {})}
 
         # Values are bound by the driver -- never formatted into the statement.
         result = self.client.query(sql_query, parameters=params, settings=settings)

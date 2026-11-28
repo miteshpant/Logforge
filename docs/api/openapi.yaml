@@ -9203,6 +9203,54 @@ paths:
       summary: Change List Values
       tags:
       - lookups
+  /v1/query/running:
+    get:
+      description: 'Your organization''s queries running now, across API replicas, with the
+
+        plan''s limits. Pass your own `query_id` (a UUID) in a query body to find
+
+        and cancel that query here before it returns.'
+      operationId: running_queries_v1_query_running_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+      summary: Running Queries
+      tags:
+      - Query
+  /v1/query/running/{query_id}:
+    delete:
+      description: 'Cancel one of your organization''s running queries. Its caller gets 409.
+
+
+        `query_id` is the full id (`lf-<tenant>-<hex>`, from GET /v1/query/running)
+
+        or the UUID the caller sent as the query''s `query_id`.'
+      operationId: cancel_query_v1_query_running__query_id__delete
+      parameters:
+      - in: path
+        name: query_id
+        required: true
+        schema:
+          title: Query Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Cancel Query
+      tags:
+      - Query
   /v1/query/saved:
     get:
       description: List saved queries for the customer

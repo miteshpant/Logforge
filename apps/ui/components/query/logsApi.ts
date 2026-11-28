@@ -143,6 +143,11 @@ export function queryHasLastStage(query: string): boolean {
   return /(^|\|)\s*last\s+\d+\s*[smhdw]\s*(\||$)/i.test(query)
 }
 
+/** Stop a query started with runLogQL(..., queryId); that call then fails with 409. */
+export async function cancelLogQL(queryId: string): Promise<void> {
+  await apiClient.delete(`/v1/query/running/${encodeURIComponent(queryId)}`)
+}
+
 export class LogQLError extends Error {
   public readonly status: number
   public readonly isSyntaxError: boolean
@@ -157,9 +162,12 @@ export class LogQLError extends Error {
 
 export async function runLogQL(
   query: string,
-  timeRange: { start_time: string; end_time: string }
+  timeRange: { start_time: string; end_time: string },
+  queryId?: string
 ): Promise<LogQLResult> {
   const body: Record<string, unknown> = { query }
+  // Our own id for the query, so cancelLogQL can stop it while it runs.
+  if (queryId) body.query_id = queryId
   // A `| last 15m` stage resolves its own window server-side; sending the
   // global range too would override it (the router prefers body times).
   if (!queryHasLastStage(query)) {

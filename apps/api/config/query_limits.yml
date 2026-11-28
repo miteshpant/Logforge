@@ -6,26 +6,50 @@
 # service / level / status read the hourly-counts projection, so they cost a
 # small fraction of the events they cover.
 #
-# Tiers not listed use `default`. LOGFORGE_QUERY_MAX_ROWS overrides every
-# tier (for single-tenant deployments).
+# Isolation (enterprise plan 1.2), so one tenant can't slow another:
+# max_concurrent: queries a tenant runs at once, across all API replicas; a
+#   query over it waits up to queue_seconds for a slot, then gets 429.
+# max_memory_bytes: ClickHouse max_memory_usage for each of its queries.
+#
+# Tiers not listed use `default`; keys a tier leaves out come from `default`.
+# LOGFORGE_QUERY_MAX_ROWS, LOGFORGE_QUERY_MAX_CONCURRENT,
+# LOGFORGE_QUERY_MAX_MEMORY_BYTES and LOGFORGE_QUERY_QUEUE_SECONDS override
+# every tier (for single-tenant deployments).
 
 default:
   max_rows_scanned: 500000000
+  max_concurrent: 4
+  max_memory_bytes: 4294967296      # 4 GiB
+  queue_seconds: 10
 
 tiers:
   startup:
     max_rows_scanned: 200000000
+    max_concurrent: 2
+    max_memory_bytes: 2147483648
   education:
     max_rows_scanned: 200000000
+    max_concurrent: 2
+    max_memory_bytes: 2147483648
   non_profit:
     max_rows_scanned: 200000000
+    max_concurrent: 2
+    max_memory_bytes: 2147483648
   smb:
     max_rows_scanned: 1000000000
   healthcare:
     max_rows_scanned: 2000000000
+    max_concurrent: 8
+    max_memory_bytes: 8589934592
   government:
     max_rows_scanned: 2000000000
+    max_concurrent: 8
+    max_memory_bytes: 8589934592
   enterprise:
     max_rows_scanned: 5000000000
+    max_concurrent: 16
+    max_memory_bytes: 17179869184
   financial:
     max_rows_scanned: 5000000000
+    max_concurrent: 16
+    max_memory_bytes: 17179869184

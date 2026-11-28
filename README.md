@@ -31,7 +31,7 @@ Measured on one 4-vCPU VM running the whole compose stack, unless noted. Each ro
 | **Ingest, 2 API replicas** | **731 events/s accepted, 686/s stored**, 47,000 events, 0 failed requests ([run](./docs/benchmarks/2026-11-20-ingest-ha.json)) |
 | **Log pattern clustering** | **1 M lines to templates in 8.5 s** (target 30 s) ([run](./docs/benchmarks/2026-11-20-patterns.json)) |
 | **AI with no model** | investigation copilot finds the root cause in **90%** of 20 seeded scenarios with **0 fabricated evidence**; drafted detections pass the fixture gate **90%** of the time ([evaluations](./docs/ai.md)) |
-| **API surface** | **407 paths / 487 operations**, OpenAPI 3.1 generated from code and checked in CI ([spec](./docs/api/openapi.yaml)) |
+| **API surface** | **409 paths / 489 operations**, OpenAPI 3.1 generated from code and checked in CI ([spec](./docs/api/openapi.yaml)) |
 | **Detection content** | ~300 Sigma rules (vendored SigmaHQ plus Logforge's own), each loaded only if its fixtures pass; correlation rules across batches ([rules](./packages/rules/)) |
 
 ## Architecture
@@ -109,7 +109,7 @@ For a full assessment (architecture, security posture, code quality and prioriti
 | **Ingest and cost** (per source and level; storage per tier; the monthly cost of the retention at this rate; noise a pipeline could drop)<br>![Ingest and cost](./docs/images/storage-costs.png) | **Playbooks** (alert and case triggers; enrich, notify, ticket, search; containment waits for a person to approve)<br>![Playbooks](./docs/images/playbooks.png) |
 | **Integrations** (Slack, Teams, PagerDuty, Opsgenie, email, Jira, GitHub, webhooks, containment through your automation; secrets write-only)<br>![Integrations](./docs/images/integrations.png) | **Reports** (alerts, case response and SLAs, coverage, retention, automation; PDF, CSV, ATT&CK Navigator layer, emailed on a schedule)<br>![Reports](./docs/images/reports.png) |
 | **Roles & access** (custom roles add permissions and can limit which services' logs their holders see, enforced by ClickHouse on every query)<br>![Roles and access](./docs/images/roles.png) | **Single sign-on and SCIM** (OIDC per tenant with groups mapped to roles; SCIM 2.0 provisioning)<br>![SSO and SCIM](./docs/images/sso.png) |
-| **Self-monitoring** (Prometheus and Grafana for Logforge's own API and ingest: rates, errors, latency, queue, log loss)<br>![Self-monitoring](./docs/images/self-monitoring.png) | |
+| **Self-monitoring** (Prometheus and Grafana for Logforge's own API and ingest: rates, errors, latency, queue, log loss)<br>![Self-monitoring](./docs/images/self-monitoring.png) | **Cancel a running query** (each organization's queries share its plan's slots and memory limit; cancel from the search page or `DELETE /v1/query/running/{id}`)<br>![Cancel a running query](./docs/images/query-cancel.png) |
 
 ## Contents
 
@@ -140,6 +140,7 @@ For a full assessment (architecture, security posture, code quality and prioriti
 | **LogforgeQL**, a pipe language: `where`, `eval` (35 functions), `stats` (percentiles, distinct counts, ...), `timechart`, `top`, `rare`, `dedup`, `bin`, `eventstats`, `lookup`, `join`, `rex` / `parse` / `json`; `$variables` | ✅ Implemented | `apps/api/logql_pipeline.py`, [reference](./docs/query-language.md) |
 | Lookup tables (CSV) and managed lists; saved and scheduled searches with alerts and CSV reports; dashboard panels from queries, with variables | ✅ Implemented | `apps/api/lookup_tables.py`, `apps/api/saved_searches.py`, `apps/api/dashboard_queries.py` |
 | Query performance: hourly-count projection for counts by service / level / status, skip indexes, cost estimate and per-plan scan limits | ✅ Implemented (queries reading `attrs` over 100 M events take seconds, see [benchmarks](./docs/benchmarks/README.md)) | `apps/api/query_cost.py`, `config/query_limits.yml` |
+| Query isolation per organization: concurrent-query slots across replicas with a short queue (429 after), a memory limit per query by plan, list and cancel running queries | ✅ Implemented | `apps/api/query_isolation.py`, `GET/DELETE /v1/query/running` |
 | **Content packs**: Linux, nginx/Apache, AWS CloudTrail and VPC Flow Logs, Okta and Google Workspace, Windows Security and Sysmon, Kubernetes; each with pipelines, rules, searches and a dashboard; plan, install, upgrade (keeping local changes) and remove per tenant; checked in CI against sample data | ✅ Implemented | `packages/packs/`, `apps/api/pack_manager.py`, [guide](./docs/packs.md) |
 | **AI foundation**: one provider interface (OpenAI-compatible, Anthropic, Ollama), read-only tools that run with the asker's permissions, citations checked on every answer, redaction before data leaves, per-tenant opt-in, audit log, token budgets and rate limits; off by default, rule-based answers when off | ✅ Implemented (no recorded model evaluations yet) | `apps/api/ai/`, [guide](./docs/ai.md) |
 | **AI features**: ask in plain English (LogforgeQL drafts), cited alert and case triage summaries, explain this event, pipeline drafts from sample logs checked by simulation; each works with AI off (rule-based, template or heuristic) | ✅ Implemented (fallbacks evaluated; model evaluations not recorded yet) | `apps/api/ai/`, [guide](./docs/ai.md#features-phase-9) |
@@ -295,7 +296,7 @@ Each endpoint is mapped to a permission such as `logs:write:tenant` in `apps/api
 
 ## API reference
 
-The API has **407 paths (487 operations)**. The OpenAPI 3.1 spec is generated from the code and committed in two equivalent forms:
+The API has **409 paths (489 operations)**. The OpenAPI 3.1 spec is generated from the code and committed in two equivalent forms:
 
 - **[`docs/api/openapi.yaml`](./docs/api/openapi.yaml)** and **[`docs/api/openapi.json`](./docs/api/openapi.json)**. Import either into Postman, Insomnia or Swagger Editor, or generate a client with `openapi-generator`. GitHub displays these files as source rather than as rendered API docs.
 - **Hosted docs:** once GitHub Pages is enabled, the [Publish docs](./.github/workflows/pages.yml) workflow builds the documentation site at `https://miteshpant.github.io/Logforge/` (MkDocs, from `docs/`), with the Redoc API reference at `/api/` and both spec files alongside it.

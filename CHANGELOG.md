@@ -13,6 +13,11 @@ upgrade.
   `ingest-worker` service in compose and a worker Deployment in Helm
   (`worker.*`); the API only queues ingest. 209 → 1,884 events/s stored on
   one 4-vCPU host.
+- **Query isolation per organization**: concurrent queries limited by plan
+  across API replicas (a 10 s queue, then 429 with Retry-After), a memory
+  limit per query, and `GET /v1/query/running` / `DELETE
+  /v1/query/running/{id}` to list and cancel; a Cancel button on the search
+  page.
 
 ### Fixed
 
