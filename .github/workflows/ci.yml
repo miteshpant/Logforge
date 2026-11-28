@@ -125,6 +125,19 @@ jobs:
           LOGFORGE_BACKUP_FULL: "1"
         run: pytest tests/test_logql_pipeline_live.py tests/test_analyst_questions_live.py tests/test_pack_ci_live.py tests/test_nl2query_eval_live.py tests/test_copilot_eval_live.py tests/test_entities_live.py tests/test_log_patterns_live.py tests/test_storage_tiers_live.py tests/test_backup_live.py tests/test_response_acceptance_live.py tests/test_sso_store_live.py tests/test_scim_live.py tests/test_data_scope_live.py tests/test_ingest_dedup.py -v
 
+      - name: "Upgrade check: re-apply the schema to the migrated database"
+        # What an upgrade does (docs/releases.md): the base schema and every
+        # migration again, over a database that has them. Must succeed and
+        # change nothing (tracked migrations skip; the rest is IF NOT EXISTS).
+        env:
+          CLICKHOUSE_HOST: localhost
+          CLICKHOUSE_PORT: "8124"
+          SCHEMA_FILE: infra/docker/clickhouse/init_simple.sql
+          MIGRATIONS_DIR: infra/docker/clickhouse/migrations
+        run: |
+          sh infra/docker/clickhouse/apply_schema.sh | tee reapply.log
+          if grep -q "❌" reapply.log; then echo "re-applying the schema failed"; exit 1; fi
+
       - name: API logs on failure
         if: failure()
         run: docker compose logs --no-color api clickhouse-migrations | tail -400
