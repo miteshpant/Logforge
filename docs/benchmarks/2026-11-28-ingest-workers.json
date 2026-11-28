@@ -83,5 +83,42 @@
       "stored_per_second": 1884,
       "machine": "4 vCPUs, every service on one host"
     }
+  },
+  "after_worker_fixes": {
+    "note": "Same setup, API + 2 workers, one tenant, after (1) rules converted and conditions parsed once per batch instead of per event (Sigma stage 1.98 s -> 0.46 s per 500-event batch, measured in process with the tenant's 311 rules), then (2) ClickHouse client creation and inserts moved off the worker's event loop.",
+    "sigma_once_per_batch": {
+      "writers": 8,
+      "batch": 500,
+      "api_replicas": 1,
+      "seconds_sending": 45.5,
+      "accepted_events": 152000,
+      "failed_requests": 0,
+      "accepted_per_second": 3344,
+      "request_bytes": 34660144,
+      "stored_events": 152000,
+      "seconds_until_stored": 301.2,
+      "stored_per_second": 505,
+      "machine": "4 vCPUs, every service on one host",
+      "seconds_after_stored_until_detection_caught_up": 551,
+      "seconds_until_fully_processed": 852.2,
+      "fully_processed_per_second": 178
+    },
+    "plus_inserts_off_event_loop": {
+      "writers": 8,
+      "batch": 500,
+      "api_replicas": 1,
+      "seconds_sending": 45.8,
+      "accepted_events": 86500,
+      "failed_requests": 0,
+      "accepted_per_second": 1890,
+      "request_bytes": 19686058,
+      "stored_events": 86500,
+      "seconds_until_stored": 141.4,
+      "stored_per_second": 612,
+      "machine": "4 vCPUs, every service on one host",
+      "seconds_after_stored_until_detection_caught_up": 5,
+      "seconds_until_fully_processed": 146.4,
+      "fully_processed_per_second": 591
+    }
   }
 }

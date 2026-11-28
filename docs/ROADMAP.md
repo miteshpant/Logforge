@@ -37,14 +37,13 @@ These can't be finished by changing code alone. Each is also tagged
 
 ## Bugs and gaps
 
-- **Detection is slow: ~190 events/s for one tenant on one host** (the
-  measured numbers on dedicated nodes are **Blocked:** dedicated hardware)
-  ([benchmarks](./benchmarks/README.md#ingest-workers-2026-11-28)). Done:
-  ingest processing runs in separate workers (`LOGFORGE_ROLE=worker`); the
-  API only queues it, accepting 3,490 events/s with no failed requests, and
-  storage reaches 908 events/s. Open: profile the Sigma stage (~1.5 s of CPU
-  per 500-event batch with ~300 rules), and share correlation state across
-  workers so one tenant isn't limited to one worker.
+- **One tenant's ingest: 591 events/s through detection on one 4-vCPU host**
+  (the measured numbers on dedicated nodes are **Blocked:** dedicated
+  hardware) ([benchmarks](./benchmarks/README.md#worker-fixes-2026-11-28)).
+  Done: separate workers (`LOGFORGE_ROLE=worker`); the API only queues
+  ingest; rules compiled once per batch; inserts off the worker's event loop
+  (was 188/s). Open: share correlation state across workers so one tenant
+  isn't limited to one worker.
 - ~~**The normalizer maps `hostname` onto the DNS `query` field**~~: done;
   the mapping is gone and the detection evaluation in CI still passes.
 - **Detection engine follow-ups from Phase 1**

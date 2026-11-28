@@ -5,6 +5,7 @@ Handles log processing operations including batch insertion to ClickHouse.
 Moved functions exactly as-is from event_processing.py to preserve functionality.
 """
 
+import asyncio
 import json
 import logging
 import uuid
@@ -57,7 +58,8 @@ async def process_log_batch_with_client(logs: List[LogEntry], customer_id: str) 
             return True
 
         # Create ClickHouse client
-        client = get_client(
+        client = await asyncio.to_thread(  # off the event loop (enterprise plan 1.1)
+            get_client,
             host=config["clickhouse_host"],
             port=config["clickhouse_port"],
             username=config["clickhouse_user"],
@@ -133,7 +135,10 @@ async def process_log_batch_internal(logs: List[LogEntry], client, customer_id: 
         rows.append(row)
 
     # Batch insert to ClickHouse; a repeat of the same batch is dropped (dedup_token)
-    client.insert(
+    # Off the event loop: ClickHouse takes a few hundred ms per batch, and a
+    # synchronous insert here stopped the worker's every other batch meanwhile.
+    await asyncio.to_thread(
+        client.insert,
         "logs_raw_mt",
         rows,
         column_names=[
@@ -163,7 +168,8 @@ async def process_log_batch(logs: List[LogEntry], customer_id: str) -> bool:
             return True
 
         # Create ClickHouse client
-        client = get_client(
+        client = await asyncio.to_thread(  # off the event loop (enterprise plan 1.1)
+            get_client,
             host=config["clickhouse_host"],
             port=config["clickhouse_port"],
             username=config["clickhouse_user"],
@@ -280,7 +286,8 @@ async def process_dual_write_optimized(
     
     try:
         # Create single ClickHouse client for both operations
-        client = get_client(
+        client = await asyncio.to_thread(  # off the event loop (enterprise plan 1.1)
+            get_client,
             host=config["clickhouse_host"],
             port=config["clickhouse_port"],
             username=config["clickhouse_user"],
@@ -434,7 +441,8 @@ async def process_normalized_write_only(
     
     try:
         # Create ClickHouse client for normalized write only
-        client = get_client(
+        client = await asyncio.to_thread(  # off the event loop (enterprise plan 1.1)
+            get_client,
             host=config["clickhouse_host"],
             port=config["clickhouse_port"],
             username=config["clickhouse_user"],
@@ -490,7 +498,8 @@ async def process_normalized_write_only(
                 norm_rows.append(row)
             
             # Insert to logs_normalized_mt only
-            client.insert(
+            await asyncio.to_thread(
+                client.insert,
                 "logs_normalized_mt",
                 norm_rows,
                 column_names=[

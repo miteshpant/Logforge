@@ -67,9 +67,9 @@ uncommitted, so another worker processes it, and storage deduplicates
 (migration 038).
 
 Measured on one 4-vCPU host with everything else on it, one tenant: the
-single process accepted 284 events/s and failed requests; the API with
-workers accepted **3,490/s** with none failing, stored 908/s, and detection
-kept up at ~190/s ([benchmarks](benchmarks/README.md#ingest-workers-2026-11-28)).
+single process accepted 284 events/s and failed requests; with workers,
+one tenant's events go through storage and detection at **591/s**, none
+failing and detection 5 s behind storage ([benchmarks](benchmarks/README.md#worker-fixes-2026-11-28)).
 
 **One tenant uses one worker.** Events are keyed by tenant, so all of a
 tenant's batches go to one partition and one worker, which holds that

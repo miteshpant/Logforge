@@ -40,6 +40,7 @@ separates them.
 
 from __future__ import annotations
 
+from functools import lru_cache
 import fnmatch
 import re
 from dataclasses import dataclass
@@ -311,6 +312,22 @@ def split_aggregation(condition: str) -> tuple[str, Optional[str]]:
 
 
 def parse_condition(condition: str) -> Node:
+    """Parse a Sigma condition (cached: rules are evaluated per event, and the
+    same few hundred conditions were re-tokenized for every one of them).
+
+    Raises SigmaConditionError like _parse_condition; errors aren't cached.
+    """
+    if condition is None:
+        raise SigmaConditionError("Condition is None")
+    return _parse_condition_cached(condition)
+
+
+@lru_cache(maxsize=8192)
+def _parse_condition_cached(condition: str) -> Node:
+    return _parse_condition(condition)
+
+
+def _parse_condition(condition: str) -> Node:
     """
     Parse a Sigma condition string into an evaluable AST.
 

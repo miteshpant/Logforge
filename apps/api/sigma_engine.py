@@ -583,6 +583,16 @@ class SigmaRuleEngine:
                 else:
                     simple_rules.append(rule_dict)
 
+            # Each rule becomes a SigmaRule once per batch, not once per event
+            # (this was ~25% of a batch's CPU with ~300 rules).
+            compiled_rules = []
+            for rule_dict in simple_rules:
+                try:
+                    compiled_rules.append((rule_dict, self._dict_to_sigma_rule(rule_dict)
+                                           if isinstance(rule_dict, dict) else rule_dict))
+                except Exception as e:
+                    logger.error(f"Error compiling rule {rule_dict.get('id', 'unknown')}: {e}")
+
             correlation_rules, correlation_meta = self._compile_correlations(correlation_dicts, count_rules)
             tuning = await self._tuning(customer_id)
 
@@ -593,14 +603,8 @@ class SigmaRuleEngine:
                 # Alerts raised for this event, for correlations over alerts.
                 raised = []
 
-                for rule_dict in simple_rules:
+                for rule_dict, rule in compiled_rules:
                     try:
-                        # Convert rule dict to SigmaRule object if needed
-                        if isinstance(rule_dict, dict):
-                            rule = self._dict_to_sigma_rule(rule_dict)
-                        else:
-                            rule = rule_dict
-
                         # Evaluate the rule against the normalized log
                         match_result = await self._evaluate_rule_against_normalized_log(original_log, normalized_log, rule, customer_id)
 

@@ -82,9 +82,38 @@ Every accepted event was stored and went through detection. What changed:
   slower here (378 events/s stored): the worker with the tenant's detection
   partition also got storage partitions.
 
-Next ([enterprise plan](../ENTERPRISE_PLAN.md) 1.1, open): profile the
-Sigma stage, and share correlation state so one tenant can use many
-workers.
+### Worker fixes: 2026-11-28
+
+Profiling the worker then found two things, fixed in this order (same setup,
+API + 2 workers, one tenant; raw results under `after_worker_fixes` in the
+JSON):
+
+1. **Each rule was rebuilt and each condition re-parsed for every event**:
+   500 events × 311 rules = 147,500 rule conversions and condition parses
+   per batch, ~65% of the Sigma stage. Now once per batch (conditions
+   cached). The Sigma stage went from **1.98 s to 0.46 s** per 500-event
+   batch (`tests/bench/sigma_batch_profile.py`; before and after in
+   [profiles/](./profiles/2026-11-28-sigma-stage.txt)). The detection
+   evaluation shows no change in what is detected. End to end it changed
+   nothing on its own (178 events/s): the worker was waiting, not computing.
+2. **ClickHouse inserts ran on the worker's event loop.** A sampling
+   profile of the worker under load (py-spy) showed it ~40% of the time
+   blocked in a synchronous `insert` waiting for ClickHouse, with nothing
+   else able to run. Client creation and inserts now run in a thread.
+
+| After | Accepted | Stored | Fully processed | Detection caught up |
+|---|---|---|---|---|
+| Fix 1 | 3,344/s | 505/s | 178/s | 551 s after storage |
+| Fixes 1 + 2 | 1,890/s | 612/s | **591/s** | **5 s** after storage |
+
+Detection now keeps up with storage: one tenant goes from 188 to **591
+events/s fully processed**, 3.1×, on the same host. Accepted is lower
+because the worker now uses the CPU it used to wait out, and the API shares
+the 4 vCPUs with it; a deployment gives them separate cores.
+
+Next ([enterprise plan](../ENTERPRISE_PLAN.md) 1.1, open): share
+correlation state so one tenant can use many workers, and measure on
+dedicated nodes.
 
 Two bugs were found on the way, and these runs include both fixes:
 
@@ -323,6 +352,7 @@ The time is the system's part of the 15-minute target in
 |---|---|---|---|---|
 | 2026-11-17 | single node, 4 vCPU | 277 | 36.8 s | 311 ms (full-text search) |
 | 2026-11-18 | single node, 4 vCPU; enrichment, in process | +12 µs per event with 100k indicators (request acceptance only was timed live; see the correction) | — | — |
+| 2026-11-28 | single node, 4 vCPU; worker fixes (rules compiled per batch, inserts off the event loop), one tenant | 1,890 accepted, 612 stored, **591 through detection** | — | — |
 | 2026-11-28 | single node, 4 vCPU; API + ingest workers, 8 writers, one tenant | 3,490–3,847 accepted, 742–908 stored, 180–188 through detection (one process: 284 / 209) | — | — |
 | 2026-11-19 | single node, 4 vCPU; 10-processor pipeline, end to end | 326–1,650 with the pipeline (8 runs; Phase 0 floor 222) | — | — |
 | 2026-11-19 | single node, 4 vCPU; search-time extraction, 10 M rows | — | — | rex 1.19×, parse 1.22×, json 0.66× of the ingest-time field |

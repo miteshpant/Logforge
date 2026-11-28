@@ -13,7 +13,7 @@ upgrade.
   `ingest-worker` service in compose and a worker Deployment in Helm
   (`worker.*`); the API only queues ingest. On one 4-vCPU host the API
   accepts 3,490 events/s with no failed request (was 284/s, with failures);
-  one tenant's detection is the limit at ~190 events/s.
+  one tenant's events go through storage and detection at 591/s (was 188/s).
 - **Query isolation per organization**: concurrent queries limited by plan
   across API replicas (a 10 s queue, then 429 with Retry-After), a memory
   limit per query, and `GET /v1/query/running` / `DELETE
@@ -22,10 +22,14 @@ upgrade.
 
 ### Fixed
 
+- Detection rebuilt every rule and re-parsed every condition for each
+  event (147,500 times per 500-event batch with 311 rules): now once per
+  batch, 1.98 → 0.46 s per batch.
+- The ingest worker's ClickHouse inserts blocked its event loop: now in a
+  thread, so detection keeps up with storage.
 - Kafka partitions were chosen with Python's per-process salted `hash()`:
   each process sent a tenant's events to a different partition (and a
   restart moved them), splitting its correlation state across workers.
-
 - Consumer-group timeouts sized for long batches (`LOGFORGE_KAFKA_*`): two
   or more workers no longer rebalance without end.
 
