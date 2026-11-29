@@ -18,10 +18,12 @@ spec:
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets: {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- include "logforge.podSecurityContext" . | nindent 6 }}
       containers:
         - name: kafka-receiver
           image: {{ include "logforge.image" (dict "image" .Values.image.api "root" .) }}
           imagePullPolicy: {{ .Values.image.api.pullPolicy }}
+          {{- include "logforge.containerSecurityContext" . | nindent 10 }}
           command: ["python", "-m", "kafka_receiver"]
           env:
             - {name: LOGFORGE_API_URL, value: "http://{{ include "logforge.fullname" . }}-api:8080"}
@@ -57,12 +59,15 @@ spec:
             initialDelaySeconds: 30
             periodSeconds: 20
           resources: {{- toYaml $k.resources | nindent 12 }}
-          {{- if $k.caSecret }}
-          volumeMounts: [{name: kafka-ca, mountPath: /kafka-ca, readOnly: true}]
-          {{- end }}
-      {{- if $k.caSecret }}
+          volumeMounts:
+            {{- include "logforge.writableMounts" . | nindent 12 }}
+            {{- if $k.caSecret }}
+            - {name: kafka-ca, mountPath: /kafka-ca, readOnly: true}
+            {{- end }}
       volumes:
+        {{- include "logforge.writableVolumes" . | nindent 8 }}
+        {{- if $k.caSecret }}
         - name: kafka-ca
           secret: {secretName: {{ $k.caSecret | quote }}}
-      {{- end }}
+        {{- end }}
 {{- end }}

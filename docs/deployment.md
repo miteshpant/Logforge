@@ -244,6 +244,102 @@ it takes their addresses. ClickHouse needs:
 `helm lint` and the rendered manifests are checked in CI
 (`tests/test_helm_chart.py`).
 
+### Hardened images
+
+The API image's default build target, `production`, is what releases publish and the chart runs:
+
+- no compiler, and the base image's packages updated;
+- non-root (uid and gid 10001);
+- the code owned by root, so the process reads it but can't change it;
+- no `--reload`.
+
+The `development` target (compose) keeps a compiler, mounts the code from the host and reloads it.
+
+The chart runs every pod that uses the API image under a restricted security context
+(`security.hardened`, on by default):
+
+- `runAsNonRoot` as uid 10001;
+- a read-only root filesystem;
+- no privilege escalation, all capabilities dropped, and the `RuntimeDefault` seccomp profile.
+
+Only `/tmp` and `/var/lib/logforge` are writable, each an emptyDir. `/var/lib/logforge` holds the
+dead-letter queue (`LOGFORGE_DLQ_DIR`).
+
+CI's kind job builds the production target and installs it this way. Locally, the API was checked
+under the same constraints and came up healthy in 21 s: uid 10001, `--read-only`, `--cap-drop ALL`,
+`no-new-privileges`, writes refused under `/app`.
+
+Releases sign every image with cosign. They also attest its SLSA build provenance and its SBOM with
+GitHub artifact attestations, pushed to the registry beside the image. To check an image:
+
+```bash
+gh attestation verify oci://ghcr.io/<owner>/logforge-api:<tag> --owner <owner>
+```
+
+A FIPS 140-3 build isn't provided yet. It needs a base image with a validated OpenSSL module, and
+`cryptography` built against it rather than its bundled OpenSSL, and neither is done.
+
+### Autoscaling on consumer lag
+
+CPU is a poor signal for ingest workers: a worker waiting on ClickHouse is idle but behind. With
+[KEDA](https://keda.sh) installed in the cluster,
+`worker.autoscaling.enabled=true,worker.autoscaling.kafkaLag.enabled=true` replaces the CPU
+autoscaler with a `ScaledObject` on the ingest consumer group's lag:
+
+- it reads group `logforge-events-logs` on topic `log-events`;
+- it adds a worker for each `lagThreshold` events behind (default 5000), up to `maxReplicas`;
+- the topic's partitions bound it: 10 by default.
+
+For a broker with SASL or TLS, give it a KEDA `TriggerAuthentication` in `authenticationRef`.
+
+### Multi-AZ
+
+`deploy/helm/logforge/values-multi-az.yaml` is the reference for three availability zones:
+
+- API and worker replicas are spread over zones as well as nodes (`zones.spread`, with
+  `DoNotSchedule`), three of each;
+- disruption budgets keep two of each through a zone drain;
+- workers scale on lag.
+
+The chart doesn't run the stateful services, so run them across the same three zones:
+
+- ClickHouse: one replica per zone in the `logforge` cluster;
+- Keeper: three nodes, one per zone;
+- Redpanda: three brokers with replication factor 3;
+- Redis: with a replica in another zone, or managed.
+
+Losing a zone then loses a third of the stateless replicas and one ClickHouse replica, which the
+[chaos test](#chaos-test) shows is survived without losing acknowledged data.
+
+### Disaster recovery
+
+The plan's targets are RPO ≤ 5 minutes and RTO ≤ 1 hour. The [chaos test](#chaos-test) covers losing a
+replica; `scripts/dr_drill.py` covers losing the whole database:
+
+1. A drill database gets the log table's schema, and a loader inserts numbered events.
+2. A full backup is taken, then an incremental one every interval, as the backup CronJob runs them.
+3. After the load period, the database is dropped.
+4. The newest backup is restored into a new database and verified against its manifest.
+
+RPO is the time between the loss and the newest event the restore holds. RTO is from the loss to a
+verified restore. It doesn't include noticing the outage or standing up a new cluster.
+`.github/workflows/dr-drill.yml` runs it monthly with backups every minute, and
+`tests/test_dr_drill_live.py` runs a short version on every change.
+
+Run on 2026-11-29 on the development host (one ClickHouse, MinIO), 60 s backup interval, 10 minutes
+of load:
+
+| | Result | Target |
+|---|---|---|
+| RPO | **72.8 s** (176 of 7,424 events, all after the last backup) | 300 s |
+| RTO | **39.3 s** (restore and verify) | 3,600 s |
+| Restore | verified against the backup's manifest | |
+
+The drill database is small, about 7,000 events. RTO grows with the data restored, so a production
+database will take longer. The incremental backups took 10, 16, 56, 51, 32, 27 s each while other work shared the
+host. The interval has to cover a backup's own run time for the RPO to hold, so set the CronJob's
+schedule from the restore and backup times measured on your hardware.
+
 ## Backups
 
 `python -m backup create` backs up the whole ClickHouse database with

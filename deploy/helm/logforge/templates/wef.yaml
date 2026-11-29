@@ -34,10 +34,12 @@ spec:
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets: {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- include "logforge.podSecurityContext" . | nindent 6 }}
       containers:
         - name: wef
           image: {{ include "logforge.image" (dict "image" .Values.image.api "root" .) }}
           imagePullPolicy: {{ .Values.image.api.pullPolicy }}
+          {{- include "logforge.containerSecurityContext" . | nindent 10 }}
           command: ["python", "-m", "wef_receiver"]
           env:
             - {name: LOGFORGE_API_URL, value: "http://{{ include "logforge.fullname" . }}-api:8080"}
@@ -63,10 +65,12 @@ spec:
             periodSeconds: 20
           resources: {{- toYaml $w.resources | nindent 12 }}
           volumeMounts:
+            {{- include "logforge.writableMounts" . | nindent 12 }}
             - {name: tls, mountPath: /wef-tls, readOnly: true}
             - {name: ca, mountPath: /wef-ca, readOnly: true}
             - {name: state, mountPath: /var/lib/logforge-wef}
       volumes:
+        {{- include "logforge.writableVolumes" . | nindent 8 }}
         - name: tls
           secret: {secretName: {{ required "wef.tlsSecret is required" $w.tlsSecret | quote }}}
         - name: ca

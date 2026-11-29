@@ -1,0 +1,31 @@
+# Reference values for three availability zones (docs/deployment.md#multi-az).
+#   helm install logforge deploy/helm/logforge -f deploy/helm/logforge/values-multi-az.yaml --set ...
+# The chart doesn't run ClickHouse, Keeper or Redpanda: run them across the same three zones
+# (ClickHouse: one replica per zone in the `logforge` cluster, Keeper: 3 nodes, one per zone;
+# Redpanda: 3 brokers, replication factor 3). Redis with a replica in another zone (or a managed one).
+zones:
+  spread: true
+  whenUnsatisfiable: DoNotSchedule
+
+api:
+  replicas: 3                 # one per zone
+  podDisruptionBudget:
+    minAvailable: 2           # a zone can drain while two keep serving
+  autoscaling:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 9
+
+worker:
+  replicas: 3
+  podDisruptionBudget:
+    minAvailable: 2
+  autoscaling:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 10           # the log topic has 10 partitions
+    kafkaLag:
+      enabled: true           # needs KEDA in the cluster
+
+ui:
+  replicas: 3

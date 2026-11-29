@@ -1,0 +1,13 @@
+# Kept out of the image: caches, local state, anything secret-shaped.
+**/__pycache__
+**/*.pyc
+.ruff_cache
+.pytest_cache
+.mypy_cache
+.env
+.env.*
+*.pem
+*.key
+dlq/
+venv/
+.venv/

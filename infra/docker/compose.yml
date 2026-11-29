@@ -136,6 +136,7 @@ services:
     build:
       context: ../../apps/api
       dockerfile: Dockerfile
+      target: development   # code mounted from the host and reloaded; the chart runs `production`
     image: logforge/api:local
     container_name: logforge-api
     ports:

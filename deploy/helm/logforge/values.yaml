@@ -40,6 +40,19 @@ api:
   # Spread replicas across nodes, so losing a node loses one replica.
   topologySpread: true
 
+# Hardened pods (docs/deployment.md#hardened-images): the API image's pods run as uid 10001 with a
+# read-only root filesystem, no privilege escalation and no capabilities. Turn off only for an image
+# built from the development target.
+security:
+  hardened: true
+
+# Multi-AZ (docs/deployment.md#multi-az): also spread the API and worker replicas over
+# zones (topology.kubernetes.io/zone), not just nodes. DoNotSchedule keeps the spread strict: a
+# replica waits rather than land in a zone that already has more. See values-multi-az.yaml.
+zones:
+  spread: false
+  whenUnsatisfiable: DoNotSchedule
+
 # Ingest processing (docs/deployment.md#api-and-ingest-workers): consumes what
 # the API queues in Redpanda (pipelines, detection, writes to ClickHouse).
 # Scale on load; at most the log topic's partitions (10) are busy at once.
@@ -56,6 +69,19 @@ worker:
     minReplicas: 2
     maxReplicas: 10
     targetCPUUtilizationPercentage: 70
+    # Scale on consumer lag instead of CPU, with KEDA (https://keda.sh, installed separately): a
+    # ScaledObject replaces the CPU autoscaler. Workers are added while the ingest group is more than
+    # lagThreshold events behind per worker, up to maxReplicas (no use beyond the topic's partitions).
+    kafkaLag:
+      enabled: false
+      topic: log-events
+      consumerGroup: logforge-events-logs
+      lagThreshold: 5000
+      activationLagThreshold: 0
+      pollingInterval: 15
+      cooldownPeriod: 300
+      # sasl / tls for the broker, as KEDA's TriggerAuthentication (name of one you created)
+      authenticationRef: ""
   extraEnv: []
   nodeSelector: {}
   tolerations: []

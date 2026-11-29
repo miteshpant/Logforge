@@ -25,3 +25,32 @@ app.kubernetes.io/component: {{ .component }}
 - name: LOGFORGE_S3_SECRET_KEY
   valueFrom: {secretKeyRef: {name: {{ include "logforge.secretName" . }}, key: s3-secret-key}}
 {{- end -}}
+
+{{/* Hardened pods (docs/deployment.md#hardened-images): the production image's uid, no privilege
+escalation, no capabilities, a read-only root filesystem with /tmp and /var/lib/logforge on emptyDirs. */}}
+{{- define "logforge.podSecurityContext" -}}
+{{- if .Values.security.hardened }}
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile: {type: RuntimeDefault}
+{{- end }}
+{{- end -}}
+{{- define "logforge.containerSecurityContext" -}}
+{{- if .Values.security.hardened }}
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: {drop: [ALL]}
+{{- end }}
+{{- end -}}
+{{- define "logforge.writableMounts" -}}
+- {name: lf-tmp, mountPath: /tmp}
+- {name: lf-state, mountPath: /var/lib/logforge}
+{{- end -}}
+{{- define "logforge.writableVolumes" -}}
+- {name: lf-tmp, emptyDir: {}}
+- {name: lf-state, emptyDir: {}}
+{{- end -}}

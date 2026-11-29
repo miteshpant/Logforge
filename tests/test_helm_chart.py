@@ -17,8 +17,8 @@ HELM = os.getenv("HELM") or shutil.which("helm")
 pytestmark = pytest.mark.skipif(not HELM and not os.getenv("LOGFORGE_REQUIRE_HELM"), reason="helm not installed")
 
 
-def render(*sets, ok=True):
-    args = [HELM, "template", "t", str(CHART)]
+def render(*sets, ok=True, values=None):
+    args = [HELM, "template", "t", str(CHART)] + (["-f", str(CHART / values)] if values else [])
     for s in sets:
         args += ["--set", s]
     out = subprocess.run(args, capture_output=True, text=True)
@@ -78,6 +78,76 @@ def test_autoscaling_and_ingress():
     paths = [p["path"] for p in objs[("Ingress", "t-logforge")]["spec"]["rules"][0]["http"]["paths"]]
     assert paths == ["/v1", "/health", "/"]
     assert ("CronJob", "t-logforge-backup") not in objs
+
+
+def test_workers_can_scale_on_consumer_lag_with_keda():
+    """A ScaledObject on the ingest group's lag replaces the CPU autoscaler (docs/deployment.md)."""
+    objs = render("secrets.jwtSecret=x", "worker.autoscaling.enabled=true", "worker.autoscaling.kafkaLag.enabled=true",
+                  "worker.autoscaling.kafkaLag.lagThreshold=8000")
+    scaled = objs[("ScaledObject", "t-logforge-worker")]
+    assert ("HorizontalPodAutoscaler", "t-logforge-worker") not in objs
+    assert "replicas" not in objs[("Deployment", "t-logforge-worker")]["spec"]
+    assert scaled["spec"]["scaleTargetRef"]["name"] == "t-logforge-worker"
+    assert (scaled["spec"]["minReplicaCount"], scaled["spec"]["maxReplicaCount"]) == (2, 10)
+    trigger = scaled["spec"]["triggers"][0]
+    assert trigger["type"] == "kafka" and trigger["metadata"]["topic"] == "log-events"
+    assert trigger["metadata"]["consumerGroup"] == "logforge-events-logs" and trigger["metadata"]["lagThreshold"] == "8000"
+    assert "authenticationRef" not in trigger
+    # CPU autoscaling stays the default
+    objs = render("secrets.jwtSecret=x", "worker.autoscaling.enabled=true")
+    assert ("HorizontalPodAutoscaler", "t-logforge-worker") in objs and ("ScaledObject", "t-logforge-worker") not in objs
+
+
+def test_the_multi_az_reference_spreads_replicas_over_zones():
+    objs = render("secrets.jwtSecret=x", values="values-multi-az.yaml")
+    for name in ("t-logforge-api", "t-logforge-worker"):
+        spread = objs[("Deployment", name)]["spec"]["template"]["spec"]["topologySpreadConstraints"]
+        keys = {c["topologyKey"]: c["whenUnsatisfiable"] for c in spread}
+        assert keys == {"kubernetes.io/hostname": "ScheduleAnyway", "topology.kubernetes.io/zone": "DoNotSchedule"}
+    assert objs[("PodDisruptionBudget", "t-logforge-api")]["spec"]["minAvailable"] == 2
+    assert ("ScaledObject", "t-logforge-worker") in objs
+    # zones aren't used by default
+    spread = render("secrets.jwtSecret=x")[("Deployment", "t-logforge-api")]["spec"]["template"]["spec"][
+        "topologySpreadConstraints"]
+    assert [c["topologyKey"] for c in spread] == ["kubernetes.io/hostname"]
+
+
+def _api_image_pods(objs):
+    for (kind, name), d in objs.items():
+        spec = d["spec"]
+        if kind == "CronJob":
+            spec = spec["jobTemplate"]["spec"]["template"]["spec"]
+        elif kind in ("Deployment", "StatefulSet"):
+            spec = spec["template"]["spec"]
+        else:
+            continue
+        for c in spec["containers"]:
+            if "logforge-api" in c["image"]:
+                yield name, spec, c
+
+
+def test_api_image_pods_are_hardened():
+    """Non-root, read-only root filesystem, no privilege escalation or capabilities; /tmp and the
+    dead-letter directory writable (docs/deployment.md#hardened-images)."""
+    objs = render("secrets.jwtSecret=x", "syslog.enabled=true", "syslog.tls=6514", "syslog.tlsSecret=t",
+                  "license.existingSecret=lic")
+    pods = list(_api_image_pods(objs))
+    assert {n for n, _, _ in pods} >= {"t-logforge-api", "t-logforge-worker", "t-logforge-syslog", "t-logforge-retention"}
+    for name, spec, c in pods:
+        assert spec["securityContext"]["runAsNonRoot"] and spec["securityContext"]["runAsUser"] == 10001, name
+        assert spec["securityContext"]["seccompProfile"] == {"type": "RuntimeDefault"}, name
+        sc = c["securityContext"]
+        assert sc["readOnlyRootFilesystem"] and not sc["allowPrivilegeEscalation"] and sc["capabilities"]["drop"] == ["ALL"]
+        mounts = {m["mountPath"] for m in c["volumeMounts"]}
+        assert {"/tmp", "/var/lib/logforge"} <= mounts, name
+        assert {v["name"] for v in spec["volumes"]} >= {"lf-tmp", "lf-state"}, name
+    api = objs[("Deployment", "t-logforge-api")]["spec"]["template"]["spec"]
+    assert "/etc/logforge/license" in {m["mountPath"] for m in api["containers"][0]["volumeMounts"]}
+    syslog = objs[("Deployment", "t-logforge-syslog")]["spec"]["template"]["spec"]
+    assert "/tls" in {m["mountPath"] for m in syslog["containers"][0]["volumeMounts"]}
+    off = render("secrets.jwtSecret=x", "security.hardened=false")
+    api = off[("Deployment", "t-logforge-api")]["spec"]["template"]["spec"]
+    assert "securityContext" not in api and "securityContext" not in api["containers"][0]
 
 
 def test_a_commercial_license_is_mounted_from_a_secret():

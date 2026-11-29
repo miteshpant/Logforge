@@ -31,7 +31,9 @@ jobs:
 
       - name: Build the images and load them into kind
         run: |
-          docker compose -f infra/docker/compose.yml build api minio
+          # the production image (non-root, read-only root filesystem), not compose's development one
+          docker build --target production -t logforge/api:local apps/api
+          docker compose -f infra/docker/compose.yml build minio
           docker build -f infra/docker/clickhouse/Dockerfile.migrations -t logforge/migrations:ci infra/docker/clickhouse
           kind load docker-image logforge/api:local logforge/minio:local logforge/migrations:ci --name logforge
 

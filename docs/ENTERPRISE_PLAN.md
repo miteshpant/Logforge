@@ -205,7 +205,7 @@ writes. Under load it is CPU-bound while ClickHouse idles.
 | 1.1 Ingest gateway and processing workers | Done: `LOGFORGE_ROLE` (`api`, `worker`, `all`); compose runs an `ingest-worker` service, Helm a worker Deployment with a PDB and an optional autoscaler; consumer-group timeouts sized for long batches. Partitions chosen by Kafka's key partitioner (was a per-process salted hash). On one 4-vCPU host, one tenant: accepted 284 → 3,490 events/s with no failed request. Profiled: rules compiled once per batch (Sigma stage 1.98 → 0.46 s per 500 events) and ClickHouse inserts moved off the worker's event loop: **591 events/s through detection** (was 188), detection 5 s behind storage ([runs](benchmarks/README.md#worker-fixes-2026-11-28)). Shared correlation state done ([deployment](deployment.md)): a tenant in `LOGFORGE_SPREAD_TENANTS` is spread over partitions and its correlation state kept in Redis (optimistic transactions, no lost updates between workers; 0.55 ms per matching event). **Open:** numbers on dedicated nodes, including a spread tenant's throughput with several workers |
 | 1.2 Query isolation | Done: per-tenant concurrent-query slots across replicas (Redis) with a 10 s queue then 429, `max_memory_usage` per query by plan, `lf-<tenant>-<uuid>` query ids, list and cancel running queries (API and a Cancel button). **Open:** ClickHouse 24, per-tenant storage sizes, search at 1 TB/day |
 | 1.2 Promoted attributes | Done: 8 hot `attrs` keys as MATERIALIZED columns (migration 044) defined as exactly the compiler's expression, read automatically; a backfill script. At 100 M rows, questions over 5 s: 14 → 5 of 30, attrs questions 2.5–10× faster ([run](benchmarks/README.md#promoted-attributes-at-100-m-rows-2026-11-28)). Follow-ups done ([run](benchmarks/README.md#the-slow-analyst-questions-at-100-m-rows-2026-11-29)): typed numeric columns (migration 065), promoted keys no longer pre-filtered on the JSON, `lookup` as a scalar `transform()` instead of a join; over 5 s: 2 → 0 of 30 (q14 10.1 → 1.6 s, q07 6.2 → 1.7 s). Which attrs keys queries read is recorded per tenant and day (migration 066, `field_usage.py`), and `scripts/promotion_candidates.py` ranks the unpromoted ones by query time and prints their migration. **Open:** promoting is still a reviewed schema change for every tenant (one shared table), not automatic per tenant |
-| 1.3 Helm in CI | Done: every PR installs the chart on kind, ingests and queries back, then upgrades under traffic: 424/424 acknowledged events stored, 0 refused ingest requests ([run](https://github.com/miteshpant/Logforge/actions/runs/46203023471)). Found and fixed a chart bug (first installs hung). Workers restart when their consumer stalls. **Open:** EKS/GKE/AKS weekly, multi-AZ reference, DR drill, autoscaling on lag |
+| 1.3 Helm in CI | Done: every PR installs the chart on kind, ingests and queries back, then upgrades under traffic: 424/424 acknowledged events stored, 0 refused ingest requests ([run](https://github.com/miteshpant/Logforge/actions/runs/46203023471)). Found and fixed a chart bug (first installs hung). Workers restart when their consumer stalls. Follow-ups done ([deployment](deployment.md#autoscaling-on-consumer-lag)): workers scale on consumer lag (a KEDA ScaledObject), a multi-AZ reference (`values-multi-az.yaml`: zone spread, budgets), and a monthly disaster-recovery drill (RPO 72.8 s, RTO 39.3 s on a small database; [results](deployment.md#disaster-recovery)). **Open:** EKS/GKE/AKS runs, which need cloud accounts |
 
 ### Exit criteria
 
@@ -565,11 +565,14 @@ months 3–14.
   an intel snapshot, with verify and install steps. `LOGFORGE_OFFLINE=1`
   skips internet feeds and refuses external AI providers. A full install on
   an isolated host hasn't been run yet.
-- **Not done in Phase 6:** FIPS 140-3 builds, hardened images and image
-  provenance; the 99.9% availability design with monthly-tested RPO and RTO
-  (backup and restore are tested in CI, failover is not); WCAG 2.1 AA and
-  localisation audits; and the company items: pen test, SOC 2, ISO 27001,
-  24/7 support.
+- **Hardened images and provenance: done** ([hardened images](deployment.md#hardened-images)).
+  The production image is non-root, has no compiler and runs read-only; the chart's pods use a
+  restricted security context. Releases attest SLSA build provenance and SBOMs.
+- **RPO and RTO, tested monthly: done** ([disaster recovery](deployment.md#disaster-recovery)).
+  A monthly drill loses the database and restores the newest backup: RPO 72.8 s, RTO 39.3 s on a
+  small database. Replica failover is the chaos test; a multi-AZ reference is in the chart.
+- **Not done in Phase 6:** FIPS 140-3 builds; WCAG 2.1 AA and localisation audits; and the
+  company items: pen test, SOC 2, ISO 27001, 24/7 support.
 
 ### Exit criteria
 

@@ -1,11 +1,13 @@
 # Release (Phase 14, docs/security.md): on a v* tag, build the API, UI and
 # admin UI images, push them to GHCR, sign them with cosign (keyless, the
-# workflow's OIDC identity), and attach SPDX SBOMs to the GitHub release.
+# workflow's OIDC identity), attest their SLSA build provenance and SBOM, and
+# attach SPDX SBOMs to the GitHub release (docs/deployment.md#hardened-images).
 #
 # Verify an image:
 #   cosign verify ghcr.io/<owner>/logforge-api:<tag> \
 #     --certificate-identity-regexp 'https://github.com/<owner>/.+/.github/workflows/release.yml@refs/tags/v.*' \
 #     --certificate-oidc-issuer https://token.actions.githubusercontent.com
+#   gh attestation verify oci://ghcr.io/<owner>/logforge-api:<tag> --owner <owner>   # provenance
 name: Release
 
 on:
@@ -16,6 +18,7 @@ permissions:
   contents: write   # the GitHub release and its SBOMs
   packages: write   # GHCR
   id-token: write   # keyless signing
+  attestations: write  # build provenance
 
 jobs:
   # The tag must match the version everywhere (scripts/check_version.py) and
@@ -85,3 +88,18 @@ jobs:
           format: spdx-json
           output-file: logforge-${{ matrix.app }}-${{ github.ref_name }}.spdx.json
           upload-release-assets: true
+
+      - name: Attest build provenance (SLSA, signed, stored with the image)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ghcr.io/${{ github.repository_owner }}/logforge-${{ matrix.app }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+      - name: Attest the SBOM
+        uses: actions/attest-sbom@v2
+        with:
+          subject-name: ghcr.io/${{ github.repository_owner }}/logforge-${{ matrix.app }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          sbom-path: logforge-${{ matrix.app }}-${{ github.ref_name }}.spdx.json
+          push-to-registry: true

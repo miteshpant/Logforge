@@ -16,10 +16,12 @@ spec:
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets: {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- include "logforge.podSecurityContext" . | nindent 6 }}
       containers:
         - name: syslog
           image: {{ include "logforge.image" (dict "image" .Values.image.api "root" .) }}
           imagePullPolicy: {{ .Values.image.api.pullPolicy }}
+          {{- include "logforge.containerSecurityContext" . | nindent 10 }}
           command: ["python", "-m", "syslog_receiver"]
           env:
             - {name: LOGFORGE_API_URL, value: "http://{{ include "logforge.fullname" . }}-api:8080"}
@@ -53,14 +55,17 @@ spec:
             initialDelaySeconds: 20
             periodSeconds: 20
           resources: {{- toYaml .Values.syslog.resources | nindent 12 }}
-          {{- if .Values.syslog.tls }}
-          volumeMounts: [{name: tls, mountPath: /tls, readOnly: true}]
-          {{- end }}
-      {{- if .Values.syslog.tls }}
+          volumeMounts:
+            {{- include "logforge.writableMounts" . | nindent 12 }}
+            {{- if .Values.syslog.tls }}
+            - {name: tls, mountPath: /tls, readOnly: true}
+            {{- end }}
       volumes:
+        {{- include "logforge.writableVolumes" . | nindent 8 }}
+        {{- if .Values.syslog.tls }}
         - name: tls
           secret: {secretName: {{ required "syslog.tlsSecret is required with syslog.tls" .Values.syslog.tlsSecret | quote }}}
-      {{- end }}
+        {{- end }}
 ---
 apiVersion: v1
 kind: Service

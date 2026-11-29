@@ -29,10 +29,16 @@ spec:
       # Offsets are committed only for written batches: a stopped worker's
       # unfinished batches are redelivered to the others, and deduplicated.
       terminationGracePeriodSeconds: 60
+      volumes:
+        {{- include "logforge.writableVolumes" . | nindent 8 }}
+      {{- include "logforge.podSecurityContext" . | nindent 6 }}
       containers:
         - name: worker
           image: {{ include "logforge.image" (dict "image" .Values.image.api "root" .) }}
           imagePullPolicy: {{ .Values.image.api.pullPolicy }}
+          {{- include "logforge.containerSecurityContext" . | nindent 10 }}
+          volumeMounts:
+            {{- include "logforge.writableMounts" . | nindent 12 }}
           command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8080", "--lifespan", "on"]
           ports: [{name: http, containerPort: 8080}]
           envFrom: [{configMapRef: {name: {{ include "logforge.fullname" . }}-config}}]
@@ -61,6 +67,15 @@ spec:
           whenUnsatisfiable: ScheduleAnyway
           labelSelector:
             matchLabels: {{- include "logforge.selector" $sel | nindent 14 }}
+        {{- if .Values.zones.spread }}
+        # multi-AZ (docs/deployment.md#multi-az): replicas in every zone, so losing a
+        # zone loses at most its share
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: {{ .Values.zones.whenUnsatisfiable }}
+          labelSelector:
+            matchLabels: {{- include "logforge.selector" $sel | nindent 14 }}
+        {{- end }}
       {{- end }}
       {{- with .Values.worker.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
@@ -78,7 +93,34 @@ spec:
   minAvailable: {{ .Values.worker.podDisruptionBudget.minAvailable }}
   selector:
     matchLabels: {{- include "logforge.selector" $sel | nindent 6 }}
-{{- if .Values.worker.autoscaling.enabled }}
+{{- if and .Values.worker.autoscaling.enabled .Values.worker.autoscaling.kafkaLag.enabled }}
+{{- $lag := .Values.worker.autoscaling.kafkaLag }}
+---
+# Consumer lag, not CPU: a worker waiting on ClickHouse is idle but behind (docs/deployment.md).
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ include "logforge.fullname" . }}-worker
+  labels: {{- include "logforge.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef: {name: {{ include "logforge.fullname" . }}-worker}
+  minReplicaCount: {{ .Values.worker.autoscaling.minReplicas }}
+  maxReplicaCount: {{ .Values.worker.autoscaling.maxReplicas }}
+  pollingInterval: {{ $lag.pollingInterval }}
+  cooldownPeriod: {{ $lag.cooldownPeriod }}
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: {{ .Values.redpanda.brokers | quote }}
+        consumerGroup: {{ $lag.consumerGroup | quote }}
+        topic: {{ $lag.topic | quote }}
+        lagThreshold: {{ $lag.lagThreshold | quote }}
+        activationLagThreshold: {{ $lag.activationLagThreshold | quote }}
+        offsetResetPolicy: latest
+      {{- with $lag.authenticationRef }}
+      authenticationRef: {name: {{ . }}}
+      {{- end }}
+{{- else if .Values.worker.autoscaling.enabled }}
 ---
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler

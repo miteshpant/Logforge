@@ -1,21 +1,40 @@
-FROM python:3.12-slim
+# Logforge API, ingest worker and receivers (one image; LOGFORGE_ROLE and the command choose).
+#
+#   production (default): no compiler, non-root (uid 10001), the code read-only to the process,
+#                         no reload. Runs with a read-only root filesystem: only /tmp and
+#                         /var/lib/logforge (the dead-letter queue) are written, the chart mounts
+#                         an emptyDir on each. docs/deployment.md#hardened-images
+#   development:          the dependencies plus a compiler, code mounted from the host and reloaded
+#                         (infra/docker/compose.yml)
 
-WORKDIR /app
-
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
-    gcc \
+FROM python:3.12-slim AS build
+RUN apt-get update && apt-get install -y --no-install-recommends gcc \
     && rm -rf /var/lib/apt/lists/*
-
-# Install Python dependencies
+RUN python -m venv /opt/venv
+ENV PATH=/opt/venv/bin:$PATH PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install -r requirements.txt
 
-# Copy application code
+FROM build AS development
+WORKDIR /app
 COPY . .
-
-# Expose port
 EXPOSE 8080
-
-# Run the application
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8080", "--lifespan", "on", "--reload"]
+
+FROM python:3.12-slim AS production
+# Security updates for the base image's packages, nothing else installed.
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 10001 logforge \
+    && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin logforge \
+    && mkdir -p /var/lib/logforge/dlq && chown -R 10001:10001 /var/lib/logforge
+COPY --from=build /opt/venv /opt/venv
+WORKDIR /app
+# Owned by root: the process can read the code but not change it.
+COPY --chown=root:root . .
+ENV PATH=/opt/venv/bin:$PATH \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    LOGFORGE_DLQ_DIR=/var/lib/logforge/dlq
+USER 10001:10001
+EXPOSE 8080
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8080", "--lifespan", "on"]
