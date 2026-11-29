@@ -50,6 +50,7 @@ nav:
   - Syslog: syslog.md
   - Kafka receiver: kafka-receiver.md
   - Collector fleet: fleet.md
+  - Detection lifecycle: detection-lifecycle.md
   - Common schema: schema.md
   - Query language: query-language.md
   - Content packs: packs.md

@@ -1038,6 +1038,20 @@ class SigmaRuleEngine:
             match: The SigmaMatch containing detection details
         """
         logger.info(f"SIGMA MATCH IS {match}")
+        # Detection lifecycle (enterprise plan 3.2): a staged rule's matches
+        # are counted, not raised; draft, testing and disabled rules raise
+        # nothing. A rule with no lifecycle is enabled.
+        try:
+            import rule_lifecycle
+
+            verdict = await asyncio.to_thread(rule_lifecycle.decision, match.customer_id, match.rule_id)
+            if verdict != "publish":
+                if verdict == "staged":
+                    await asyncio.to_thread(rule_lifecycle.count_staged, match.customer_id, match.rule_id,
+                                            match.timestamp if isinstance(match.timestamp, datetime) else None)
+                return
+        except Exception as e:  # never lose an alert to the lifecycle
+            logger.warning(f"rule lifecycle check failed for {match.rule_id}: {e}")
         try:
             # Create security detection
             detection = SecurityDetection(

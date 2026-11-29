@@ -31,7 +31,7 @@ Measured on one 4-vCPU VM running the whole compose stack, unless noted. Each ro
 | **Ingest, 2 API replicas** | **731 events/s accepted, 686/s stored**, 47,000 events, 0 failed requests ([run](./docs/benchmarks/2026-11-20-ingest-ha.json)) |
 | **Log pattern clustering** | **1 M lines to templates in 8.5 s** (target 30 s) ([run](./docs/benchmarks/2026-11-20-patterns.json)) |
 | **AI with no model** | investigation copilot finds the root cause in **90%** of 20 seeded scenarios with **0 fabricated evidence**; drafted detections pass the fixture gate **90%** of the time ([evaluations](./docs/ai.md)) |
-| **API surface** | **424 paths / 511 operations**, OpenAPI 3.1 generated from code and checked in CI ([spec](./docs/api/openapi.yaml)) |
+| **API surface** | **427 paths / 515 operations**, OpenAPI 3.1 generated from code and checked in CI ([spec](./docs/api/openapi.yaml)) |
 | **Detection content** | ~300 Sigma rules (vendored SigmaHQ plus Logforge's own), each loaded only if its fixtures pass; correlation rules across batches ([rules](./packages/rules/)) |
 
 ## Architecture
@@ -170,6 +170,7 @@ For a full assessment (architecture, security posture, code quality and prioriti
 | Syslog receiver: RFC 3164/5424 over UDP, TCP and TLS, with TCP backpressure; posts with an ingest key | ✅ Implemented | `apps/api/syslog_receiver.py`, [guide](./docs/syslog.md) |
 | Kafka receiver: consumes your Kafka, Redpanda, MSK, Confluent or Event Hubs topics; offsets committed only after the API accepted a batch; SASL/TLS; compose profile and Helm | ✅ Implemented | `apps/api/kafka_receiver.py`, [guide](./docs/kafka-receiver.md) |
 | Collector fleet: enrollment tokens, a narrow key per collector, heartbeats with health and version, configuration per group pushed to collectors, revocation; the Logforge Collector supervisor runs Vector under it; Settings → Fleet | ✅ Implemented | `apps/api/fleet/`, `apps/api/routers/fleet_api.py`, `packages/collector/`, [guide](./docs/fleet.md) |
+| Detection lifecycle: draft → testing (fixtures) → staged (backtest; matches counted, not raised) → enabled, with owner, review date and history | ✅ Implemented | `apps/api/rule_lifecycle.py`, [guide](./docs/detection-lifecycle.md) |
 | Common schema (OCSF 1.3 with OpenTelemetry names): schema-on-read `ocsf.*` fields in rules and queries; Linux auth, Windows Security and Okta mapped; search-time `rex` / `parse` / `json`; field catalogue and explorer | ✅ Implemented | `apps/api/ocsf_schema.py`, `apps/api/field_catalogue.py`, [guide](./docs/schema.md) |
 | Legacy root-cause engine behind `/v1/ai/investigate` and `/v1/ai/analyze-incident` (superseded by the grounded RCA above) | 🟡 Partly placeholder | `apps/api/services/rca_engine.py` |
 | Legacy `/v1/ai/*` query and recommendation endpoints (superseded by the AI features above) | 🧪 Keyword templates and canned output | `apps/api/services/ai_service.py` |
@@ -301,7 +302,7 @@ Each endpoint is mapped to a permission such as `logs:write:tenant` in `apps/api
 
 ## API reference
 
-The API has **424 paths (511 operations)**. The OpenAPI 3.1 spec is generated from the code and committed in two equivalent forms:
+The API has **427 paths (515 operations)**. The OpenAPI 3.1 spec is generated from the code and committed in two equivalent forms:
 
 - **[`docs/api/openapi.yaml`](./docs/api/openapi.yaml)** and **[`docs/api/openapi.json`](./docs/api/openapi.json)**. Import either into Postman, Insomnia or Swagger Editor, or generate a client with `openapi-generator`. GitHub displays these files as source rather than as rendered API docs.
 - **Hosted docs:** once GitHub Pages is enabled, the [Publish docs](./.github/workflows/pages.yml) workflow builds the documentation site at `https://miteshpant.github.io/Logforge/` (MkDocs, from `docs/`), with the Redoc API reference at `/api/` and both spec files alongside it.

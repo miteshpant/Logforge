@@ -4,7 +4,7 @@ Updated to use SecurityService/SecurityDAO pattern instead of in-memory storage
 """
 
 import asyncio
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Dict, List, Any, Optional
 from fastapi import APIRouter, HTTPException, Header, BackgroundTasks, Query, Depends
 from fastapi.responses import StreamingResponse
@@ -1125,9 +1125,18 @@ async def backtest_rule(
     try:
         rules = await _backtest_rules(customer_id)
         tuning = await _backtest_tuning(customer_id) if request.apply_tuning else None
-        return await run_backtest(_backtest_db(), rules, rule_id, customer_id, start, end,
-                                  max_events=request.max_events, sample_limit=request.sample_limit,
-                                  tuning=tuning)
+        result = await run_backtest(_backtest_db(), rules, rule_id, customer_id, start, end,
+                                    max_events=request.max_events, sample_limit=request.sample_limit,
+                                    tuning=tuning)
+        try:  # evidence for staging the rule (rule_lifecycle)
+            import rule_lifecycle
+
+            await asyncio.to_thread(rule_lifecycle.record_backtest, _lifecycle_store(), customer_id, rule_id,
+                                    str(getattr(current_user, "id", "") or ""),
+                                    {**result, "start": start.isoformat(), "end": end.isoformat()})
+        except Exception as e:
+            logger.warning(f"could not record the backtest of {rule_id}: {e}")
+        return result
     except RuleNotFound:
         raise HTTPException(status_code=404, detail=f"Rule {rule_id} not found")
     except BacktestError as e:
@@ -1329,3 +1338,114 @@ async def sync_rules(
         except Exception as e:
             raise internal_error(e, "Failed to apply rule sync")
     return result
+
+
+
+# ---------------------------------------------------------------------------
+# Detection lifecycle (enterprise plan 3.2, rule_lifecycle.py)
+# ---------------------------------------------------------------------------
+
+def _lifecycle_store():
+    from dependencies import get_clickhouse_client
+    from rule_lifecycle import LifecycleStore
+
+    return LifecycleStore(get_clickhouse_client())
+
+
+class LifecycleRequest(BaseModel):
+    stage: str = Field(..., description="draft | testing | staged | enabled | disabled")
+    owner: Optional[str] = Field(None, max_length=200)
+    review_by: Optional[date] = None
+    note: str = Field("", max_length=2000)
+
+
+class OwnerRequest(BaseModel):
+    owner: str = Field(..., min_length=1, max_length=200)
+    review_by: Optional[date] = None
+    note: str = Field("", max_length=2000)
+
+
+@router.get("/rules/lifecycle")
+async def list_rule_lifecycle(customer_id: str = Header(..., alias="X-Customer-ID"),
+                              current_user: User = Depends(get_current_user)) -> Dict[str, Any]:
+    """Every rule with a lifecycle: stage, owner, review date, and for staged
+    rules what they would have alerted on in the last 14 days. Rules not
+    listed are enabled. `reviews_due`: rules whose review date has passed."""
+    store = _lifecycle_store()
+    try:
+        rows = await asyncio.to_thread(store.all_current, customer_id)
+        staged = await asyncio.to_thread(store.staged_matches, customer_id, 14)
+    except Exception as e:
+        raise internal_error(e, "Failed to read the rule lifecycle", customer_id=customer_id)
+    today = date.today().isoformat()
+    rules = [{**row, "staged_matches": staged.get(rid)} for rid, row in sorted(rows.items())]
+    return {"rules": rules, "reviews_due": [r["rule_id"] for r in rules if r.get("review_by") and r["review_by"] <= today],
+            "counts": {stage: sum(1 for r in rules if r["stage"] == stage) for stage in
+                       ("draft", "testing", "staged", "enabled", "disabled")}}
+
+
+@router.get("/rules/{rule_id}/lifecycle")
+async def get_rule_lifecycle(rule_id: str, customer_id: str = Header(..., alias="X-Customer-ID"),
+                             current_user: User = Depends(get_current_user)) -> Dict[str, Any]:
+    """The rule's stage (enabled when it has no lifecycle), owner, review date,
+    every change and backtest, and its staged matches."""
+    store = _lifecycle_store()
+    try:
+        history = await asyncio.to_thread(store.history, customer_id, rule_id)
+        staged = (await asyncio.to_thread(store.staged_matches, customer_id, 30)).get(rule_id)
+    except Exception as e:
+        raise internal_error(e, "Failed to read the rule lifecycle", customer_id=customer_id)
+    current = history[-1] if history else None
+    return {"rule_id": rule_id, "stage": current["stage"] if current else "enabled",
+            "owner": (current or {}).get("owner") or None, "review_by": (current or {}).get("review_by"),
+            "history": history, "staged_matches": staged}
+
+
+async def _rule_document(customer_id: str, rule_id: str) -> Optional[Dict[str, Any]]:
+    """The rule as a Sigma document (with its fixtures), for the testing gate."""
+    import yaml
+
+    for rule in await _backtest_rules(customer_id):
+        if rule.get("id") != rule_id:
+            continue
+        content = rule.get("rule_content") or rule.get("content")
+        if isinstance(content, str) and content.strip():
+            try:
+                doc = yaml.safe_load(content)
+                if isinstance(doc, dict):
+                    return {**doc, "id": rule_id}
+            except yaml.YAMLError:
+                pass
+        return {**rule, "id": rule_id}
+    return None
+
+
+@router.post("/rules/{rule_id}/lifecycle")
+async def move_rule(rule_id: str, body: LifecycleRequest, customer_id: str = Header(..., alias="X-Customer-ID"),
+                    current_user: User = Depends(get_current_user)) -> Dict[str, Any]:
+    """Move a rule to another stage. testing needs its fixtures to pass;
+    staged needs a backtest in the last 7 days (POST /rules/{id}/backtest);
+    leaving draft needs an owner. 422 says which gate failed."""
+    import rule_lifecycle
+
+    document = await _rule_document(customer_id, rule_id) if body.stage == "testing" else None
+    try:
+        return await asyncio.to_thread(
+            rule_lifecycle.transition, _lifecycle_store(), customer_id, rule_id, body.stage,
+            str(getattr(current_user, "id", "") or ""), rule_document=lambda: document, owner=body.owner,
+            review_by=body.review_by, note=body.note)
+    except rule_lifecycle.LifecycleError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+@router.put("/rules/{rule_id}/lifecycle/owner")
+async def set_rule_owner(rule_id: str, body: OwnerRequest, customer_id: str = Header(..., alias="X-Customer-ID"),
+                         current_user: User = Depends(get_current_user)) -> Dict[str, Any]:
+    """Change the rule's owner or review date (its stage stays)."""
+    store = _lifecycle_store()
+    current = await asyncio.to_thread(store.current, customer_id, rule_id)
+    stage = (current or {}).get("stage", "enabled")
+    await asyncio.to_thread(store.record, customer_id, rule_id, stage, "owner",
+                            str(getattr(current_user, "id", "") or ""), body.owner, body.review_by, body.note)
+    return {"rule_id": rule_id, "stage": stage, "owner": body.owner,
+            "review_by": body.review_by.isoformat() if body.review_by else None}

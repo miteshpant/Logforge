@@ -12375,6 +12375,41 @@ paths:
       summary: Export Rules
       tags:
       - security-analytics
+  /v1/security/rules/lifecycle:
+    get:
+      description: 'Every rule with a lifecycle: stage, owner, review date, and for staged
+
+        rules what they would have alerted on in the last 14 days. Rules not
+
+        listed are enabled. `reviews_due`: rules whose review date has passed.'
+      operationId: list_rule_lifecycle_v1_security_rules_lifecycle_get
+      parameters:
+      - in: header
+        name: X-Customer-ID
+        required: true
+        schema:
+          title: X-Customer-Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Rule Lifecycle V1 Security Rules Lifecycle Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: List Rule Lifecycle
+      tags:
+      - security-analytics
   /v1/security/rules/sync:
     post:
       description: 'Sync the tenant''s rules from a git rule set. Every rule goes through
@@ -12653,6 +12688,134 @@ paths:
       security:
       - HTTPBearer: []
       summary: Bulk Investigate By Rule
+      tags:
+      - security-analytics
+  /v1/security/rules/{rule_id}/lifecycle:
+    get:
+      description: 'The rule''s stage (enabled when it has no lifecycle), owner, review date,
+
+        every change and backtest, and its staged matches.'
+      operationId: get_rule_lifecycle_v1_security_rules__rule_id__lifecycle_get
+      parameters:
+      - in: path
+        name: rule_id
+        required: true
+        schema:
+          title: Rule Id
+          type: string
+      - in: header
+        name: X-Customer-ID
+        required: true
+        schema:
+          title: X-Customer-Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Get Rule Lifecycle V1 Security Rules  Rule Id  Lifecycle Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: Get Rule Lifecycle
+      tags:
+      - security-analytics
+    post:
+      description: 'Move a rule to another stage. testing needs its fixtures to pass;
+
+        staged needs a backtest in the last 7 days (POST /rules/{id}/backtest);
+
+        leaving draft needs an owner. 422 says which gate failed.'
+      operationId: move_rule_v1_security_rules__rule_id__lifecycle_post
+      parameters:
+      - in: path
+        name: rule_id
+        required: true
+        schema:
+          title: Rule Id
+          type: string
+      - in: header
+        name: X-Customer-ID
+        required: true
+        schema:
+          title: X-Customer-Id
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LifecycleRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Move Rule V1 Security Rules  Rule Id  Lifecycle Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: Move Rule
+      tags:
+      - security-analytics
+  /v1/security/rules/{rule_id}/lifecycle/owner:
+    put:
+      description: Change the rule's owner or review date (its stage stays).
+      operationId: set_rule_owner_v1_security_rules__rule_id__lifecycle_owner_put
+      parameters:
+      - in: path
+        name: rule_id
+        required: true
+        schema:
+          title: Rule Id
+          type: string
+      - in: header
+        name: X-Customer-ID
+        required: true
+        schema:
+          title: X-Customer-Id
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OwnerRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Set Rule Owner V1 Security Rules  Rule Id  Lifecycle Owner Put
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: Set Rule Owner
       tags:
       - security-analytics
   /v1/security/rules/{rule_id}/resolve-all:
@@ -18482,6 +18645,33 @@ components:
       - symptoms
       title: KnowledgeSearchRequest
       type: object
+    LifecycleRequest:
+      properties:
+        note:
+          default: ''
+          maxLength: 2000
+          title: Note
+          type: string
+        owner:
+          anyOf:
+          - maxLength: 200
+            type: string
+          - type: 'null'
+          title: Owner
+        review_by:
+          anyOf:
+          - format: date
+            type: string
+          - type: 'null'
+          title: Review By
+        stage:
+          description: draft | testing | staged | enabled | disabled
+          title: Stage
+          type: string
+      required:
+      - stage
+      title: LifecycleRequest
+      type: object
     LogEntry:
       additionalProperties: true
       description: Standard JSON log entry
@@ -19187,6 +19377,28 @@ components:
       required:
       - log_records
       title: OTLPScopeLogs
+      type: object
+    OwnerRequest:
+      properties:
+        note:
+          default: ''
+          maxLength: 2000
+          title: Note
+          type: string
+        owner:
+          maxLength: 200
+          minLength: 1
+          title: Owner
+          type: string
+        review_by:
+          anyOf:
+          - format: date
+            type: string
+          - type: 'null'
+          title: Review By
+      required:
+      - owner
+      title: OwnerRequest
       type: object
     PasswordChangeRequest:
       description: Password change request

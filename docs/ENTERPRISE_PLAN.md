@@ -306,6 +306,13 @@ searches, a dashboard, and an acceptance test in pack CI.
 - **Detection lifecycle**: draft → test → backtest → staged (alerts hidden,
   counted) → enabled; per-rule owner, review date and change history.
 
+**Status (2026-11-29):** detection lifecycle done ([detection lifecycle](detection-lifecycle.md)):
+draft → testing (owner, fixtures pass) → staged (backtest in the last 7
+days; matches counted per day, not raised) → enabled, any stage → disabled;
+owner, review date and every change and backtest kept; rules without a
+lifecycle keep alerting. **Open:** false-positive rates from design
+partners; the 10× triage reduction measured with partners.
+
 ### 3.3 Analytics
 
 - **UEBA at scale**: baselines and peer groups for every entity, computed in
