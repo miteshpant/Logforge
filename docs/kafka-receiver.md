@@ -95,6 +95,34 @@ and its `time` as the timestamp. For the Activity Log, set
 `LOGFORGE_KAFKA_SERVICE=azure_activity` so the `azure` pack maps it. Any
 other message is one event, as before.
 
+## Event Hubs over AMQP
+
+The Basic tier of Event Hubs has no Kafka endpoint, and some namespaces turn it off. For those,
+`python -m eventhub_receiver` (`apps/api/eventhub_receiver.py`, in the API image) reads an event hub
+natively with Azure's own SDK, over AMQP on port 5671 or WebSockets on port 443:
+
+```bash
+LOGFORGE_API_URL=http://api:8080 LOGFORGE_INGEST_KEY=lf_... \
+LOGFORGE_EVENTHUB_CONNECTION='Endpoint=sb://acme.servicebus.windows.net/;SharedAccessKeyName=logforge;SharedAccessKey=...' \
+LOGFORGE_EVENTHUB_NAME=insights-activity-logs LOGFORGE_EVENTHUB_CONSUMER_GROUP=logforge \
+python -m eventhub_receiver
+```
+
+- **Authentication:** a connection string with Listen rights. Alternatively,
+  `LOGFORGE_EVENTHUB_NAMESPACE` with a managed identity, workload identity or Entra app, through
+  `azure-identity`.
+- **Mapping:** events are mapped as Kafka records are, so Azure Monitor's `{"records": [...]}`
+  batches become one event per record. They carry `attrs.eventhub_name`, `eventhub_partition` and
+  `eventhub_sequence`.
+- **Delivery:** a partition's checkpoint moves only after the API accepted that partition's batch,
+  so delivery is at least once. While the API refuses, that partition waits.
+- **Checkpoints:** kept in a JSON file (`LOGFORGE_EVENTHUB_CHECKPOINTS`), so run one replica per
+  consumer group with a volume, like the WEF collector. Sharing partitions across replicas would
+  need Azure's blob checkpoint store, which isn't wired in.
+- **Tested:** the mapping, the checkpoint-after-accept rule and the checkpoint file
+  (`tests/test_eventhub_receiver.py`), against the batches the SDK hands the receiver. The AMQP
+  transport is Azure's SDK, not exercised in CI: there is no namespace or emulator there.
+
 ## Tested
 
 `tests/test_kafka_receiver.py` runs against a real broker (the stack's
