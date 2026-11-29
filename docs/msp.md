@@ -104,3 +104,37 @@ then rolled out to customers in stages.
    and say so.
 
 Playbooks aren't pack objects yet. Share them through the playbook library.
+
+## White-labelling
+
+A provider sets its branding with `PUT /v1/msp/branding`:
+
+```json
+{"branding": {"product_name": "Guardian SOC", "logo_url": "https://cdn.guardian.example/logo.svg",
+              "primary_color": "#0f766e", "domains": ["soc.guardian.example"],
+              "email_from_name": "Guardian SOC", "email_from_address": "noreply@guardian.example",
+              "support_url": "https://guardian.example/support"}}
+```
+
+Its customers and their business units inherit it unless they set their own.
+`GET /v1/msp/branding` shows the effective branding and where it was set.
+
+- **The sign-in page** asks `GET /v1/branding?host=<its host>`, which is
+  public. It gets the branding that lists that host among its `domains`, so a
+  customer who opens `soc.guardian.example` sees Guardian's name, logo and
+  colour. A domain can belong to only one tenant's branding. The sender
+  address isn't returned there.
+- **Invitations** to a tenant use its branding: the product name in the
+  subject and text, the link on its first domain, and its sender. Point that
+  domain at the UI, and give the provider's mail domain SPF and DKIM for the
+  SMTP relay.
+
+The logo is an `https://` URL or a small `data:image/...` URI. Names can't
+carry markup or line breaks.
+
+## Usage for invoicing
+
+`GET /v1/msp/usage?start=2026-11-01&end=2026-11-30&format=csv`
+(`usage:read`) returns ingest per tenant and day for the provider and every
+tenant below it, with tenant names, ready for the provider's own billing.
+JSON gives totals per tenant.

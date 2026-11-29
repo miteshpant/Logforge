@@ -416,9 +416,12 @@ def get_endpoint_permission(path: str, method: str) -> str:
     elif path == "/v1/access/policy":
         # Phase 6 session policies: a tenant admin's setting.
         return "settings:write:tenant" if method in WRITE_METHODS else "settings:read:tenant"
-    elif path.startswith(("/v1/msp/content", "/v1/msp/rollouts", "/v1/msp/pins")) and method in WRITE_METHODS:
+    elif path.startswith(("/v1/msp/content", "/v1/msp/rollouts", "/v1/msp/pins", "/v1/msp/branding")) \
+            and method in WRITE_METHODS:
         # Phase 7 shared content: publishing, rolling out and pinning are admins' decisions.
         return "settings:write:tenant"
+    elif path == "/v1/msp/usage":
+        return "usage:read:tenant"
     elif path == "/v1/msp/consent":
         # Phase 7: what the parent's staff may do here is this tenant's admins' decision.
         return "settings:write:tenant"
@@ -1269,7 +1272,8 @@ class UnifiedAuthMiddleware(BaseHTTPMiddleware):
         # Phase 13: ticket webhooks authenticate themselves (an HMAC or token
         # from the integration's webhook_secret), see routers/integrations_api.
         # Phase 14: SSO sign-in (discover, start, callback) happens before there is a session.
-        return (clean_path in self.public_endpoints or clean_path.startswith("/v1/hooks/")
+        # Phase 7: the sign-in page's branding is shown before anyone signs in.
+        return (clean_path in self.public_endpoints or clean_path.startswith("/v1/hooks/") or clean_path == "/v1/branding"
                 or clean_path.startswith("/v1/auth/sso/")
                 # SCIM authenticates with its own tenant-scoped bearer token (routers/scim_api.py)
                 or clean_path.startswith("/scim/v2/")

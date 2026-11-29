@@ -5369,6 +5369,37 @@ paths:
       summary: Generate Invoice
       tags:
       - Usage Analytics & Billing
+  /v1/branding:
+    get:
+      description: 'Public: the sign-in page''s branding for the host it is served on.'
+      operationId: branding_for_host_v1_branding_get
+      parameters:
+      - in: query
+        name: host
+        required: false
+        schema:
+          default: ''
+          maxLength: 253
+          title: Host
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Branding For Host V1 Branding Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Branding For Host
+      tags:
+      - msp
   /v1/check-permission:
     post:
       description: Check if current user has specific permission
@@ -8210,6 +8241,49 @@ paths:
       summary: Get Logs
       tags:
       - Query
+  /v1/msp/branding:
+    get:
+      operationId: get_branding_v1_msp_branding_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Get Branding V1 Msp Branding Get
+                type: object
+          description: Successful Response
+      summary: Get Branding
+      tags:
+      - msp
+    put:
+      operationId: put_branding_v1_msp_branding_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              additionalProperties: true
+              title: Body
+              type: object
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Put Branding V1 Msp Branding Put
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Put Branding
+      tags:
+      - msp
   /v1/msp/cases:
     get:
       operationId: cases_v1_msp_cases_get
@@ -8472,6 +8546,46 @@ paths:
                 type: object
           description: Successful Response
       summary: Tree
+      tags:
+      - msp
+  /v1/msp/usage:
+    get:
+      description: Ingest per tenant and day below this one, for the provider's own invoicing.
+      operationId: usage_v1_msp_usage_get
+      parameters:
+      - in: query
+        name: start
+        required: true
+        schema:
+          title: Start
+          type: string
+      - in: query
+        name: end
+        required: true
+        schema:
+          title: End
+          type: string
+      - in: query
+        name: format
+        required: false
+        schema:
+          default: json
+          pattern: ^(json|csv)$
+          title: Format
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Usage
       tags:
       - msp
   /v1/observability/analytics:

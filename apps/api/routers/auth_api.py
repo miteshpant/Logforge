@@ -804,10 +804,13 @@ async def invite_user(
         
         import account_emails
 
+        from msp.branding import resolve as tenant_branding  # Phase 7: the provider's name, domain and sender
+
+        branding = await asyncio.to_thread(tenant_branding, tenant_id)
         await account_emails.send(account_emails.invite_message(
             invitation_request.email, invitation_data["invitation_token"], tenant_id,
             str(getattr(invitation_request.role, "value", invitation_request.role)),
-            current_user.name or current_user.email))
+            current_user.name or current_user.email, branding=branding))
         
         logger.info("User invitation created",
                    invited_email=invitation_request.email,

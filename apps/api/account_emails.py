@@ -33,11 +33,21 @@ def reset_message(email: str, token: str) -> Dict[str, Any]:
                     "If it wasn't you, ignore this email: your password hasn't changed."}
 
 
-def invite_message(email: str, token: str, tenant_id: str, role: str, inviter: str) -> Dict[str, Any]:
-    link = _link("/accept-invite", token=token, email=email, tenant=tenant_id)
-    return {"to": [email], "subject": "You're invited to Logforge",
-            "body": f"{inviter} invited you to Logforge as {role.replace('_', ' ')}.\n\n"
-                    f"To create your account, open {link} within 7 days."}
+def invite_message(email: str, token: str, tenant_id: str, role: str, inviter: str,
+                   branding=None) -> Dict[str, Any]:
+    """An invitation, in the tenant's branding (msp/branding.py) when it has one: its product name, a link on
+    its first domain, and its sender."""
+    product = branding.product_name if branding else "Logforge"
+    base = f"https://{branding.domains[0]}" if branding and branding.domains else public_url()
+    link = f"{base}/accept-invite?{urlencode({'token': token, 'email': email, 'tenant': tenant_id})}"
+    message = {"to": [email], "subject": f"You're invited to {product}",
+               "body": f"{inviter} invited you to {product} as {role.replace('_', ' ')}.\n\n"
+                       f"To create your account, open {link} within 7 days."}
+    if branding and branding.email_from_address:
+        from msp.branding import sender
+
+        message["from"] = sender(branding, "")
+    return message
 
 
 def verify_message(email: str, token: str) -> Dict[str, Any]:
@@ -48,7 +58,8 @@ def verify_message(email: str, token: str) -> Dict[str, Any]:
 async def send(message: Dict[str, Any]) -> bool:
     from integrations import actions
 
-    result = await actions.run("email", {}, {}, message, {}, render=False)
+    config = {"from_address": message.pop("from")} if message.get("from") else {}
+    result = await actions.run("email", config, {}, message, {}, render=False)
     if not result.ok:
         logger.warning("Account email to %s not sent: %s", ", ".join(message["to"]), result.error)
     return result.ok

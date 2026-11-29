@@ -305,3 +305,94 @@ async def pin(body: PinBody, request: Request, customer_id: str = MiddlewareTena
     store = _content()
     await asyncio.to_thread(store.pin, customer_id, body.pack_id, body.version, _user(request))
     return {"pins": await asyncio.to_thread(store.pins, customer_id)}
+
+
+# -- white-labelling (msp/branding.py) and usage --------------------------------------------------
+
+public_router = APIRouter(prefix="/v1/branding", tags=["msp"])
+
+
+def _brandings():
+    from dependencies import get_clickhouse_client
+    from msp.branding import BrandingStore
+
+    return BrandingStore(get_clickhouse_client())
+
+
+@public_router.get("")
+async def branding_for_host(host: str = Query("", max_length=253)) -> Dict[str, Any]:
+    """Public: the sign-in page's branding for the host it is served on."""
+    from msp import branding as b
+
+    try:
+        found, _ = b.for_host(host, await asyncio.to_thread(_brandings().all))
+    except Exception:  # noqa: BLE001 - no table yet: Logforge's
+        found = b.Branding()
+    out = found.public()
+    out.pop("email_from_address", None)  # nothing an attacker could use for phishing lookalikes
+    return out
+
+
+@router.get("/branding")
+async def get_branding(customer_id: str = MiddlewareTenant) -> Dict[str, Any]:
+    from msp import branding as b
+
+    nodes = await _nodes()
+    effective, source = b.for_tenant(customer_id, await asyncio.to_thread(_brandings().all),
+                                     lambda t: h.ancestors(nodes, t))
+    return {"branding": effective.public(), "set_on": source or None, "own": source == customer_id}
+
+
+@router.put("/branding")
+async def put_branding(body: Dict[str, Any], request: Request, customer_id: str = MiddlewareTenant) -> Dict[str, Any]:
+    from msp import branding as b
+
+    store = _brandings()
+    try:
+        branding = b.validate(body.get("branding", body)) if body.get("branding", body) else None
+    except b.BrandingError as e:
+        raise HTTPException(422, str(e))
+    if branding:
+        taken = {d: t for t, other in (await asyncio.to_thread(store.all)).items() if t != customer_id
+                 for d in other.domains}
+        clash = [d for d in branding.domains if d in taken]
+        if clash:
+            raise HTTPException(409, f"{', '.join(clash)} already belongs to another tenant's branding")
+    await asyncio.to_thread(store.save, customer_id, branding, _user(request))
+    return {"branding": branding.public() if branding else None}
+
+
+@router.get("/usage")
+async def usage(request: Request, customer_id: str = MiddlewareTenant, start: str = Query(...), end: str = Query(...),
+                format: str = Query("json", pattern="^(json|csv)$")):
+    """Ingest per tenant and day below this one, for the provider's own invoicing."""
+    from datetime import date
+
+    from fastapi.responses import Response
+
+    from dependencies import get_clickhouse_client
+
+    try:
+        s, e = date.fromisoformat(start), date.fromisoformat(end)
+    except ValueError:
+        raise HTTPException(400, "start and end are dates (YYYY-MM-DD)")
+    if e < s or (e - s).days > 366:
+        raise HTTPException(400, "a period of at most a year, end after start")
+    nodes = await _nodes()
+    tenants = [customer_id] + h.descendants(nodes, customer_id)
+    rows = await asyncio.to_thread(lambda: get_clickhouse_client().query(
+        "SELECT tenant_id, day, sum(bytes), sum(requests) FROM ingest_meter_mt WHERE tenant_id IN {t:Array(String)} "
+        "AND day >= {s:Date} AND day <= {e:Date} GROUP BY tenant_id, day ORDER BY tenant_id, day",
+        parameters={"t": tenants, "s": s.isoformat(), "e": e.isoformat()}).result_rows)
+    items = [{"tenant_id": t, "tenant_name": nodes[t].name if t in nodes else t, "day": str(d), "bytes": int(b),
+              "requests": int(r)} for t, d, b, r in rows]
+    if format == "csv":
+        lines = ["tenant_id,tenant_name,day,bytes,requests"] + [
+            f'{i["tenant_id"]},"{i["tenant_name"].replace(chr(34), chr(39))}",{i["day"]},{i["bytes"]},{i["requests"]}'
+            for i in items]
+        return Response("\n".join(lines) + "\n", media_type="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="usage-{start}-{end}.csv"'})
+    totals: Dict[str, int] = {}
+    for i in items:
+        totals[i["tenant_id"]] = totals.get(i["tenant_id"], 0) + i["bytes"]
+    return {"usage": items, "totals_bytes": totals}
