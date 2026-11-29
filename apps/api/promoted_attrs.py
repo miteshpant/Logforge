@@ -10,8 +10,10 @@ every answer stays the same. ClickHouse fills the column for new events;
 events stored before the column existed are computed from `attrs` on read
 until `python scripts/materialize_promoted_attrs.py` backfills them.
 
-Columns are added by migration 044. To promote another key, add it here and
-in a new migration (tests/test_promoted_attrs.py checks they agree).
+Columns are added by migration 044, typed numeric ones by 065. To promote
+another key, add it here and in a new migration (tests/test_promoted_attrs.py
+checks they agree); `scripts/promotion_candidates.py` ranks the keys a
+tenant's queries read most that aren't promoted yet.
 """
 
 from __future__ import annotations
@@ -30,6 +32,14 @@ PROMOTED = {
     "query": "attr_query",
 }
 
+# Keys whose values are numbers: a Nullable(Float64) column defined as exactly toFloat64OrNull of the
+# string column (migration 065), which arithmetic, comparisons and numeric aggregates read instead of
+# parsing the string on every row.
+NUMERIC = {
+    "duration_ms": "attr_duration_ms_num",
+    "bytes": "attr_bytes_num",
+}
+
 TABLE = "logs_raw_mt"
 
 
@@ -40,9 +50,16 @@ def column_for(field: str, table: str) -> Optional[str]:
     return PROMOTED.get(field[len("attrs."):])
 
 
+def numeric_column_for(field: str, table: str) -> Optional[str]:
+    """The typed column holding toFloat64OrNull(attrs.<key>), if the key has one."""
+    if table != TABLE or not field.startswith("attrs."):
+        return None
+    return NUMERIC.get(field[len("attrs."):])
+
+
 def columns_of(table: str) -> list:
     """The promoted columns `table` has (none for other tables)."""
-    return list(PROMOTED.values()) if table == TABLE else []
+    return list(PROMOTED.values()) + list(NUMERIC.values()) if table == TABLE else []
 
 
 def column_expression(key: str) -> str:

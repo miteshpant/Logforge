@@ -39,8 +39,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--columns", help="comma-separated; default: every promoted column")
     args = parser.parse_args()
-    columns = args.columns.split(",") if args.columns else list(promoted_attrs.PROMOTED.values())
-    unknown = set(columns) - set(promoted_attrs.PROMOTED.values())
+    known = promoted_attrs.columns_of(promoted_attrs.TABLE)
+    columns = args.columns.split(",") if args.columns else known
+    unknown = set(columns) - set(known)
     if unknown:
         print(f"Not promoted columns: {sorted(unknown)}", file=sys.stderr)
         return 2

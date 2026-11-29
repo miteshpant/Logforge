@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 import json
 import os
 import re
+import time
 from typing import Dict, Any, List, Optional, Tuple
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Request, HTTPException, Query
@@ -541,7 +542,13 @@ async def execute_pipeline_text(query_text: str, customer_id: str, start: dateti
         "max_bytes_to_read": AdvancedQueryEngine.DEFAULT_MAX_BYTES_TO_READ,
     }
     async with query_slot(customer_id, "logql", query_text, client_query_id) as ticket:
+        began = time.monotonic()
         result = await asyncio.to_thread(execute, query_engine.client, compiled, {**settings, **ticket.settings})
+    if compiled.attrs_keys:  # which attrs keys tenants query, to choose the ones to promote (field_usage.py)
+        import field_usage
+
+        asyncio.get_running_loop().run_in_executor(None, field_usage.record, query_engine.client, customer_id,
+                                                   compiled.attrs_keys, time.monotonic() - began)
     return {**result, "estimated_rows": estimated, "rollup": compiled.rollup, "query_id": ticket.query_id,
             "queued_ms": ticket.waited_ms}
 

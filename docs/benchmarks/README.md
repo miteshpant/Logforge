@@ -327,6 +327,76 @@ Found by this benchmark, and fixed (the numbers above are after the fixes):
 - a query over the 30 s limit returned a bare 500. It is now a 504 that
   says how to narrow the query.
 
+## The slow analyst questions at 100 M rows: 2026-11-29
+
+Enterprise plan 1.2's open items: the questions still over 5 s, and typed numeric columns. Three
+changes to the compiler, each keeping every answer the same (the live analyst-question test still
+checks all 30 against Python):
+
+- **A promoted key skips the JSON pre-filter.** `attrs.outcome = "failure"` compiled to
+  `position(attrs, 'failure') > 0 AND attr_outcome = 'failure'`. With no skip index on `attrs`, the
+  pre-filter pruned nothing and read the whole JSON column, which promoting is meant to avoid. Keys
+  that aren't promoted keep it.
+- **Typed numeric columns** (migration 065): `attr_duration_ms_num` and `attr_bytes_num`, each
+  `Nullable(Float64)` defined as exactly `toFloat64OrNull` of its string column, read by
+  arithmetic, comparisons and numeric aggregates.
+- **`lookup` reads the lookup once, as a scalar,** and matches each event with `transform()` (a hash
+  lookup). It was an `ANY LEFT JOIN` of every event against the lookup table. Lookups are at most
+  100,000 rows.
+
+The same 101.4 M events as on 2026-11-28, the same 4-vCPU host. This time each question was compiled
+and run directly against ClickHouse (`max_threads` 4), 4 runs, p50 / p95 over runs 2–4. "Before" is
+commit `0b4b0b8`'s compiler on the same data the same day, not the 2026-11-28 numbers: background
+merges since then made several questions faster with no code change (q20 4.9 s → 1.9 s). Raw
+results: [`2026-11-29-slow-questions.json`](./2026-11-29-slow-questions.json).
+
+| p95 | Before | After |
+|---|---|---|
+| under 1 s | 12 | 15 |
+| 1–2.5 s | 9 | 13 |
+| 2.5–5 s | 7 | 2 |
+| over 5 s | 2 | 0 |
+
+| # | Question | Before p50 / p95 | After p50 / p95 |
+|---|---|---|---|
+| 01 | Top 10 source IPs by failed logins per hour this week | 2.47 / 2.61 s | 0.85 / 0.92 s |
+| 02 | Errors per service | 0.06 / 0.07 s | 0.05 / 0.06 s |
+| 03 | Error rate per service | 0.91 / 1.02 s | 1.03 / 1.04 s |
+| 04 | p95 and p99 latency per service | 1.62 / 1.67 s | 1.89 / 1.89 s |
+| 05 | The 5 slowest endpoints at p95 with at least 50 requests | 1.58 / 1.65 s | 2.28 / 3.16 s |
+| 06 | HTTP requests per day by status class | 0.16 / 0.18 s | 0.23 / 0.35 s |
+| 07 | Users with more than 3 failed logins and no successful login | 6.20 / 7.66 s | 1.71 / 1.86 s |
+| 08 | Distinct users who logged in, per country | 2.96 / 3.08 s | 1.00 / 1.04 s |
+| 09 | How many users logged in from more than 2 countries | 2.90 / 2.95 s | 0.98 / 1.00 s |
+| 10 | The 5 hosts with the most errors, with their share | 0.35 / 0.35 s | 0.23 / 0.30 s |
+| 11 | The 3 rarest user agents | 1.36 / 1.62 s | 1.30 / 1.40 s |
+| 12 | Failed logins from outside the internal network, by source IP | 2.46 / 2.53 s | 0.86 / 0.93 s |
+| 13 | Activity from blocklisted IPs | 0.03 / 0.03 s | 0.03 / 0.03 s |
+| 14 | Events per department | 10.06 / 10.20 s | 1.58 / 1.61 s |
+| 15 | Errors per team that owns the host | 0.33 / 0.35 s | 0.25 / 0.26 s |
+| 16 | Daily event volume per service | 0.09 / 0.12 s | 0.07 / 0.07 s |
+| 17 | The busiest hour of the day | 0.84 / 0.88 s | 0.86 / 1.00 s |
+| 18 | The 10 users who transferred the most bytes | 1.92 / 1.92 s | 1.41 / 1.48 s |
+| 19 | Average response size and request count by HTTP method | 0.80 / 0.83 s | 0.58 / 0.60 s |
+| 20 | The latest event from each host | 1.92 / 1.99 s | 2.00 / 2.27 s |
+| 21 | First and last seen, and event count, per user | 1.17 / 1.19 s | 1.20 / 1.26 s |
+| 22 | Requests slower than 3x their service's average, per service | 3.74 / 3.96 s | 3.84 / 4.95 s |
+| 23 | Server errors per endpoint, with ids normalised | 1.52 / 2.02 s | 0.77 / 0.79 s |
+| 24 | The 5 most queried DNS names | 0.35 / 0.36 s | 0.30 / 0.32 s |
+| 25 | How many DNS names were queried by only one host | 0.41 / 0.42 s | 0.40 / 0.42 s |
+| 26 | HTTP status code distribution | 0.07 / 0.07 s | 0.06 / 0.07 s |
+| 27 | Distinct source IPs every 6 hours | 2.37 / 2.49 s | 2.18 / 2.28 s |
+| 28 | Latency histogram in 250 ms buckets | 2.52 / 2.74 s | 1.88 / 1.91 s |
+| 29 | User and host pairs with 5 or more failed logins | 2.49 / 4.24 s | 0.90 / 0.93 s |
+| 30 | Each service's share of all errors | 0.15 / 0.17 s | 0.15 / 0.16 s |
+
+q14 (events per department, a lookup on every event) went from 10.1 s to 1.6 s and q07 (a join of
+two aggregates) from 6.2 s to 1.7 s. Questions filtering on a promoted key (q01, q08, q09, q12, q29)
+went from 2.5–3 s to under 1 s. The "after" runs of q04, q05 and q22 overlapped other work on the
+host. Isolated runs of them earlier the same day, with the typed columns, took 1.20 s, 1.46 s and
+2.79 s, against 1.62 s, 1.58 s and 3.74 s before. q22 (`eventstats`) still needs two passes over
+every event. q20 (latest event per host) and q27 are about 2 s.
+
 ## Promoted attributes at 100 M rows: 2026-11-28
 
 Enterprise plan 1.2: the `attrs` keys the slow questions read (`outcome`,
