@@ -1,0 +1,21 @@
+name: Microsoft 365
+description: Activity from the Microsoft 365 unified audit log (m365 pack)
+panels:
+  - name: Audit records
+    type: metric
+    query: '| where service = "m365" | stats count() as records'
+  - name: Failed sign-ins
+    type: metric
+    query: '| where service = "m365" and attrs.login_failure = "yes" | stats count() as failed'
+  - name: Mail forwarding changes
+    type: metric
+    query: '| where service = "m365" and attrs.forward_to != "" | stats count() as forwarding'
+  - name: Activity by workload
+    type: bar_chart
+    query: '| where service = "m365" | top limit=10 attrs.workload'
+  - name: Activity over time
+    type: line_chart
+    query: '| where service = "m365" | timechart count() by attrs.workload'
+  - name: Top operations
+    type: table
+    query: '| where service = "m365" | stats count() as n by attrs.event_type | sort -n | head 15'

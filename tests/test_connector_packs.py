@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "apps", "api"))
 import pack_ci  # noqa: E402
 from connectors.aws import CloudTrail  # noqa: E402
 from connectors.identity import EntraId, GoogleWorkspace  # noqa: E402
+from connectors.m365 import Microsoft365  # noqa: E402
 from connectors.sources import GitHubAudit, OktaSystemLog  # noqa: E402
 from source_packs import load_pack  # noqa: E402
 
@@ -45,8 +46,13 @@ def via_github(raw):
     return GitHubAudit.event(raw)
 
 
+def via_m365(raw):
+    return Microsoft365.event(raw)
+
+
 CONVERT = {"okta": via_okta, "gworkspace": via_google, "cloudtrail": via_cloudtrail, "aws-cloudtrail": via_cloudtrail,
-           "entra_id": via_entra, "github": via_github}
+           "entra_id": via_entra, "github": via_github,
+           "m365": via_m365}
 
 
 def run_with_connector_events(pack_id, monkeypatch):
@@ -57,7 +63,7 @@ def run_with_connector_events(pack_id, monkeypatch):
         if convert is None:  # a source with no connector (e.g. VPC flow): as shipped
             return original(line, service, now)
         event = convert(json.loads(line))
-        assert event["service"] in ("okta", "gworkspace", "cloudtrail", "entra_id", "github")
+        assert event["service"] in ("okta", "gworkspace", "cloudtrail", "entra_id", "github", "m365")
         return {**event, "ts": event.get("ts") or now.isoformat(), "attrs": dict(event.get("attrs") or {})}
 
     original = pack_ci.sample_event
@@ -65,7 +71,7 @@ def run_with_connector_events(pack_id, monkeypatch):
     return pack, pack_ci.check_pack(pack, NOW)
 
 
-@pytest.mark.parametrize("pack_id", ["identity", "aws", "entra", "github"])
+@pytest.mark.parametrize("pack_id", ["identity", "aws", "entra", "github", "m365"])
 def test_the_pack_handles_what_the_connector_pulls(pack_id, monkeypatch):
     pack, report = run_with_connector_events(pack_id, monkeypatch)
     covered = [s for s in pack.samples if s.service in CONVERT]
@@ -76,3 +82,4 @@ def test_the_pack_handles_what_the_connector_pulls(pack_id, monkeypatch):
 
 def test_connectors_use_the_packs_service_names():
     assert OktaSystemLog.service == "okta" and GoogleWorkspace.service == "gworkspace" and CloudTrail.service == "cloudtrail"
+    assert Microsoft365.service == "m365"

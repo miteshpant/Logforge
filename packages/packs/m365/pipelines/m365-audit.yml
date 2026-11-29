@@ -1,0 +1,63 @@
+# Office 365 Management Activity API audit records, one per line, as the
+# Microsoft 365 audit log connector sends them.
+name: m365-audit
+description: Microsoft 365 unified audit log records
+routing: {services: [m365, o365, office365]}
+processors:
+  # ClientIP comes as 1.2.3.4, 1.2.3.4:port, [v6]:port or v6.
+  - regex:
+      field: msg
+      patterns:
+        - '"ClientIP": ?"(?P<client_ip>\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?"'
+        - '"ClientIP": ?"\[(?P<client_ip>[0-9A-Fa-f:]+)\]'
+        - '"ClientIP": ?"(?P<client_ip>[0-9A-Fa-f]*:[0-9A-Fa-f:]+)"'
+    ignore_failure: true
+  # Where a rule or mailbox setting sends mail: a Parameters entry at no fixed index.
+  - regex:
+      field: msg
+      patterns: ['"Name": ?"(?:ForwardTo|ForwardAsAttachmentTo|RedirectTo|ForwardingSmtpAddress|ForwardingAddress)", ?"Value": ?"(?:smtp:)?(?P<forward_to>[^"]+)"']
+    ignore_failure: true
+  - regex:
+      field: msg
+      patterns: ['"Name": ?"(?P<rule_deletes>DeleteMessage|SoftDeleteMessage|MoveToFolder)", ?"Value": ?"(?:True|RSS Feeds|Conversation History|Archive|Deleted Items)']
+    ignore_failure: true
+  - regex:
+      field: msg
+      patterns: ['"Name": ?"AccessRights", ?"Value": ?"(?P<access_rights>[^"]+)"']
+    ignore_failure: true
+  - regex:
+      field: msg
+      patterns: ['"Name": ?"(?P<audit_off>UnifiedAuditLogIngestionEnabled|AuditEnabled)", ?"Value": ?"False"']
+    ignore_failure: true
+  - json: {field: msg, target: attrs.m365}
+  - date: {field: attrs.m365.CreationTime, formats: [ISO8601]}
+    ignore_failure: true
+  - script:
+      source: |
+        attrs.event_type = attrs.m365.Operation
+        attrs.workload = attrs.m365.Workload
+        attrs.record_type = attrs.m365.RecordType
+        attrs.outcome = 'FAILURE' if attrs.m365.ResultStatus in ['Failed', 'Failure', 'False'] else 'SUCCESS'
+        attrs.target = field('attrs.m365.ObjectId') or field('attrs.m365.MailboxOwnerUPN')
+        user_id = attrs.m365.UserId
+        src_ip = attrs.client_ip or field('attrs.m365.ActorIpAddress')
+        level = 'warn' if attrs.outcome == 'FAILURE' else 'info'
+        msg = str(attrs.event_type) + ' by ' + str(user_id) + (' on ' + str(attrs.target) if attrs.target else '')
+        attrs.ocsf.actor.user.name = user_id
+        attrs.ocsf.src_endpoint.ip = src_ip
+        attrs.ocsf.status = 'Success' if attrs.outcome == 'SUCCESS' else 'Failure'
+        attrs.ocsf.class_uid = 6003
+        attrs.ocsf.class_name = 'API Activity'
+        service = 'm365'
+  - if: "attrs.event_type in ['UserLoggedIn', 'UserLoginFailed']"
+    script:
+      source: |
+        attrs.outcome = 'FAILURE' if attrs.event_type == 'UserLoginFailed' else 'SUCCESS'
+        attrs.login_failure = 'yes' if attrs.outcome == 'FAILURE' else 'no'
+        level = 'warn' if attrs.outcome == 'FAILURE' else 'info'
+        attrs.ocsf.class_uid = 3002
+        attrs.ocsf.class_name = 'Authentication'
+        attrs.ocsf.user.name = user_id
+        attrs.ocsf.status = 'Success' if attrs.outcome == 'SUCCESS' else 'Failure'
+        msg = str(attrs.event_type) + ' ' + attrs.outcome + ' for ' + str(user_id)
+  - compact: {field: attrs}

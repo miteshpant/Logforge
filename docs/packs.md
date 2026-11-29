@@ -9,7 +9,7 @@ checked in CI on every change.
 ## The catalogue
 
 The [pull connectors](connectors.md) for Okta, Google Workspace, Entra ID,
-GitHub and CloudTrail send exactly what these packs take: install the pack
+Microsoft 365, GitHub and CloudTrail send exactly what these packs take: install the pack
 and the connector's events are mapped and detected on.
 
 | Pack | Covers | Send logs with service | Pipelines | Rules | Searches | Dashboards |
@@ -20,6 +20,7 @@ and the connector's events are mapped and detected on.
 | `identity` | Okta System Log and Google Workspace audit | `okta`, `gworkspace` | 2 | 5 | 2 | 1 |
 | `entra` | Microsoft Entra ID sign-ins and directory audits | `entra_id` | 1 | 5 | 2 | 1 |
 | `github` | GitHub organization audit log | `github` | 1 | 5 | 1 | 1 |
+| `m365` | Microsoft 365 unified audit log (Exchange, SharePoint/OneDrive, Teams, Entra ID) | `m365` | 1 | 5 | 2 | 1 |
 | `windows` | Windows Security log and Sysmon (NXLog or Winlogbeat JSON) | `windows` | 1 | 5 | 2 | 1 |
 | `kubernetes` | Kubernetes audit log and CRI container logs | `k8s-audit`, `k8s-containers` | 2 | 5 | 2 | 1 |
 
