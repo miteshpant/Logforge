@@ -467,6 +467,34 @@ above and tested end to end, from a pack sample event to the vendor call.
 - **Human sign-off of the AI security review** by an external reviewer
   before AI is on by default for paid customers.
 
+**Status (2026-11-29):** auto-triage done ([auto-triage](ai.md#auto-triage)):
+
+- **Verdict.** An alert gets benign, suspicious or malicious, with cited
+  reasons and a next step, from:
+  - threat intelligence;
+  - how the same rule on the same entity was closed over 30 days;
+  - whether the alert's other entities appeared in those false positives.
+
+  A model must cite its reasons and can never turn a verdict into benign.
+- **Auto-close.** It is opt-in per tenant, covers benign high-confidence
+  verdicts at low and medium severity, and never closes critical alerts.
+  It records its reasons, and `/v1/ai/auto-triage` reports the share of
+  alerts handled without a person.
+- **Measurement.** On a synthetic labelled set of 1,050 alerts:
+  - closing precision is 0.976, and 69% of benign alerts are closed;
+  - intel hits, confirmed repeats, novel attacks and attackers from a new
+    source are never closed;
+  - the documented blind spot is an insider indistinguishable from the
+    rule's own noise.
+
+The investigation agent (copilot) already runs budgeted read-only hunts,
+and Ollama and OpenAI-compatible (vLLM) providers exist.
+
+**Open:**
+- The partner-labelled set of at least 2,000 alerts (the 99% target).
+- Recorded evaluations with real models, which need API keys.
+- The external review of the AI security review.
+
 ### Exit criteria
 
 - Recorded evaluations in CI for every AI feature, with real models.

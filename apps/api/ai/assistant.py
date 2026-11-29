@@ -136,7 +136,9 @@ async def _rule_based(question: str, tenant_id: str, roles: list[dict[str, Any]]
 # -- settings ----------------------------------------------------------------------------
 
 DEFAULT_SETTINGS = {"enabled": False, "provider": None, "redact_fields": [], "monthly_token_budget": None,
-                    "requests_per_minute": None}
+                    "requests_per_minute": None,
+                    # auto-triage (ai/verdict.py): close benign, high-confidence alerts of these severities
+                    "auto_close": {"enabled": False, "severities": ["low", "medium"]}}
 
 
 def validate_settings(raw: dict[str, Any], config: AIConfig) -> dict[str, Any]:
@@ -156,6 +158,13 @@ def validate_settings(raw: dict[str, Any], config: AIConfig) -> dict[str, Any]:
         value = settings[name]
         if value is not None and (not isinstance(value, int) or isinstance(value, bool) or value < 0):
             raise SettingsError(f"{name} must be a non-negative integer")
+    auto = settings.get("auto_close") or {}
+    if not isinstance(auto, dict) or not isinstance(auto.get("enabled", False), bool):
+        raise SettingsError("auto_close is {enabled: bool, severities: [...]}")
+    severities = auto.get("severities", ["low", "medium"])
+    if not isinstance(severities, list) or any(s not in ("low", "medium", "high") for s in severities):
+        raise SettingsError("auto_close.severities: low, medium or high (critical alerts are never auto-closed)")
+    settings["auto_close"] = {"enabled": auto.get("enabled", False), "severities": sorted(set(severities))}
     return settings
 
 

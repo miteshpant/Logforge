@@ -261,6 +261,41 @@ async def lookup_indicator(ctx: ToolContext, args: dict[str, Any]) -> ToolOutput
                             "note": None if out else "not in this tenant's threat intelligence"}, refs=refs)
 
 
+HISTORY_DAYS = 30
+
+
+async def _history(tenant_id: str, rule_id: str, value: str, exclude: str = "") -> dict[str, int]:
+    """How the same rule's alerts on the same entity were dispositioned over HISTORY_DAYS (status -> count)."""
+    from dao.security_dao import SecurityDAO
+    from services.case_service import alert_summary
+
+    rows = await SecurityDAO().db.fetch_all(
+        "SELECT id, status, raw_log_data FROM security_events_mt WHERE customer_id = %(t)s AND rule_id = %(r)s "
+        "AND created_at >= now64(3) - toIntervalDay(%(d)s) AND id != %(x)s ORDER BY created_at DESC LIMIT 2000",
+        {"t": tenant_id, "r": rule_id, "d": HISTORY_DAYS, "x": exclude}) or []
+    counts: dict[str, Any] = {"fp_values": set()}
+    for row in rows:
+        entities = alert_summary(dict(row)).get("entities") or {}
+        if any(value in values for values in entities.values()):
+            status = str(row.get("status"))
+            counts[status] = counts.get(status, 0) + 1
+            if status == "false_positive":  # what else those false positives involved (addresses, hosts)
+                counts["fp_values"] |= {v for values in entities.values() for v in values if v != value}
+    counts["fp_values"] = sorted(counts["fp_values"])[:200]
+    return counts
+
+
+async def alert_history(ctx: ToolContext, args: dict[str, Any]) -> ToolOutput:
+    counts = await _history(ctx.tenant_id, args["rule_id"], args["entity"], args.get("exclude_alert_id") or "")
+    link = "/security/events?" + urlencode({"rule": args["rule_id"], "q": args["entity"]})
+    return ToolOutput(data={"ref": 0, "rule_id": args["rule_id"], "entity": args["entity"], "days": HISTORY_DAYS,
+                            "false_positive": counts.get("false_positive", 0), "resolved": counts.get("resolved", 0),
+                            "investigating": counts.get("investigating", 0), "new": counts.get("new", 0),
+                            "seen_with_false_positives": counts.get("fp_values", [])},
+                      refs=[Ref(kind="history", label=f"{args['rule_id']} on {args['entity']}, {HISTORY_DAYS} days",
+                                link=link, key={"rule": args["rule_id"], "entity": args["entity"]})])
+
+
 def _schema(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
     return {"type": "object", "properties": properties, "required": required, "additionalProperties": False}
 
@@ -287,6 +322,13 @@ TOOLS: dict[str, Tool] = {t.name: t for t in [
          "seen in the last 7 days.",
          _schema({"value": {"type": "string"}}, ["value"]),
          ("GET", "/v1/security/intel/indicators"), lookup_indicator),
+    Tool("alert_history",
+         "How this rule's earlier alerts on the same entity (user, host or address) were closed over the last "
+         "30 days: counts of false positives, resolved (true positives) and still open.",
+         _schema({"rule_id": {"type": "string"}, "entity": {"type": "string"},
+                  "exclude_alert_id": {"type": "string", "description": "the alert being triaged"}},
+                 ["rule_id", "entity"]),
+         ("GET", "/v1/security/events"), alert_history),
 ]}
 
 

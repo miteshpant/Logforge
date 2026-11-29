@@ -70,8 +70,10 @@ every step ──▶ audit log (what was actually sent, after redaction)
 ```
 
 * **Models see data only through read-only tools:** `run_query`
-  (LogforgeQL, at most 50 rows), `get_alert`, `get_case` and
-  `lookup_indicator`. Bulk logs are never handed to a model.
+  (LogforgeQL, at most 50 rows), `get_alert`, `get_case`,
+  `lookup_indicator` and `alert_history` (how a rule's earlier alerts on
+  an entity were closed: counts only). Bulk logs are never handed to a
+  model.
 * **Each tool call is authorised like the HTTP request it stands for**
   (`run_query` as `POST /v1/query/logql`, the others as security reads),
   with the asking person's roles, in their tenant, using the middleware's
@@ -292,6 +294,66 @@ No model's answers are recorded yet; each has a recorder and a CI test.
 The scenarios and behaviours were written alongside the copilot's signals
 and the drafter, so they show the methods work, not how they do on attacks
 nobody anticipated.
+
+## Auto-triage
+
+`POST /v1/ai/verdict {"alert_id": ...}` gives an alert a verdict:
+**benign**, **suspicious** or **malicious**, with a confidence, the reasons
+(each citing its evidence) and the next step. The evidence is the triage
+evidence, plus how the same rule on the same entity was closed over the
+last 30 days (the read-only `alert_history` tool). Without AI the verdict
+comes from rules, in this order:
+
+1. **Malicious, high.** An entity of the alert is in threat intelligence at
+   confidence 70 or more.
+2. **Malicious, medium.** The same rule on the same entity was confirmed (a
+   true positive) in the last 30 days.
+3. **Benign.** The same rule on the same entity was closed as a false
+   positive at least 3 times in 30 days and never confirmed; nothing is in
+   threat intelligence; and the alert is not critical. Confidence is high
+   from 5 closures. But if the alert involves an address or host that none
+   of those false positives had, it is **suspicious**: an attacker hiding in
+   a noisy rule usually comes from somewhere new.
+4. **Suspicious** otherwise, for a person.
+
+With AI on, the model's verdict must cite evidence for every reason, and
+uncited reasons are dropped. A model may make the verdict more severe, but
+it can never turn the rules' verdict into benign, so closing rests on the
+rules alone.
+
+**Auto-close** is off until a tenant turns it on:
+`PUT /v1/ai/settings {"auto_close": {"enabled": true, "severities": ["low", "medium"]}}`.
+When it is on:
+
+- An alert is closed as a false positive only if its verdict is benign
+  with high confidence and its severity is allowed. Critical alerts never
+  are.
+- The closing note carries the reasons, under the actor
+  `logforge:auto-triage`.
+- `POST /v1/ai/verdict {"apply": true}` closes one alert.
+- `POST /v1/ai/auto-triage {"since_hours": 1}` gives verdicts to the
+  tenant's new alerts and closes the eligible ones. It returns each
+  outcome and the share of alerts handled without a person. Both need
+  `security:write`.
+
+### How it was measured, and what is not measured yet
+
+`tests/eval/ai/verdict_eval.py` holds a **synthetic** labelled set: 1,050
+alerts, labelled by construction, in categories that cover the ways
+closing could go wrong. CI gates it (`tests/test_ai_verdict.py`):
+
+| | |
+|---|---|
+| Precision of closing (closed alerts that were benign) | 0.976 |
+| Benign alerts closed | 69% (recurring noise; recent noise with fewer than 3 closures is left to a person) |
+| Never closed | intel hits, repeats of confirmed incidents, novel attacks, attackers inside a noisy rule from a new source, critical alerts |
+| Closed wrongly | the 10 "insider" alerts: same rule, same user, same sources as that rule's own false positives. History cannot tell those apart, which is why auto-close is opt-in and limited to low and medium severity. |
+
+These numbers come from the generator's mix, not from analysts. The plan's
+target is at least 99% precision for benign on at least 2,000 alerts
+labelled by analysts at at least 3 design partners, and that needs
+partner data. Recorded evaluations with real models need API keys (see
+[Evaluation](#evaluation)).
 
 ## Security review
 

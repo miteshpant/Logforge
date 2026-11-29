@@ -1789,6 +1789,38 @@ paths:
       summary: Ai Audit
       tags:
       - ai-assistant
+  /v1/ai/auto-triage:
+    post:
+      description: 'Verdicts for the tenant''s new alerts of the last since_hours; benign high-confidence
+        ones closed when the
+
+        tenant''s auto-close is on. Returns what happened to each, so the share handled without a person
+        is known.'
+      operationId: ai_auto_triage_v1_ai_auto_triage_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AutoTriageBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Ai Auto Triage V1 Ai Auto Triage Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Ai Auto Triage
+      tags:
+      - ai-assistant
   /v1/ai/baselines:
     get:
       description: List ML model baselines
@@ -3170,6 +3202,37 @@ paths:
                 type: object
           description: Successful Response
       summary: Ai Usage
+      tags:
+      - ai-assistant
+  /v1/ai/verdict:
+    post:
+      description: 'Benign, suspicious or malicious, with cited reasons and a next step; with apply, closes
+        the alert as a
+
+        false positive when the tenant''s auto-close policy allows it (docs/ai.md#auto-triage).'
+      operationId: ai_verdict_v1_ai_verdict_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerdictBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Ai Verdict V1 Ai Verdict Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Ai Verdict
       tags:
       - ai-assistant
   /v1/alerts:
@@ -17714,6 +17777,22 @@ components:
           title: Assignee
       title: Assign
       type: object
+    AutoTriageBody:
+      properties:
+        limit:
+          default: 200
+          maximum: 1000.0
+          minimum: 1.0
+          title: Limit
+          type: integer
+        since_hours:
+          default: 1
+          maximum: 72.0
+          minimum: 1.0
+          title: Since Hours
+          type: integer
+      title: AutoTriageBody
+      type: object
     BacktestRequest:
       properties:
         apply_tuning:
@@ -22892,6 +22971,22 @@ components:
           title: Remove
           type: array
       title: ValuesBody
+      type: object
+    VerdictBody:
+      properties:
+        alert_id:
+          maxLength: 200
+          minLength: 1
+          title: Alert Id
+          type: string
+        apply:
+          default: false
+          description: close the alert if auto-close allows it (needs security:write)
+          title: Apply
+          type: boolean
+      required:
+      - alert_id
+      title: VerdictBody
       type: object
     VerifyEmailBody:
       properties:
