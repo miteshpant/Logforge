@@ -1,0 +1,29 @@
+id: gcp
+name: Google Cloud audit logs
+version: 1.0.0
+description: >
+  Google Cloud Audit Logs (Admin Activity, Data Access, System Event, Policy
+  Denied), as the Google Cloud Pub/Sub connector receives them from a log
+  sink (one LogEntry per line), mapped to OCSF API Activity with flat fields:
+  event_type (the method), gcp_service, project, resource, outcome,
+  principal type. Rules for public IAM bindings, owner or editor grants,
+  new service account keys, log sinks deleted or changed, and firewall rules
+  opened to the internet.
+sources:
+  - name: GCP Cloud Audit Logs (a log sink to Pub/Sub, then Settings → Connectors → Google Cloud Pub/Sub)
+    service: gcp_audit
+samples:
+  - file: samples/gcp-audit.jsonl
+    service: gcp_audit
+    pipeline: gcp-audit
+    expect:
+      - contains: storage.setIamPermissions
+        fields: {attrs.event_type: storage.setIamPermissions, attrs.gcp_service: storage.googleapis.com,
+                 attrs.project: acme-prod, attrs.public_member: allUsers, user_id: dana@acme.example,
+                 src_ip: 198.51.100.30, attrs.ocsf.class_uid: 6003}
+      - contains: CreateServiceAccountKey
+        fields: {attrs.event_type: google.iam.admin.v1.CreateServiceAccountKey, attrs.principal_type: user}
+      - contains: PERMISSION_DENIED
+        fields: {attrs.outcome: FAILURE, level: warn}
+    rules: [gcp-public-iam-binding, gcp-owner-or-editor-granted, gcp-service-account-key-created,
+            gcp-log-sink-changed, gcp-firewall-open-to-internet]

@@ -1,0 +1,91 @@
+title: GCP resource made public through IAM
+id: gcp-public-iam-binding
+status: stable
+description: An IAM policy binding gave allUsers or allAuthenticatedUsers access to a project, bucket or other resource, opening it to anyone on the internet.
+author: Logforge
+tags: [attack.exfiltration, attack.t1537]
+logsource: {product: gcp, service: audit}
+detection:
+  selection:
+    service: gcp_audit
+    public_member: [allUsers, allAuthenticatedUsers]
+    outcome: SUCCESS
+  condition: selection
+fixtures:
+  true_positive: {service: gcp_audit, event_type: storage.setIamPermissions, public_member: allUsers, outcome: SUCCESS}
+  true_negative: {service: gcp_audit, event_type: storage.setIamPermissions, outcome: SUCCESS}
+level: high
+---
+title: GCP owner or editor role granted
+id: gcp-owner-or-editor-granted
+status: stable
+description: A principal was given the basic Owner or Editor role, which allows nearly everything in the project.
+author: Logforge
+tags: [attack.privilege_escalation, attack.t1098.003]
+logsource: {product: gcp, service: audit}
+detection:
+  selection:
+    service: gcp_audit
+    event_type: SetIamPolicy
+    granted_role: [roles/owner, roles/editor]
+    outcome: SUCCESS
+  condition: selection
+fixtures:
+  true_positive: {service: gcp_audit, event_type: SetIamPolicy, granted_role: roles/owner, outcome: SUCCESS}
+  true_negative: {service: gcp_audit, event_type: SetIamPolicy, outcome: SUCCESS}
+level: high
+---
+title: GCP service account key created
+id: gcp-service-account-key-created
+status: stable
+description: A long-lived key was created for a service account; whoever holds it can act as the account from anywhere.
+author: Logforge
+tags: [attack.persistence, attack.t1098.001]
+logsource: {product: gcp, service: audit}
+detection:
+  selection:
+    service: gcp_audit
+    event_type: google.iam.admin.v1.CreateServiceAccountKey
+    outcome: SUCCESS
+  condition: selection
+fixtures:
+  true_positive: {service: gcp_audit, event_type: google.iam.admin.v1.CreateServiceAccountKey, outcome: SUCCESS}
+  true_negative: {service: gcp_audit, event_type: google.iam.admin.v1.DeleteServiceAccountKey, outcome: SUCCESS}
+level: medium
+---
+title: GCP log sink deleted or changed
+id: gcp-log-sink-changed
+status: stable
+description: A Cloud Logging sink was deleted or changed, which can stop audit logs reaching their destination (this one included).
+author: Logforge
+tags: [attack.defense_evasion, attack.t1562.008]
+logsource: {product: gcp, service: audit}
+detection:
+  selection:
+    service: gcp_audit
+    event_type: [google.logging.v2.ConfigServiceV2.DeleteSink, google.logging.v2.ConfigServiceV2.UpdateSink]
+    outcome: SUCCESS
+  condition: selection
+fixtures:
+  true_positive: {service: gcp_audit, event_type: google.logging.v2.ConfigServiceV2.DeleteSink, outcome: SUCCESS}
+  true_negative: {service: gcp_audit, event_type: google.logging.v2.ConfigServiceV2.ListSinks, outcome: SUCCESS}
+level: high
+---
+title: GCP firewall rule open to the internet
+id: gcp-firewall-open-to-internet
+status: stable
+description: A VPC firewall rule was created or changed to allow traffic from any address (0.0.0.0/0 or ::/0).
+author: Logforge
+tags: [attack.defense_evasion, attack.t1562.007]
+logsource: {product: gcp, service: audit}
+detection:
+  selection:
+    service: gcp_audit
+    event_type: [v1.compute.firewalls.insert, v1.compute.firewalls.patch, v1.compute.firewalls.update,
+                 beta.compute.firewalls.insert, beta.compute.firewalls.patch]
+    open_range: ['0.0.0.0/0', '::/0']
+  condition: selection
+fixtures:
+  true_positive: {service: gcp_audit, event_type: v1.compute.firewalls.insert, open_range: 0.0.0.0/0}
+  true_negative: {service: gcp_audit, event_type: v1.compute.firewalls.insert}
+level: medium

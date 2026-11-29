@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "apps", "api"))
 import pack_ci  # noqa: E402
 from connectors.aws import CloudTrail  # noqa: E402
 from connectors.identity import EntraId, GoogleWorkspace  # noqa: E402
+from connectors.gcp import PubSub  # noqa: E402
 from connectors.m365 import Microsoft365  # noqa: E402
 from connectors.sources import GitHubAudit, OktaSystemLog  # noqa: E402
 from source_packs import load_pack  # noqa: E402
@@ -50,9 +51,15 @@ def via_m365(raw):
     return Microsoft365.event(raw)
 
 
+def via_pubsub(raw):
+    import base64
+
+    return PubSub.event({"data": base64.b64encode(json.dumps(raw).encode()).decode(), "messageId": "1"}, "audit")
+
+
 CONVERT = {"okta": via_okta, "gworkspace": via_google, "cloudtrail": via_cloudtrail, "aws-cloudtrail": via_cloudtrail,
            "entra_id": via_entra, "github": via_github,
-           "m365": via_m365}
+           "m365": via_m365, "gcp_audit": via_pubsub}
 
 
 def run_with_connector_events(pack_id, monkeypatch):
@@ -63,7 +70,7 @@ def run_with_connector_events(pack_id, monkeypatch):
         if convert is None:  # a source with no connector (e.g. VPC flow): as shipped
             return original(line, service, now)
         event = convert(json.loads(line))
-        assert event["service"] in ("okta", "gworkspace", "cloudtrail", "entra_id", "github", "m365")
+        assert event["service"] in ("okta", "gworkspace", "cloudtrail", "entra_id", "github", "m365", "gcp_audit")
         return {**event, "ts": event.get("ts") or now.isoformat(), "attrs": dict(event.get("attrs") or {})}
 
     original = pack_ci.sample_event
@@ -71,7 +78,7 @@ def run_with_connector_events(pack_id, monkeypatch):
     return pack, pack_ci.check_pack(pack, NOW)
 
 
-@pytest.mark.parametrize("pack_id", ["identity", "aws", "entra", "github", "m365"])
+@pytest.mark.parametrize("pack_id", ["identity", "aws", "entra", "github", "m365", "gcp"])
 def test_the_pack_handles_what_the_connector_pulls(pack_id, monkeypatch):
     pack, report = run_with_connector_events(pack_id, monkeypatch)
     covered = [s for s in pack.samples if s.service in CONVERT]
