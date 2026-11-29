@@ -117,13 +117,20 @@ jobs:
         working-directory: tests/routes_tests
         run: pytest . -v --junitxml=../../junit-routes.xml
 
+      - name: Install Vector for the collector end-to-end test
+        run: |
+          curl -sSfL -o /tmp/vector.tgz https://github.com/vectordotdev/vector/releases/download/v0.43.1/vector-0.43.1-x86_64-unknown-linux-gnu.tar.gz
+          mkdir -p /tmp/vector && tar xzf /tmp/vector.tgz -C /tmp/vector --strip-components 3 ./vector-x86_64-unknown-linux-gnu/bin/vector
+          /tmp/vector/vector --version
+
       - name: Query language and pack tests against ClickHouse
         # LogforgeQL pipeline answers checked against Python on a seeded dataset.
         env:
+          LOGFORGE_TEST_VECTOR: /tmp/vector/vector
           LOGFORGE_TEST_CLICKHOUSE: localhost:8124
           LOGFORGE_REQUIRE_CLICKHOUSE: "1"
           LOGFORGE_BACKUP_FULL: "1"
-        run: pytest tests/test_logql_pipeline_live.py tests/test_analyst_questions_live.py tests/test_pack_ci_live.py tests/test_nl2query_eval_live.py tests/test_copilot_eval_live.py tests/test_entities_live.py tests/test_log_patterns_live.py tests/test_storage_tiers_live.py tests/test_backup_live.py tests/test_response_acceptance_live.py tests/test_sso_store_live.py tests/test_scim_live.py tests/test_data_scope_live.py tests/test_ingest_dedup.py tests/test_kafka_receiver.py tests/test_s3_sqs_connector.py tests/test_cloudtrail_connector.py tests/test_fleet_live.py -v
+        run: pytest tests/test_logql_pipeline_live.py tests/test_analyst_questions_live.py tests/test_pack_ci_live.py tests/test_nl2query_eval_live.py tests/test_copilot_eval_live.py tests/test_entities_live.py tests/test_log_patterns_live.py tests/test_storage_tiers_live.py tests/test_backup_live.py tests/test_response_acceptance_live.py tests/test_sso_store_live.py tests/test_scim_live.py tests/test_data_scope_live.py tests/test_ingest_dedup.py tests/test_kafka_receiver.py tests/test_s3_sqs_connector.py tests/test_cloudtrail_connector.py tests/test_fleet_live.py tests/test_collector_supervisor.py -v
 
       - name: "Upgrade check: re-apply the schema to the migrated database"
         # What an upgrade does (docs/releases.md): the base schema and every

@@ -1,0 +1,18 @@
+[Unit]
+Description=Logforge Collector (Vector, managed by Logforge fleet)
+Documentation=https://github.com/miteshpant/Logforge/blob/main/docs/fleet.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/logforge-collector run
+Restart=on-failure
+RestartSec=10
+# Exit code 3: revoked in Logforge; don't restart until re-enrolled.
+RestartPreventExitStatus=3
+User=root
+StateDirectory=logforge-collector
+StateDirectoryMode=0700
+
+[Install]
+WantedBy=multi-user.target

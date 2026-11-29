@@ -37,6 +37,49 @@ works only on `/v1/fleet/agent/heartbeat` and `/v1/fleet/agent/logs`, and
 only for its own tenant. Admin endpoints refuse it (401), so a stolen key
 can send logs and nothing else. A collector holds no other secret.
 
+## Installing a collector
+
+The supervisor is `packages/collector/logforge_collector.py`: one file,
+Python 3.8+ standard library only. On a Linux host with
+[Vector](https://vector.dev/docs/setup/installation/) installed:
+
+```bash
+sudo LOGFORGE_URL=https://logforge.example.com LOGFORGE_ENROLLMENT_TOKEN=<token from Settings -> Fleet> sh packages/collector/install.sh
+```
+
+That installs `/usr/local/bin/logforge-collector`, enrolls the host, and
+starts the `logforge-collector` systemd unit. By hand:
+
+```bash
+logforge-collector enroll --url https://logforge.example.com --token <enrollment token> --label dc=fra
+```
+
+```bash
+logforge-collector run
+```
+
+```bash
+logforge-collector status
+```
+
+What the supervisor does:
+
+- **State.** The collector key and Vector's configuration live in
+  `--state-dir` (default `/var/lib/logforge-collector`). The state file is
+  mode 600.
+- **Vector's checkpoints.** Unless a configuration sets `data_dir`, Vector's
+  record of what it has read is kept under the state directory too, so a
+  restart doesn't re-send files.
+- **New configurations.** Each one is checked with `vector validate` before
+  Vector is restarted on it. If Vector rejects it, the running configuration
+  stays, and the error goes to Logforge with the next heartbeat.
+- **Crashes.** A Vector that exits on its own is restarted with back-off (1
+  second doubling to 5 minutes). Its restarts and last log lines are reported.
+- **Logforge unreachable.** Vector keeps running, and Vector's own sink
+  retries the logs it couldn't send.
+- **Revoked.** The supervisor stops Vector, forgets the key and exits with
+  code 3. The systemd unit doesn't restart it; enroll again to bring it back.
+
 ## Health and configuration state
 
 | `health` | Meaning |
@@ -85,6 +128,20 @@ covers:
 - tenant isolation;
 - moving a collector between groups;
 - revocation, and the 30-second cache on another replica.
+
+`tests/test_collector_supervisor.py` checks the supervisor against a fake
+fleet API and a fake Vector:
+
+- enrolling, with the state file kept private;
+- applying a pushed configuration;
+- keeping the old one when Vector rejects the new one, and reporting the error;
+- restarting a crashed Vector and reporting it;
+- stopping when revoked.
+
+End to end, it runs with a real Vector against the running stack: a group
+configuration pushed from Logforge made Vector ship a file, and all 20 lines
+were searchable. The collector then showed `online` and `current`, and
+revoking it stopped Vector. CI runs this with Vector 0.43.1.
 
 Against the running stack, a collector enrolled, heartbeated, and its five
 events were searchable. Its key was refused on the admin API, and its logs
