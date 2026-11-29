@@ -1,0 +1,941 @@
+# SigmaHQ rules for this pack's sources, imported by apps/api/sigmahq_import.py from
+# https://github.com/SigmaHQ/sigma at ddf1d4f87fd283513ac1dbf7e178c8a4064047df (Detection Rule License 1.1,
+# packages/packs/SIGMAHQ-LICENSE). Generated: edit the importer, not this file.
+# Each passed the gate in docs/sigmahq.md: translatable, fires end to end on a raw
+# record through the pack's pipeline, silent in the backtest over every pack's samples.
+title: AWS CloudTrail Important Change
+id: aws-sigma-4db60cc0-36fb-42b7-9b58-a5b53019fb74
+status: stable
+description: Detects disabling, deleting and updating of a Trail
+author: vitaliy0x1 (SigmaHQ, imported by Logforge)
+date: '2020-01-21'
+references:
+- https://docs.aws.amazon.com/awscloudtrail/latest/userguide/best-practices-security.html
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/aws/cloudtrail/aws_cloudtrail_disable_logging.yml
+tags:
+- attack.defense-impairment
+- attack.t1685.002
+falsepositives:
+- Valid change in a Trail
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection_source:
+    attrs.ct.eventSource: cloudtrail.amazonaws.com
+    attrs.ct.eventName:
+    - StopLogging
+    - UpdateTrail
+    - DeleteTrail
+  lf_source:
+    service: cloudtrail
+  condition: lf_source and (selection_source)
+fixtures:
+  raw:
+    service: cloudtrail
+    line: '{"eventVersion": "1.09", "userIdentity": {"type": "Root", "principalId": "123456789012", "arn": "arn:aws:iam::123456789012:root",
+      "accountId": "123456789012"}, "eventTime": "2026-11-19T09:58:12Z", "eventSource": "cloudtrail.amazonaws.com", "eventName":
+      "StopLogging", "awsRegion": "us-east-1", "sourceIPAddress": "198.51.100.5", "userAgent": "Mozilla/5.0", "requestParameters":
+      null, "responseElements": {"ConsoleLogin": "Success"}, "additionalEventData": {"MFAUsed": "No"}, "recipientAccountId":
+      "123456789012"}'
+  negative:
+    sample: samples/cloudtrail.jsonl
+    line: 1
+level: medium
+---
+title: New Network Route Added
+id: aws-sigma-c803b2ce-c4a2-4836-beae-b112010390b1
+status: stable
+description: Detects the addition of a new network route to a route table in AWS.
+author: jamesc-grafana (SigmaHQ, imported by Logforge)
+date: '2024-07-11'
+references:
+- https://web.archive.org/web/20240214032736/https://www.gorillastack.com/blog/real-time-events/important-aws-cloudtrail-security-events-tracking/
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/aws/cloudtrail/aws_cloudtrail_new_route_added.yml
+tags:
+- attack.defense-impairment
+- attack.t1686.001
+falsepositives:
+- New VPC Creation requiring setup of a new route table
+- New subnets added requiring routing setup
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    attrs.ct.eventSource: ec2.amazonaws.com
+    attrs.ct.eventName: CreateRoute
+  lf_source:
+    service: cloudtrail
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: cloudtrail
+    line: '{"eventVersion": "1.09", "userIdentity": {"type": "Root", "principalId": "123456789012", "arn": "arn:aws:iam::123456789012:root",
+      "accountId": "123456789012"}, "eventTime": "2026-11-19T09:58:12Z", "eventSource": "ec2.amazonaws.com", "eventName":
+      "CreateRoute", "awsRegion": "us-east-1", "sourceIPAddress": "198.51.100.5", "userAgent": "Mozilla/5.0", "requestParameters":
+      null, "responseElements": {"ConsoleLogin": "Success"}, "additionalEventData": {"MFAUsed": "No"}, "recipientAccountId":
+      "123456789012"}'
+  negative:
+    sample: samples/cloudtrail.jsonl
+    line: 1
+level: medium
+---
+title: Ingress/Egress Security Group Modification
+id: aws-sigma-6fb77778-040f-4015-9440-572aa9b6b580
+status: stable
+description: 'Detects when an account makes changes to the ingress or egress rules of a security group.
+
+  This can indicate that an attacker is attempting to open up new attack vectors in the account, that they are trying to exfiltrate
+  data over the network, or that they are trying to allow machines in that VPC/Subnet to contact a C&C server.'
+author: jamesc-grafana (SigmaHQ, imported by Logforge)
+date: '2024-07-11'
+references:
+- https://web.archive.org/web/20240214032736/https://www.gorillastack.com/blog/real-time-events/important-aws-cloudtrail-security-events-tracking/
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/aws/cloudtrail/aws_cloudtrail_security_group_change_ingress_egress.yml
+tags:
+- attack.initial-access
+- attack.t1190
+falsepositives:
+- New VPCs and Subnets being setup requiring a different security profile to those already defined
+- A single port being opened for a new service that is known to be deploying
+- Administrators closing unused ports to reduce the attack surface
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    attrs.ct.eventSource: ec2.amazonaws.com
+    attrs.ct.eventName:
+    - AuthorizeSecurityGroupEgress
+    - AuthorizeSecurityGroupIngress
+    - RevokeSecurityGroupEgress
+    - RevokeSecurityGroupIngress
+  lf_source:
+    service: cloudtrail
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: cloudtrail
+    line: '{"eventVersion": "1.09", "userIdentity": {"type": "Root", "principalId": "123456789012", "arn": "arn:aws:iam::123456789012:root",
+      "accountId": "123456789012"}, "eventTime": "2026-11-19T09:58:12Z", "eventSource": "ec2.amazonaws.com", "eventName":
+      "AuthorizeSecurityGroupEgress", "awsRegion": "us-east-1", "sourceIPAddress": "198.51.100.5", "userAgent": "Mozilla/5.0",
+      "requestParameters": null, "responseElements": {"ConsoleLogin": "Success"}, "additionalEventData": {"MFAUsed": "No"},
+      "recipientAccountId": "123456789012"}'
+  negative:
+    sample: samples/cloudtrail.jsonl
+    line: 1
+level: medium
+---
+title: LoadBalancer Security Group Modification
+id: aws-sigma-7a4409fc-f8ca-45f6-8006-127d779eaad9
+status: stable
+description: 'Detects changes to the security groups associated with an Elastic Load Balancer (ELB) or Application Load Balancer
+  (ALB).
+
+  This can indicate that a misconfiguration allowing more traffic into the system than required, or could indicate that an
+  attacker is attempting to enable new connections into a VPC or subnet controlled by the account.'
+author: jamesc-grafana (SigmaHQ, imported by Logforge)
+date: '2024-07-11'
+references:
+- https://web.archive.org/web/20240214032736/https://www.gorillastack.com/blog/real-time-events/important-aws-cloudtrail-security-events-tracking/
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/aws/cloudtrail/aws_cloudtrail_security_group_change_loadbalancer.yml
+tags:
+- attack.initial-access
+- attack.t1190
+falsepositives:
+- Repurposing of an ELB or ALB to serve a different or additional application
+- Changes to security groups to allow for new services to be deployed
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    attrs.ct.eventSource: elasticloadbalancing.amazonaws.com
+    attrs.ct.eventName:
+    - ApplySecurityGroupsToLoadBalancer
+    - SetSecurityGroups
+  lf_source:
+    service: cloudtrail
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: cloudtrail
+    line: '{"eventVersion": "1.09", "userIdentity": {"type": "Root", "principalId": "123456789012", "arn": "arn:aws:iam::123456789012:root",
+      "accountId": "123456789012"}, "eventTime": "2026-11-19T09:58:12Z", "eventSource": "elasticloadbalancing.amazonaws.com",
+      "eventName": "ApplySecurityGroupsToLoadBalancer", "awsRegion": "us-east-1", "sourceIPAddress": "198.51.100.5", "userAgent":
+      "Mozilla/5.0", "requestParameters": null, "responseElements": {"ConsoleLogin": "Success"}, "additionalEventData": {"MFAUsed":
+      "No"}, "recipientAccountId": "123456789012"}'
+  negative:
+    sample: samples/cloudtrail.jsonl
+    line: 1
+level: medium
+---
+title: RDS Database Security Group Modification
+id: aws-sigma-14f3f1c8-02d5-43a2-a191-91ffb52d3015
+status: stable
+description: 'Detects changes to the security group entries for RDS databases.
+
+  This can indicate that a misconfiguration has occurred which potentially exposes the database to the public internet, a
+  wider audience within the VPC or that removal of valid rules has occurred which could impact the availability of the database
+  to legitimate services and users.'
+author: jamesc-grafana (SigmaHQ, imported by Logforge)
+date: '2024-07-11'
+references:
+- https://web.archive.org/web/20240214032736/https://www.gorillastack.com/blog/real-time-events/important-aws-cloudtrail-security-events-tracking/
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/aws/cloudtrail/aws_cloudtrail_security_group_change_rds.yml
+tags:
+- attack.initial-access
+- attack.t1190
+falsepositives:
+- Creation of a new Database that needs new security group rules
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    attrs.ct.eventSource: rds.amazonaws.com
+    attrs.ct.eventName:
+    - AuthorizeDBSecurityGroupIngress
+    - CreateDBSecurityGroup
+    - DeleteDBSecurityGroup
+    - RevokeDBSecurityGroupIngress
+  lf_source:
+    service: cloudtrail
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: cloudtrail
+    line: '{"eventVersion": "1.09", "userIdentity": {"type": "Root", "principalId": "123456789012", "arn": "arn:aws:iam::123456789012:root",
+      "accountId": "123456789012"}, "eventTime": "2026-11-19T09:58:12Z", "eventSource": "rds.amazonaws.com", "eventName":
+      "AuthorizeDBSecurityGroupIngress", "awsRegion": "us-east-1", "sourceIPAddress": "198.51.100.5", "userAgent": "Mozilla/5.0",
+      "requestParameters": null, "responseElements": {"ConsoleLogin": "Success"}, "additionalEventData": {"MFAUsed": "No"},
+      "recipientAccountId": "123456789012"}'
+  negative:
+    sample: samples/cloudtrail.jsonl
+    line: 1
+level: medium
+---
+title: AWS Config Disabling Channel/Recorder
+id: aws-sigma-07330162-dba1-4746-8121-a9647d49d297
+status: stable
+description: Detects AWS Config Service disabling
+author: vitaliy0x1 (SigmaHQ, imported by Logforge)
+date: '2020-01-21'
+references:
+- https://docs.aws.amazon.com/config/latest/developerguide/cloudtrail-log-files-for-aws-config.html
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/aws/cloudtrail/aws_config_disable_recording.yml
+tags:
+- attack.defense-impairment
+- attack.t1685.002
+falsepositives:
+- Valid change in AWS Config Service
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    attrs.ct.eventSource: config.amazonaws.com
+    attrs.ct.eventName:
+    - DeleteDeliveryChannel
+    - StopConfigurationRecorder
+  lf_source:
+    service: cloudtrail
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: cloudtrail
+    line: '{"eventVersion": "1.09", "userIdentity": {"type": "Root", "principalId": "123456789012", "arn": "arn:aws:iam::123456789012:root",
+      "accountId": "123456789012"}, "eventTime": "2026-11-19T09:58:12Z", "eventSource": "config.amazonaws.com", "eventName":
+      "DeleteDeliveryChannel", "awsRegion": "us-east-1", "sourceIPAddress": "198.51.100.5", "userAgent": "Mozilla/5.0", "requestParameters":
+      null, "responseElements": {"ConsoleLogin": "Success"}, "additionalEventData": {"MFAUsed": "No"}, "recipientAccountId":
+      "123456789012"}'
+  negative:
+    sample: samples/cloudtrail.jsonl
+    line: 1
+level: high
+---
+title: AWS Console GetSigninToken Potential Abuse
+id: aws-sigma-f8103686-e3e8-46f3-be72-65f7fcb4aa53
+status: stable
+description: 'Detects potentially suspicious events involving "GetSigninToken".
+
+  An adversary using the "aws_consoler" tool can leverage this console API to create temporary federated credential that help
+  obfuscate which AWS credential is compromised (the original access key) and enables the adversary to pivot from the AWS
+  CLI to console sessions without the need for MFA using the new access key issued in this request.'
+author: Chester Le Bron (@123Le_Bron) (SigmaHQ, imported by Logforge)
+date: '2024-02-26'
+references:
+- https://github.com/NetSPI/aws_consoler
+- https://www.crowdstrike.com/blog/analysis-of-intrusion-campaign-targeting-telecom-and-bpo-companies/
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/aws/cloudtrail/aws_console_getsignintoken.yml
+tags:
+- attack.lateral-movement
+- attack.t1021.007
+- attack.t1550.001
+falsepositives:
+- GetSigninToken events will occur when using AWS SSO portal to login and will generate false positives if you do not filter
+  for the expected user agent(s), see filter. Non-SSO configured roles would be abnormal and should be investigated.
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    attrs.ct.eventSource: signin.amazonaws.com
+    attrs.ct.eventName: GetSigninToken
+  filter_main_console_ua:
+    attrs.ct.userAgent|contains: Jersey/${project.version}
+  lf_source:
+    service: cloudtrail
+  condition: lf_source and (selection and not (filter_main_console_ua))
+fixtures:
+  raw:
+    service: cloudtrail
+    line: '{"eventVersion": "1.09", "userIdentity": {"type": "Root", "principalId": "123456789012", "arn": "arn:aws:iam::123456789012:root",
+      "accountId": "123456789012"}, "eventTime": "2026-11-19T09:58:12Z", "eventSource": "signin.amazonaws.com", "eventName":
+      "GetSigninToken", "awsRegion": "us-east-1", "sourceIPAddress": "198.51.100.5", "userAgent": "Mozilla/5.0", "requestParameters":
+      null, "responseElements": {"ConsoleLogin": "Success"}, "additionalEventData": {"MFAUsed": "No"}, "recipientAccountId":
+      "123456789012"}'
+  negative:
+    sample: samples/cloudtrail.jsonl
+    line: 1
+level: medium
+---
+title: SES Identity Has Been Deleted
+id: aws-sigma-20f754db-d025-4a8f-9d74-e0037e999a9a
+status: stable
+description: Detects an instance of an SES identity being deleted via the "DeleteIdentity" event. This may be an indicator
+  of an adversary removing the account that carried out suspicious or malicious activities
+author: Janantha Marasinghe (SigmaHQ, imported by Logforge)
+date: '2022-12-13'
+references:
+- https://unit42.paloaltonetworks.com/compromised-cloud-compute-credentials/
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/aws/cloudtrail/aws_delete_identity.yml
+tags:
+- attack.stealth
+- attack.t1070
+falsepositives:
+- Unknown
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    attrs.ct.eventSource: ses.amazonaws.com
+    attrs.ct.eventName: DeleteIdentity
+  lf_source:
+    service: cloudtrail
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: cloudtrail
+    line: '{"eventVersion": "1.09", "userIdentity": {"type": "Root", "principalId": "123456789012", "arn": "arn:aws:iam::123456789012:root",
+      "accountId": "123456789012"}, "eventTime": "2026-11-19T09:58:12Z", "eventSource": "ses.amazonaws.com", "eventName":
+      "DeleteIdentity", "awsRegion": "us-east-1", "sourceIPAddress": "198.51.100.5", "userAgent": "Mozilla/5.0", "requestParameters":
+      null, "responseElements": {"ConsoleLogin": "Success"}, "additionalEventData": {"MFAUsed": "No"}, "recipientAccountId":
+      "123456789012"}'
+  negative:
+    sample: samples/cloudtrail.jsonl
+    line: 1
+level: medium
+---
+title: AWS S3 Bucket Versioning Disable
+id: aws-sigma-a136ac98-b2bc-4189-a14d-f0d0388e57a7
+status: stable
+description: Detects when S3 bucket versioning is disabled. Threat actors use this technique during AWS ransomware incidents
+  prior to deleting S3 objects.
+author: Sean Johnstone | Unit 42 (SigmaHQ, imported by Logforge)
+date: '2023-10-28'
+references:
+- https://invictus-ir.medium.com/ransomware-in-the-cloud-7f14805bbe82
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/aws/cloudtrail/aws_disable_bucket_versioning.yml
+tags:
+- attack.impact
+- attack.t1490
+falsepositives:
+- AWS administrator legitimately disabling bucket versioning
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    attrs.ct.eventSource: s3.amazonaws.com
+    attrs.ct.eventName: PutBucketVersioning
+    attrs.ct.requestParameters|contains: Suspended
+  lf_source:
+    service: cloudtrail
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: cloudtrail
+    line: '{"eventVersion": "1.09", "userIdentity": {"type": "Root", "principalId": "123456789012", "arn": "arn:aws:iam::123456789012:root",
+      "accountId": "123456789012"}, "eventTime": "2026-11-19T09:58:12Z", "eventSource": "s3.amazonaws.com", "eventName": "PutBucketVersioning",
+      "awsRegion": "us-east-1", "sourceIPAddress": "198.51.100.5", "userAgent": "Mozilla/5.0", "requestParameters": "Suspended",
+      "responseElements": {"ConsoleLogin": "Success"}, "additionalEventData": {"MFAUsed": "No"}, "recipientAccountId": "123456789012"}'
+  negative:
+    sample: samples/cloudtrail.jsonl
+    line: 1
+level: medium
+---
+title: AWS EC2 Disable EBS Encryption
+id: aws-sigma-16124c2d-e40b-4fcc-8f2c-5ab7870a2223
+status: stable
+description: 'Identifies disabling of default Amazon Elastic Block Store (EBS) encryption in the current region.
+
+  Disabling default encryption does not change the encryption status of your existing volumes.'
+author: Sittikorn S (SigmaHQ, imported by Logforge)
+date: '2021-06-29'
+references:
+- https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DisableEbsEncryptionByDefault.html
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/aws/cloudtrail/aws_ec2_disable_encryption.yml
+tags:
+- attack.impact
+- attack.t1486
+- attack.t1565
+falsepositives:
+- System Administrator Activities
+- DEV, UAT, SAT environment. You should apply this rule with PROD account only.
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    attrs.ct.eventSource: ec2.amazonaws.com
+    attrs.ct.eventName: DisableEbsEncryptionByDefault
+  lf_source:
+    service: cloudtrail
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: cloudtrail
+    line: '{"eventVersion": "1.09", "userIdentity": {"type": "Root", "principalId": "123456789012", "arn": "arn:aws:iam::123456789012:root",
+      "accountId": "123456789012"}, "eventTime": "2026-11-19T09:58:12Z", "eventSource": "ec2.amazonaws.com", "eventName":
+      "DisableEbsEncryptionByDefault", "awsRegion": "us-east-1", "sourceIPAddress": "198.51.100.5", "userAgent": "Mozilla/5.0",
+      "requestParameters": null, "responseElements": {"ConsoleLogin": "Success"}, "additionalEventData": {"MFAUsed": "No"},
+      "recipientAccountId": "123456789012"}'
+  negative:
+    sample: samples/cloudtrail.jsonl
+    line: 1
+level: medium
+---
+title: AWS EC2 Startup Shell Script Change
+id: aws-sigma-1ab3c5ed-5baf-417b-bb6b-78ca33f6c3df
+status: stable
+description: Detects changes to the EC2 instance startup script. The shell script will be executed as root/SYSTEM every time
+  the specific instances are booted up.
+author: faloker (SigmaHQ, imported by Logforge)
+date: '2020-02-12'
+references:
+- https://github.com/RhinoSecurityLabs/pacu/blob/866376cd711666c775bbfcde0524c817f2c5b181/pacu/modules/ec2__startup_shell_script/main.py#L9
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/aws/cloudtrail/aws_ec2_startup_script_change.yml
+tags:
+- attack.execution
+- attack.t1059.001
+- attack.t1059.003
+- attack.t1059.004
+falsepositives:
+- Valid changes to the startup script
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection_source:
+    attrs.ct.eventSource: ec2.amazonaws.com
+    attrs.ct.requestParameters.attribute: userData
+    attrs.ct.eventName: ModifyInstanceAttribute
+  lf_source:
+    service: cloudtrail
+  condition: lf_source and (selection_source)
+fixtures:
+  raw:
+    service: cloudtrail
+    line: '{"eventVersion": "1.09", "userIdentity": {"type": "Root", "principalId": "123456789012", "arn": "arn:aws:iam::123456789012:root",
+      "accountId": "123456789012"}, "eventTime": "2026-11-19T09:58:12Z", "eventSource": "ec2.amazonaws.com", "eventName":
+      "ModifyInstanceAttribute", "awsRegion": "us-east-1", "sourceIPAddress": "198.51.100.5", "userAgent": "Mozilla/5.0",
+      "requestParameters": {"attribute": "userData"}, "responseElements": {"ConsoleLogin": "Success"}, "additionalEventData":
+      {"MFAUsed": "No"}, "recipientAccountId": "123456789012"}'
+  negative:
+    sample: samples/cloudtrail.jsonl
+    line: 1
+level: high
+---
+title: AWS ECS Task Definition That Queries The Credential Endpoint
+id: aws-sigma-b94bf91e-c2bf-4047-9c43-c6810f43baad
+status: stable
+description: 'Detects when an Elastic Container Service (ECS) Task Definition includes a command to query the credential endpoint.
+
+  This can indicate a potential adversary adding a backdoor to establish persistence or escalate privileges.'
+author: Darin Smith (SigmaHQ, imported by Logforge)
+date: '2022-06-07'
+references:
+- https://github.com/RhinoSecurityLabs/pacu/blob/866376cd711666c775bbfcde0524c817f2c5b181/pacu/modules/ecs__backdoor_task_def/main.py
+- https://docs.aws.amazon.com/AmazonECS/latest/APIReference/API_RegisterTaskDefinition.html
+- https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-iam-roles.html
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/aws/cloudtrail/aws_ecs_task_definition_cred_endpoint_query.yml
+tags:
+- attack.persistence
+- attack.t1525
+falsepositives:
+- Task Definition being modified to request credentials from the Task Metadata Service for valid reasons
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    attrs.ct.eventSource: ecs.amazonaws.com
+    attrs.ct.eventName:
+    - DescribeTaskDefinition
+    - RegisterTaskDefinition
+    - RunTask
+    attrs.ct.requestParameters.containerDefinitions.command|contains: $AWS_CONTAINER_CREDENTIALS_RELATIVE_URI
+  lf_source:
+    service: cloudtrail
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: cloudtrail
+    line: '{"eventVersion": "1.09", "userIdentity": {"type": "Root", "principalId": "123456789012", "arn": "arn:aws:iam::123456789012:root",
+      "accountId": "123456789012"}, "eventTime": "2026-11-19T09:58:12Z", "eventSource": "ecs.amazonaws.com", "eventName":
+      "DescribeTaskDefinition", "awsRegion": "us-east-1", "sourceIPAddress": "198.51.100.5", "userAgent": "Mozilla/5.0", "requestParameters":
+      {"containerDefinitions": {"command": "$AWS_CONTAINER_CREDENTIALS_RELATIVE_URI"}}, "responseElements": {"ConsoleLogin":
+      "Success"}, "additionalEventData": {"MFAUsed": "No"}, "recipientAccountId": "123456789012"}'
+  negative:
+    sample: samples/cloudtrail.jsonl
+    line: 1
+level: medium
+---
+title: AWS EFS Fileshare Mount Modified or Deleted
+id: aws-sigma-6a7ba45c-63d8-473e-9736-2eaabff79964
+status: stable
+description: Detects when a EFS Fileshare Mount is modified or deleted. An adversary breaking any file system using the mount
+  target that is being deleted, which might disrupt instances or applications using those mounts.
+author: Austin Songer @austinsonger (SigmaHQ, imported by Logforge)
+date: '2021-08-15'
+references:
+- https://docs.aws.amazon.com/efs/latest/ug/API_DeleteMountTarget.html
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/aws/cloudtrail/aws_efs_fileshare_mount_modified_or_deleted.yml
+tags:
+- attack.impact
+- attack.t1485
+falsepositives:
+- Unknown
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    attrs.ct.eventSource: elasticfilesystem.amazonaws.com
+    attrs.ct.eventName: DeleteMountTarget
+  lf_source:
+    service: cloudtrail
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: cloudtrail
+    line: '{"eventVersion": "1.09", "userIdentity": {"type": "Root", "principalId": "123456789012", "arn": "arn:aws:iam::123456789012:root",
+      "accountId": "123456789012"}, "eventTime": "2026-11-19T09:58:12Z", "eventSource": "elasticfilesystem.amazonaws.com",
+      "eventName": "DeleteMountTarget", "awsRegion": "us-east-1", "sourceIPAddress": "198.51.100.5", "userAgent": "Mozilla/5.0",
+      "requestParameters": null, "responseElements": {"ConsoleLogin": "Success"}, "additionalEventData": {"MFAUsed": "No"},
+      "recipientAccountId": "123456789012"}'
+  negative:
+    sample: samples/cloudtrail.jsonl
+    line: 1
+level: medium
+---
+title: AWS GuardDuty Important Change
+id: aws-sigma-6e61ee20-ce00-4f8d-8aee-bedd8216f7e3
+status: stable
+description: Detects updates of the GuardDuty list of trusted IPs, perhaps to disable security alerts against malicious IPs.
+author: faloker (SigmaHQ, imported by Logforge)
+date: '2020-02-11'
+references:
+- https://github.com/RhinoSecurityLabs/pacu/blob/866376cd711666c775bbfcde0524c817f2c5b181/pacu/modules/guardduty__whitelist_ip/main.py#L9
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/aws/cloudtrail/aws_guardduty_disruption.yml
+tags:
+- attack.defense-impairment
+- attack.t1685
+falsepositives:
+- Valid change in the GuardDuty (e.g. to ignore internal scanners)
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection_source:
+    attrs.ct.eventSource: guardduty.amazonaws.com
+    attrs.ct.eventName: CreateIPSet
+  lf_source:
+    service: cloudtrail
+  condition: lf_source and (selection_source)
+fixtures:
+  raw:
+    service: cloudtrail
+    line: '{"eventVersion": "1.09", "userIdentity": {"type": "Root", "principalId": "123456789012", "arn": "arn:aws:iam::123456789012:root",
+      "accountId": "123456789012"}, "eventTime": "2026-11-19T09:58:12Z", "eventSource": "guardduty.amazonaws.com", "eventName":
+      "CreateIPSet", "awsRegion": "us-east-1", "sourceIPAddress": "198.51.100.5", "userAgent": "Mozilla/5.0", "requestParameters":
+      null, "responseElements": {"ConsoleLogin": "Success"}, "additionalEventData": {"MFAUsed": "No"}, "recipientAccountId":
+      "123456789012"}'
+  negative:
+    sample: samples/cloudtrail.jsonl
+    line: 1
+level: high
+---
+title: AWS IAM S3Browser LoginProfile Creation
+id: aws-sigma-db014773-b1d3-46bd-ba26-133337c0ffee
+status: stable
+description: Detects S3 Browser utility performing reconnaissance looking for existing IAM Users without a LoginProfile defined
+  then (when found) creating a LoginProfile.
+author: daniel.bohannon@permiso.io (@danielhbohannon) (SigmaHQ, imported by Logforge)
+date: '2023-05-17'
+references:
+- https://permiso.io/blog/s/unmasking-guivil-new-cloud-threat-actor
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/aws/cloudtrail/aws_iam_s3browser_loginprofile_creation.yml
+tags:
+- attack.execution
+- attack.persistence
+- attack.initial-access
+- attack.privilege-escalation
+- attack.stealth
+- attack.t1059.009
+- attack.t1078.004
+falsepositives:
+- Valid usage of S3 Browser for IAM LoginProfile listing and/or creation
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    attrs.ct.eventSource: iam.amazonaws.com
+    attrs.ct.eventName:
+    - GetLoginProfile
+    - CreateLoginProfile
+    attrs.ct.userAgent|contains: S3 Browser
+  lf_source:
+    service: cloudtrail
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: cloudtrail
+    line: '{"eventVersion": "1.09", "userIdentity": {"type": "Root", "principalId": "123456789012", "arn": "arn:aws:iam::123456789012:root",
+      "accountId": "123456789012"}, "eventTime": "2026-11-19T09:58:12Z", "eventSource": "iam.amazonaws.com", "eventName":
+      "GetLoginProfile", "awsRegion": "us-east-1", "sourceIPAddress": "198.51.100.5", "userAgent": "S3 Browser", "requestParameters":
+      null, "responseElements": {"ConsoleLogin": "Success"}, "additionalEventData": {"MFAUsed": "No"}, "recipientAccountId":
+      "123456789012"}'
+  negative:
+    sample: samples/cloudtrail.jsonl
+    line: 1
+level: high
+---
+title: AWS IAM S3Browser Templated S3 Bucket Policy Creation
+id: aws-sigma-db014773-7375-4f4e-b83b-133337c0ffee
+status: stable
+description: Detects S3 browser utility creating Inline IAM policy containing default S3 bucket name placeholder value of
+  "<YOUR-BUCKET-NAME>".
+author: daniel.bohannon@permiso.io (@danielhbohannon) (SigmaHQ, imported by Logforge)
+date: '2023-05-17'
+references:
+- https://permiso.io/blog/s/unmasking-guivil-new-cloud-threat-actor
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/aws/cloudtrail/aws_iam_s3browser_templated_s3_bucket_policy_creation.yml
+tags:
+- attack.execution
+- attack.stealth
+- attack.t1059.009
+- attack.persistence
+- attack.initial-access
+- attack.privilege-escalation
+- attack.t1078.004
+falsepositives:
+- Valid usage of S3 browser with accidental creation of default Inline IAM policy without changing default S3 bucket name
+  placeholder value
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    attrs.ct.eventSource: iam.amazonaws.com
+    attrs.ct.eventName: PutUserPolicy
+    attrs.ct.userAgent|contains: S3 Browser
+    attrs.ct.requestParameters|regex|all:
+    - '"arn:aws:s3:::<YOUR\-BUCKET\-NAME>/.*"'
+    - '"s3:GetObject"'
+    - '"Allow"'
+  lf_source:
+    service: cloudtrail
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: cloudtrail
+    line: '{"eventVersion": "1.09", "userIdentity": {"type": "Root", "principalId": "123456789012", "arn": "arn:aws:iam::123456789012:root",
+      "accountId": "123456789012"}, "eventTime": "2026-11-19T09:58:12Z", "eventSource": "iam.amazonaws.com", "eventName":
+      "PutUserPolicy", "awsRegion": "us-east-1", "sourceIPAddress": "198.51.100.5", "userAgent": "S3 Browser", "requestParameters":
+      "\"arn:aws:s3:::<YOUR-BUCKET-NAME>/\" \"s3:GetObject\" \"Allow\"", "responseElements": {"ConsoleLogin": "Success"},
+      "additionalEventData": {"MFAUsed": "No"}, "recipientAccountId": "123456789012"}'
+  negative:
+    sample: samples/cloudtrail.jsonl
+    line: 1
+level: high
+---
+title: AWS IAM S3Browser User or AccessKey Creation
+id: aws-sigma-db014773-d9d9-4792-91e5-133337c0ffee
+status: stable
+description: Detects S3 Browser utility creating IAM User or AccessKey.
+author: daniel.bohannon@permiso.io (@danielhbohannon) (SigmaHQ, imported by Logforge)
+date: '2023-05-17'
+references:
+- https://permiso.io/blog/s/unmasking-guivil-new-cloud-threat-actor
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/aws/cloudtrail/aws_iam_s3browser_user_or_accesskey_creation.yml
+tags:
+- attack.privilege-escalation
+- attack.execution
+- attack.persistence
+- attack.initial-access
+- attack.stealth
+- attack.t1059.009
+- attack.t1078.004
+falsepositives:
+- Valid usage of S3 Browser for IAM User and/or AccessKey creation
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    attrs.ct.eventSource: iam.amazonaws.com
+    attrs.ct.eventName:
+    - CreateUser
+    - CreateAccessKey
+    attrs.ct.userAgent|contains: S3 Browser
+  lf_source:
+    service: cloudtrail
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: cloudtrail
+    line: '{"eventVersion": "1.09", "userIdentity": {"type": "Root", "principalId": "123456789012", "arn": "arn:aws:iam::123456789012:root",
+      "accountId": "123456789012"}, "eventTime": "2026-11-19T09:58:12Z", "eventSource": "iam.amazonaws.com", "eventName":
+      "CreateUser", "awsRegion": "us-east-1", "sourceIPAddress": "198.51.100.5", "userAgent": "S3 Browser", "requestParameters":
+      null, "responseElements": {"ConsoleLogin": "Success"}, "additionalEventData": {"MFAUsed": "No"}, "recipientAccountId":
+      "123456789012"}'
+  negative:
+    sample: samples/cloudtrail.jsonl
+    line: 1
+level: high
+---
+title: AWS Root Credentials
+id: aws-sigma-8ad1600d-e9dc-4251-b0ee-a65268f29add
+status: stable
+description: Detects AWS root account usage
+author: vitaliy0x1 (SigmaHQ, imported by Logforge)
+date: '2020-01-21'
+references:
+- https://docs.aws.amazon.com/IAM/latest/UserGuide/id_root-user.html
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/aws/cloudtrail/aws_root_account_usage.yml
+tags:
+- attack.privilege-escalation
+- attack.initial-access
+- attack.persistence
+- attack.stealth
+- attack.t1078.004
+falsepositives:
+- AWS Tasks That Require AWS Account Root User Credentials https://docs.aws.amazon.com/general/latest/gr/aws_tasks-that-require-root.html
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection_usertype:
+    attrs.ct.userIdentity.type: Root
+  selection_eventtype:
+    attrs.ct.eventType: AwsServiceEvent
+  lf_source:
+    service: cloudtrail
+  condition: lf_source and (selection_usertype and not selection_eventtype)
+fixtures:
+  raw:
+    service: cloudtrail
+    line: '{"eventVersion": "1.09", "userIdentity": {"type": "Root", "principalId": "123456789012", "arn": "arn:aws:iam::123456789012:root",
+      "accountId": "123456789012"}, "eventTime": "2026-11-19T09:58:12Z", "eventSource": "signin.amazonaws.com", "eventName":
+      "ConsoleLogin", "awsRegion": "us-east-1", "sourceIPAddress": "198.51.100.5", "userAgent": "Mozilla/5.0", "requestParameters":
+      null, "responseElements": {"ConsoleLogin": "Success"}, "additionalEventData": {"MFAUsed": "No"}, "recipientAccountId":
+      "123456789012"}'
+  negative:
+    sample: samples/cloudtrail.jsonl
+    line: 2
+level: medium
+---
+title: AWS SecurityHub Findings Evasion
+id: aws-sigma-a607e1fe-74bf-4440-a3ec-b059b9103157
+status: stable
+description: Detects the modification of the findings on SecurityHub.
+author: Sittikorn S (SigmaHQ, imported by Logforge)
+date: '2021-06-28'
+references:
+- https://docs.aws.amazon.com/cli/latest/reference/securityhub/
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/aws/cloudtrail/aws_securityhub_finding_evasion.yml
+tags:
+- attack.defense-impairment
+- attack.t1685
+falsepositives:
+- System or Network administrator behaviors
+- DEV, UAT, SAT environment. You should apply this rule with PROD environment only.
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    attrs.ct.eventSource: securityhub.amazonaws.com
+    attrs.ct.eventName:
+    - BatchUpdateFindings
+    - DeleteInsight
+    - UpdateFindings
+    - UpdateInsight
+  lf_source:
+    service: cloudtrail
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: cloudtrail
+    line: '{"eventVersion": "1.09", "userIdentity": {"type": "Root", "principalId": "123456789012", "arn": "arn:aws:iam::123456789012:root",
+      "accountId": "123456789012"}, "eventTime": "2026-11-19T09:58:12Z", "eventSource": "securityhub.amazonaws.com", "eventName":
+      "BatchUpdateFindings", "awsRegion": "us-east-1", "sourceIPAddress": "198.51.100.5", "userAgent": "Mozilla/5.0", "requestParameters":
+      null, "responseElements": {"ConsoleLogin": "Success"}, "additionalEventData": {"MFAUsed": "No"}, "recipientAccountId":
+      "123456789012"}'
+  negative:
+    sample: samples/cloudtrail.jsonl
+    line: 1
+level: high
+---
+title: AWS Snapshot Backup Exfiltration
+id: aws-sigma-abae8fec-57bd-4f87-aff6-6e3db989843d
+status: stable
+description: Detects the modification of an EC2 snapshot's permissions to enable access from another account
+author: Darin Smith (SigmaHQ, imported by Logforge)
+date: '2021-05-17'
+references:
+- https://web.archive.org/web/20240314115300/https://www.justice.gov/file/1080281/download
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/aws/cloudtrail/aws_snapshot_backup_exfiltration.yml
+tags:
+- attack.exfiltration
+- attack.t1537
+falsepositives:
+- Valid change to a snapshot's permissions
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection_source:
+    attrs.ct.eventSource: ec2.amazonaws.com
+    attrs.ct.eventName: ModifySnapshotAttribute
+  lf_source:
+    service: cloudtrail
+  condition: lf_source and (selection_source)
+fixtures:
+  raw:
+    service: cloudtrail
+    line: '{"eventVersion": "1.09", "userIdentity": {"type": "Root", "principalId": "123456789012", "arn": "arn:aws:iam::123456789012:root",
+      "accountId": "123456789012"}, "eventTime": "2026-11-19T09:58:12Z", "eventSource": "ec2.amazonaws.com", "eventName":
+      "ModifySnapshotAttribute", "awsRegion": "us-east-1", "sourceIPAddress": "198.51.100.5", "userAgent": "Mozilla/5.0",
+      "requestParameters": null, "responseElements": {"ConsoleLogin": "Success"}, "additionalEventData": {"MFAUsed": "No"},
+      "recipientAccountId": "123456789012"}'
+  negative:
+    sample: samples/cloudtrail.jsonl
+    line: 1
+level: medium
+---
+title: AWS Identity Center Identity Provider Change
+id: aws-sigma-d3adb3ef-b7e7-4003-9092-1924c797db35
+status: stable
+description: 'Detects a change in the AWS Identity Center (FKA AWS SSO) identity provider.
+
+  A change in identity provider allows an attacker to establish persistent access or escalate privileges via user impersonation.'
+author: Michael McIntyre @wtfender (SigmaHQ, imported by Logforge)
+date: '2023-09-27'
+references:
+- https://docs.aws.amazon.com/singlesignon/latest/userguide/app-enablement.html
+- https://docs.aws.amazon.com/singlesignon/latest/userguide/sso-info-in-cloudtrail.html
+- https://docs.aws.amazon.com/service-authorization/latest/reference/list_awsiamidentitycentersuccessortoawssinglesign-on.html
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/aws/cloudtrail/aws_sso_idp_change.yml
+tags:
+- attack.persistence
+- attack.credential-access
+- attack.defense-impairment
+- attack.t1556
+falsepositives:
+- Authorized changes to the AWS account's identity provider
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    attrs.ct.eventSource:
+    - sso-directory.amazonaws.com
+    - sso.amazonaws.com
+    attrs.ct.eventName:
+    - AssociateDirectory
+    - DisableExternalIdPConfigurationForDirectory
+    - DisassociateDirectory
+    - EnableExternalIdPConfigurationForDirectory
+  lf_source:
+    service: cloudtrail
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: cloudtrail
+    line: '{"eventVersion": "1.09", "userIdentity": {"type": "Root", "principalId": "123456789012", "arn": "arn:aws:iam::123456789012:root",
+      "accountId": "123456789012"}, "eventTime": "2026-11-19T09:58:12Z", "eventSource": "sso-directory.amazonaws.com", "eventName":
+      "AssociateDirectory", "awsRegion": "us-east-1", "sourceIPAddress": "198.51.100.5", "userAgent": "Mozilla/5.0", "requestParameters":
+      null, "responseElements": {"ConsoleLogin": "Success"}, "additionalEventData": {"MFAUsed": "No"}, "recipientAccountId":
+      "123456789012"}'
+  negative:
+    sample: samples/cloudtrail.jsonl
+    line: 1
+level: high
+---
+title: AWS Suspicious SAML Activity
+id: aws-sigma-f43f5d2f-3f2a-4cc8-b1af-81fde7dbaf0e
+status: stable
+description: Identifies when suspicious SAML activity has occurred in AWS. An adversary could gain backdoor access via SAML.
+author: Austin Songer (SigmaHQ, imported by Logforge)
+date: '2021-09-22'
+references:
+- https://docs.aws.amazon.com/IAM/latest/APIReference/API_UpdateSAMLProvider.html
+- https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRoleWithSAML.html
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/aws/cloudtrail/aws_susp_saml_activity.yml
+tags:
+- attack.initial-access
+- attack.lateral-movement
+- attack.persistence
+- attack.privilege-escalation
+- attack.stealth
+- attack.t1078
+- attack.t1548
+- attack.t1550
+- attack.t1550.001
+falsepositives:
+- Automated processes that uses Terraform may lead to false positives.
+- SAML Provider could be updated by a system administrator. Verify whether the user identity, user agent, and/or hostname
+  should be making changes in your environment.
+- SAML Provider being updated from unfamiliar users should be investigated. If known behavior is causing false positives,
+  it can be exempted from the rule.
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection_sts:
+    attrs.ct.eventSource: sts.amazonaws.com
+    attrs.ct.eventName: AssumeRoleWithSAML
+  selection_iam:
+    attrs.ct.eventSource: iam.amazonaws.com
+    attrs.ct.eventName: UpdateSAMLProvider
+  lf_source:
+    service: cloudtrail
+  condition: lf_source and ((selection_sts or selection_iam))
+fixtures:
+  raw:
+    service: cloudtrail
+    line: '{"eventVersion": "1.09", "userIdentity": {"type": "Root", "principalId": "123456789012", "arn": "arn:aws:iam::123456789012:root",
+      "accountId": "123456789012"}, "eventTime": "2026-11-19T09:58:12Z", "eventSource": "sts.amazonaws.com", "eventName":
+      "AssumeRoleWithSAML", "awsRegion": "us-east-1", "sourceIPAddress": "198.51.100.5", "userAgent": "Mozilla/5.0", "requestParameters":
+      null, "responseElements": {"ConsoleLogin": "Success"}, "additionalEventData": {"MFAUsed": "No"}, "recipientAccountId":
+      "123456789012"}'
+  negative:
+    sample: samples/cloudtrail.jsonl
+    line: 1
+level: medium

@@ -20,6 +20,7 @@ processors:
         attrs.win.Hostname = attrs.wlb.winlog.computer_name if exists('attrs.wlb.winlog.computer_name') else attrs.wlb.host.name
         attrs.win.EventTime = field('attrs.wlb.@timestamp')
         attrs.win.Message = attrs.wlb.message
+        attrs.win.SourceName = attrs.wlb.winlog.provider_name
     if: "exists('attrs.wlb')"
   - remove: {field: attrs.wlb}
     if: "exists('attrs.wlb')"
@@ -83,7 +84,11 @@ processors:
         attrs.ocsf.group.name = attrs.group_name
         attrs.ocsf.activity_name = 'Add User' if attrs.event_id in [4728, 4732, 4756] else ('Remove User' if attrs.event_id in [4729, 4733, 4757] else None)
         del attrs.process_name
-  - remove: {field: attrs.win}
+  # The event's own fields stay under attrs.win with their Windows names
+  # (Image, TargetObject, ServiceName, ...), which SigmaHQ rules use; the
+  # rendered message text does not.
+  - remove: {field: attrs.win.Message}
+    ignore_failure: true
   - remove: {field: attrs.summary}
     ignore_failure: true
   - compact: {field: attrs}

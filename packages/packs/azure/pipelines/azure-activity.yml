@@ -57,5 +57,7 @@ processors:
         attrs.ocsf.cloud.provider = 'Azure'
         attrs.ocsf.cloud.account.uid = attrs.subscription
         attrs.ocsf.resources.name = attrs.resource_id
-  - remove: {field: [attrs.az, attrs.caller, attrs.source_prefix], ignore_missing: true}
+  # The record stays under attrs.az with its Azure names (operationName, resourceId ...),
+  # which SigmaHQ rules use.
+  - remove: {field: [attrs.caller, attrs.source_prefix], ignore_missing: true}
   - compact: {field: attrs}

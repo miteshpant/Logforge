@@ -32,7 +32,7 @@ Measured on one 4-vCPU VM running the whole compose stack, unless noted. Each ro
 | **Log pattern clustering** | **1 M lines to templates in 8.5 s** (target 30 s) ([run](./docs/benchmarks/2026-11-20-patterns.json)) |
 | **AI with no model** | investigation copilot finds the root cause in **90%** of 20 seeded scenarios with **0 fabricated evidence**; drafted detections pass the fixture gate **90%** of the time ([evaluations](./docs/ai.md)) |
 | **API surface** | **427 paths / 515 operations**, OpenAPI 3.1 generated from code and checked in CI ([spec](./docs/api/openapi.yaml)) |
-| **Detection content** | ~300 Sigma rules (vendored SigmaHQ plus Logforge's own), each loaded only if its fixtures pass; correlation rules across batches ([rules](./packages/rules/)) |
+| **Detection content** | ~1,875 Sigma rules: 1,575 SigmaHQ rules in the source packs, each proven end to end on the pack's parsed data and backtested on every pack's samples ([how](./docs/sigmahq.md)), plus the default library and Logforge's own; correlation rules across batches ([rules](./packages/rules/)) |
 
 ## Architecture
 
@@ -155,6 +155,7 @@ For a full assessment (architecture, security posture, code quality and prioriti
 | Alerting: threshold, pattern, anomaly and saved-search rules | ✅ Implemented | `apps/api/alert_engine.py` |
 | Notifications: webhook, Slack, email, PagerDuty, Teams, Discord | ✅ Implemented (off by default) | `apps/api/services/notification_service.py` |
 | Sigma detection engine: ~300 fixture-verified rules (vendored SigmaHQ + Logforge's own `packages/rules/`) | ✅ Implemented | `apps/api/sigma_engine.py`, `apps/api/content/rules/`, `packages/rules/` |
+| Vetted SigmaHQ import: 1,575 rules for Windows (Sysmon, Security, System), CloudTrail, Azure Activity, Okta, GitHub, Google Cloud, Kubernetes and auditd, each translated onto the pack's fields, fired end to end on a raw record through the pack's pipeline and backtested; 256 also replayed in CI on the attack events SigmaHQ recorded for them, every one detected; a rule index keeps detection at 2.3 ms per Windows event with 1,494 rules | ✅ Implemented | `apps/api/sigmahq_import.py`, [guide](./docs/sigmahq.md), [report](./docs/sigmahq-report.md) |
 | Correlation rules: thresholds, distinct counts, sums and sequences per entity, windowed across batches | ✅ Implemented | `apps/api/correlation.py`, `packages/rules/correlations/` |
 | Rule backtesting over stored logs (7 days / 100 M events in 20–27 s) | ✅ Implemented | `apps/api/backtest.py`, [benchmarks](./docs/benchmarks/backtest.md) |
 | Detection tuning: exclusions, throttles, suggestions from false positives | ✅ Implemented | `apps/api/detection_tuning.py` |

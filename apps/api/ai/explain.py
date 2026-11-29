@@ -106,6 +106,9 @@ def _load_library() -> tuple[dict[str, Any], ...]:
         if (isinstance(detection, dict) and rule.get("correlation") is None and rule.get("generate", True)
                 and "count(" not in str(detection.get("condition", ""))):
             usable.append(rule)
+    # Logforge's own rules first, then the SigmaHQ imports (<pack>-sigma-<uuid>): an event lists at most
+    # MAX_RULES, and a pack's hand-written rule says more about its source than the 1,500 imported ones.
+    usable.sort(key=lambda r: "-sigma-" in str(r.get("id", "")))
     return tuple(usable)
 
 

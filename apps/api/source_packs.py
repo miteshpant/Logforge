@@ -124,12 +124,15 @@ class Pack:
                 "samples": [{"file": s.file, "service": s.service, "lines": len(s.lines)} for s in self.samples]}
 
 
+_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
 def _read_yaml(path: Path, rel: str, multi: bool = False) -> Any:
     try:
         text = path.read_text()
         if multi:
-            return [d for d in yaml.safe_load_all(text) if d is not None]
-        return yaml.safe_load(text)
+            return [d for d in yaml.load_all(text, Loader=_YAML_LOADER) if d is not None]
+        return yaml.load(text, Loader=_YAML_LOADER)
     except yaml.YAMLError as e:
         raise PackError(f"{rel}: invalid YAML: {e}") from None
 
@@ -161,7 +164,8 @@ def check_query(query: str, rel: str, lookups: Dict[str, Dict[str, Any]],
         raise PackError(f"{rel}: {e}") from None
 
 
-def load_pack(root: Path) -> Pack:
+def load_pack(root: Path, rules: bool = True) -> Pack:
+    """The pack at `root`, validated. rules=False leaves its rules out (tools that regenerate them)."""
     from dashboard_queries import VariableError, validate_variables
     from lookup_tables import LookupValidationError, parse_csv
     from pipeline_store import PipelineRecord
@@ -207,7 +211,7 @@ def load_pack(root: Path) -> Pack:
         except (PipelineError, ValueError, TypeError) as e:
             raise PackError(f"{rel}: {e}") from None
 
-    for path in _files(root, "rules", (".yml", ".yaml")):
+    for path in _files(root, "rules", (".yml", ".yaml")) if rules else []:
         rel = f"rules/{path.name}"
         for doc in _read_yaml(path, rel, multi=True):
             if not isinstance(doc, dict):
@@ -216,8 +220,6 @@ def load_pack(root: Path) -> Pack:
             if not rule_id.startswith(f"{pack_id}-"):
                 raise PackError(f"{rel}: rule id {rule_id!r} must start with {pack_id}-")
             pack.rules.append(doc)
-    if pack.rules:
-        _gate_rules(pack)
 
     for path in _files(root, "searches", (".yml", ".yaml")):
         rel = f"searches/{path.name}"
@@ -268,10 +270,56 @@ def load_pack(root: Path) -> Pack:
                                    pipeline=raw.get("pipeline"), expect=list(raw.get("expect") or []),
                                    rules=[str(r) for r in raw.get("rules") or []],
                                    ocsf=bool(raw.get("ocsf", True))))
+    if pack.rules:
+        _replay_fixtures(pack)
+        _gate_rules(pack)
     if pack.kind == "overview" and (pack.pipelines or pack.samples or not pack.dashboards):
         raise PackError("an overview pack has dashboards (and searches or rules) on other packs' data: "
                         "no pipelines or samples of its own")
     return pack
+
+
+def _replay_fixtures(pack: Pack) -> None:
+    """Fixtures given as source records: `raw: {service, line}` (the true positive) and `negative: {sample,
+    line}` (a line of one of the pack's samples) are run through the pack's pipelines here, so the rule is
+    tested on what the pipeline makes of them today (sigmahq_import writes rules this way)."""
+    from datetime import datetime, timezone
+
+    from pack_ci import sample_event
+    from pipeline_processors import ProcessorContext
+    from pipeline_store import PipelineRouter
+
+    pending = [r for r in pack.rules if isinstance(r.get("fixtures"), dict) and "raw" in r["fixtures"]]
+    if not pending:
+        return
+    router = PipelineRouter(pack.pipelines)
+    now = datetime(2026, 11, 19, 10, 0, tzinfo=timezone.utc)
+    ctx = ProcessorContext(tenant_id="pack-check", now=now,
+                           tables={name: t["rows"] for name, t in pack.lookups.items()})
+    samples = {s.file: s for s in pack.samples}
+
+    def parse(service: str, line: str, what: str, rule_id: str) -> Dict[str, Any]:
+        doc = sample_event(line, service, now)
+        record = router.select(doc)
+        if record is None:
+            raise PackError(f"rules: {rule_id}: its {what} is routed to no pipeline (service {service})")
+        result = record.pipeline.run(doc, ctx)
+        if result.status in ("failed", "dropped"):
+            raise PackError(f"rules: {rule_id}: pipeline {record.id} {result.status} its {what}")
+        return json.loads(json.dumps(result.doc, default=str))  # stored with the rule as JSON
+
+    for rule in pending:
+        fixtures, rule_id = rule["fixtures"], str(rule.get("id"))
+        raw = fixtures.get("raw") or {}
+        if not isinstance(raw, dict) or not raw.get("service") or not isinstance(raw.get("line"), str):
+            raise PackError(f"rules: {rule_id}: fixtures.raw needs service and line")
+        negative = fixtures.get("negative") or {}
+        sample = samples.get(str(negative.get("sample"))) if isinstance(negative, dict) else None
+        number = negative.get("line") if isinstance(negative, dict) else None
+        if sample is None or not isinstance(number, int) or not 1 <= number <= len(sample.lines):
+            raise PackError(f"rules: {rule_id}: fixtures.negative must name a line of one of the pack's samples")
+        fixtures["true_positive"] = parse(str(raw["service"]), raw["line"], "raw record", rule_id)
+        fixtures["true_negative"] = parse(sample.service, sample.lines[number - 1], "negative sample", rule_id)
 
 
 def _gate_rules(pack: Pack) -> None:

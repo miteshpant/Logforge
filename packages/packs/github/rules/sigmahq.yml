@@ -1,0 +1,392 @@
+# SigmaHQ rules for this pack's sources, imported by apps/api/sigmahq_import.py from
+# https://github.com/SigmaHQ/sigma at ddf1d4f87fd283513ac1dbf7e178c8a4064047df (Detection Rule License 1.1,
+# packages/packs/SIGMAHQ-LICENSE). Generated: edit the importer, not this file.
+# Each passed the gate in docs/sigmahq.md: translatable, fires end to end on a raw
+# record through the pack's pipeline, silent in the backtest over every pack's samples.
+title: Github Delete Action Invoked
+id: github-sigma-16a71777-0b2e-4db7-9888-9d59cb75200b
+status: stable
+description: Detects delete action in the Github audit logs for codespaces, environment, project and repo.
+author: Muhammad Faisal (@faisalusuf) (SigmaHQ, imported by Logforge)
+date: '2023-01-19'
+references:
+- https://docs.github.com/en/organizations/keeping-your-organization-secure/managing-security-settings-for-your-organization/reviewing-the-audit-log-for-your-organization#audit-log-actions
+- https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/security-log-events#codespaces
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/application/github/audit/github_delete_action_invoked.yml
+tags:
+- attack.impact
+- attack.collection
+- attack.t1213.003
+falsepositives:
+- Validate the deletion activity is permitted. The "actor" field need to be validated.
+logsource:
+  product: github
+  service: audit
+  definition: 'Requirements: The audit log streaming feature must be enabled to be able to receive such logs. You can enable
+    following the documentation here: https://docs.github.com/en/enterprise-cloud@latest/admin/monitoring-activity-in-your-enterprise/reviewing-audit-logs-for-your-enterprise/streaming-the-audit-log-for-your-enterprise#setting-up-audit-log-streaming'
+detection:
+  selection:
+    attrs.gh.action:
+    - codespaces.destroy
+    - environment.delete
+    - project.delete
+    - repo.destroy
+  lf_source:
+    service: github
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: github
+    line: '{"@timestamp": 1763542800000, "_document_id": "g1", "action": "codespaces.destroy", "actor": "mallory", "actor_ip":
+      "203.0.113.90", "org": "acme", "actor_location": {"country_code": "RO"}}'
+  negative:
+    sample: samples/github.jsonl
+    line: 1
+level: medium
+---
+title: Github High Risk Configuration Disabled
+id: github-sigma-8622c92d-c00e-463c-b09d-fd06166f6794
+status: stable
+description: Detects when a user disables a critical security feature for an organization.
+author: Muhammad Faisal (@faisalusuf) (SigmaHQ, imported by Logforge)
+date: '2023-01-29'
+references:
+- https://docs.github.com/en/organizations/managing-oauth-access-to-your-organizations-data/disabling-oauth-app-access-restrictions-for-your-organization
+- https://docs.github.com/en/organizations/keeping-your-organization-secure/managing-security-settings-for-your-organization/reviewing-the-audit-log-for-your-organization#dependabot_alerts-category-actions
+- https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-security-and-analysis-settings-for-your-repository
+- https://docs.github.com/en/enterprise-cloud@latest/admin/monitoring-activity-in-your-enterprise/reviewing-audit-logs-for-your-enterprise/audit-log-events-for-your-enterprise
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/application/github/audit/github_disable_high_risk_configuration.yml
+tags:
+- attack.credential-access
+- attack.persistence
+- attack.defense-impairment
+- attack.t1556
+falsepositives:
+- Approved administrator/owner activities.
+logsource:
+  product: github
+  service: audit
+  definition: 'Requirements: The audit log streaming feature must be enabled to be able to receive such logs. You can enable
+    following the documentation here: https://docs.github.com/en/enterprise-cloud@latest/admin/monitoring-activity-in-your-enterprise/reviewing-audit-logs-for-your-enterprise/streaming-the-audit-log-for-your-enterprise#setting-up-audit-log-streaming'
+detection:
+  selection:
+    attrs.gh.action:
+    - business_advanced_security.disabled_for_new_repos
+    - business_advanced_security.disabled_for_new_user_namespace_repos
+    - business_advanced_security.disabled
+    - business_advanced_security.user_namespace_repos_disabled
+    - org.advanced_security_disabled_for_new_repos
+    - org.advanced_security_disabled_on_all_repos
+    - org.advanced_security_policy_selected_member_disabled
+    - org.disable_oauth_app_restrictions
+    - org.disable_two_factor_requirement
+    - repo.advanced_security_disabled
+  lf_source:
+    service: github
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: github
+    line: '{"@timestamp": 1763542800000, "_document_id": "g1", "action": "business_advanced_security.disabled_for_new_repos",
+      "actor": "mallory", "actor_ip": "203.0.113.90", "org": "acme", "actor_location": {"country_code": "RO"}}'
+  negative:
+    sample: samples/github.jsonl
+    line: 2
+level: high
+---
+title: Outdated Dependency Or Vulnerability Alert Disabled
+id: github-sigma-34e1c7d4-0cd5-419d-9f1b-1dad3f61018d
+status: stable
+description: 'Dependabot performs a scan to detect insecure dependencies, and sends Dependabot alerts.
+
+  This rule detects when an organization owner disables Dependabot alerts private repositories or Dependabot security updates
+  for all repositories.'
+author: Muhammad Faisal (@faisalusuf) (SigmaHQ, imported by Logforge)
+date: '2023-01-27'
+references:
+- https://docs.github.com/en/code-security/dependabot/dependabot-alerts/about-dependabot-alerts
+- https://docs.github.com/en/organizations/keeping-your-organization-secure/managing-security-settings-for-your-organization/managing-security-and-analysis-settings-for-your-organization
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/application/github/audit/github_disabled_outdated_dependency_or_vulnerability.yml
+tags:
+- attack.initial-access
+- attack.t1195.001
+falsepositives:
+- Approved changes by the Organization owner. Please validate the 'actor' if authorized to make the changes.
+logsource:
+  product: github
+  service: audit
+  definition: 'Requirements: The audit log streaming feature must be enabled to be able to receive such logs. You can enable
+    following the documentation here: https://docs.github.com/en/enterprise-cloud@latest/admin/monitoring-activity-in-your-enterprise/reviewing-audit-logs-for-your-enterprise/streaming-the-audit-log-for-your-enterprise#setting-up-audit-log-streaming'
+detection:
+  selection:
+    attrs.gh.action:
+    - dependabot_alerts_new_repos.disable
+    - dependabot_alerts.disable
+    - dependabot_security_updates_new_repos.disable
+    - dependabot_security_updates.disable
+    - repository_vulnerability_alerts.disable
+  lf_source:
+    service: github
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: github
+    line: '{"@timestamp": 1763542800000, "_document_id": "g1", "action": "dependabot_alerts_new_repos.disable", "actor": "mallory",
+      "actor_ip": "203.0.113.90", "org": "acme", "actor_location": {"country_code": "RO"}}'
+  negative:
+    sample: samples/github.jsonl
+    line: 1
+level: high
+---
+title: Github Fork Private Repositories Setting Enabled/Cleared
+id: github-sigma-69b3bd1e-b38a-462f-9a23-fbdbf63d2294
+status: stable
+description: Detects when the policy allowing forks of private and internal repositories is changed (enabled or cleared).
+author: Romain Gaillard (@romain-gaillard) (SigmaHQ, imported by Logforge)
+date: '2024-07-29'
+references:
+- https://docs.github.com/en/enterprise-cloud@latest/admin/monitoring-activity-in-your-enterprise/reviewing-audit-logs-for-your-enterprise/audit-log-events-for-your-enterprise#private_repository_forking
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/application/github/audit/github_fork_private_repos_enabled_or_cleared.yml
+tags:
+- attack.persistence
+- attack.exfiltration
+- attack.t1020
+- attack.t1537
+falsepositives:
+- Allowed administrative activities.
+logsource:
+  product: github
+  service: audit
+  definition: 'Requirements: The audit log streaming feature must be enabled to be able to receive such logs. You can enable
+    following the documentation here: https://docs.github.com/en/enterprise-cloud@latest/admin/monitoring-activity-in-your-enterprise/reviewing-audit-logs-for-your-enterprise/streaming-the-audit-log-for-your-enterprise#setting-up-audit-log-streaming'
+detection:
+  selection:
+    attrs.gh.action:
+    - private_repository_forking.clear
+    - private_repository_forking.enable
+  lf_source:
+    service: github
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: github
+    line: '{"@timestamp": 1763542800000, "_document_id": "g1", "action": "private_repository_forking.clear", "actor": "mallory",
+      "actor_ip": "203.0.113.90", "org": "acme", "actor_location": {"country_code": "RO"}}'
+  negative:
+    sample: samples/github.jsonl
+    line: 1
+level: medium
+---
+title: Github Outside Collaborator Detected
+id: github-sigma-eaa9ac35-1730-441f-9587-25767bde99d7
+status: stable
+description: Detects when an organization member or an outside collaborator is added to or removed from a project board or
+  has their permission level changed or when an owner removes an outside collaborator from an organization or when two-factor
+  authentication is required in an organization and an outside collaborator does not use 2FA or disables 2FA.
+author: Muhammad Faisal (@faisalusuf) (SigmaHQ, imported by Logforge)
+date: '2023-01-20'
+references:
+- https://docs.github.com/en/organizations/keeping-your-organization-secure/managing-security-settings-for-your-organization/reviewing-the-audit-log-for-your-organization#audit-log-actions
+- https://docs.github.com/en/organizations/keeping-your-organization-secure/managing-two-factor-authentication-for-your-organization/requiring-two-factor-authentication-in-your-organization
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/application/github/audit/github_outside_collaborator_detected.yml
+tags:
+- attack.privilege-escalation
+- attack.persistence
+- attack.collection
+- attack.t1098.001
+- attack.t1098.003
+- attack.t1213.003
+falsepositives:
+- Validate the actor if permitted to access the repo.
+- Validate the Multifactor Authentication changes.
+logsource:
+  product: github
+  service: audit
+  definition: 'Requirements: The audit log streaming feature must be enabled to be able to receive such logs. You can enable
+    following the documentation here: https://docs.github.com/en/enterprise-cloud@latest/admin/monitoring-activity-in-your-enterprise/reviewing-audit-logs-for-your-enterprise/streaming-the-audit-log-for-your-enterprise#setting-up-audit-log-streaming'
+detection:
+  selection:
+    attrs.gh.action:
+    - org.remove_outside_collaborator
+    - project.update_user_permission
+  lf_source:
+    service: github
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: github
+    line: '{"@timestamp": 1763542800000, "_document_id": "g1", "action": "org.remove_outside_collaborator", "actor": "mallory",
+      "actor_ip": "203.0.113.90", "org": "acme", "actor_location": {"country_code": "RO"}}'
+  negative:
+    sample: samples/github.jsonl
+    line: 1
+level: medium
+---
+title: Github Push Protection Disabled
+id: github-sigma-ccd55945-badd-4bae-936b-823a735d37dd
+status: stable
+description: Detects if the push protection feature is disabled for an organization, enterprise, repositories or custom pattern
+  rules.
+author: Muhammad Faisal (@faisalusuf) (SigmaHQ, imported by Logforge)
+date: '2024-03-07'
+references:
+- https://docs.github.com/en/enterprise-cloud@latest/code-security/secret-scanning/push-protection-for-repositories-and-organizations
+- https://thehackernews.com/2024/03/github-rolls-out-default-secret.html
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/application/github/audit/github_push_protection_disabled.yml
+tags:
+- attack.defense-impairment
+- attack.t1685
+falsepositives:
+- Allowed administrative activities.
+logsource:
+  product: github
+  service: audit
+  definition: 'Requirements: The audit log streaming feature must be enabled to be able to receive such logs. You can enable
+    following the documentation here: https://docs.github.com/en/enterprise-cloud@latest/admin/monitoring-activity-in-your-enterprise/reviewing-audit-logs-for-your-enterprise/streaming-the-audit-log-for-your-enterprise#setting-up-audit-log-streaming'
+detection:
+  selection:
+    attrs.gh.action:
+    - business_secret_scanning_custom_pattern_push_protection.disabled
+    - business_secret_scanning_push_protection.disable
+    - business_secret_scanning_push_protection.disabled_for_new_repos
+    - org.secret_scanning_custom_pattern_push_protection_disabled
+    - org.secret_scanning_push_protection_disable
+    - org.secret_scanning_push_protection_new_repos_disable
+    - repository_secret_scanning_custom_pattern_push_protection.disabled
+  lf_source:
+    service: github
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: github
+    line: '{"@timestamp": 1763542800000, "_document_id": "g1", "action": "business_secret_scanning_custom_pattern_push_protection.disabled",
+      "actor": "mallory", "actor_ip": "203.0.113.90", "org": "acme", "actor_location": {"country_code": "RO"}}'
+  negative:
+    sample: samples/github.jsonl
+    line: 1
+level: high
+---
+title: Github Repository/Organization Transferred
+id: github-sigma-04ad83ef-1a37-4c10-b57a-81092164bf33
+status: stable
+description: Detects when a repository or an organization is being transferred to another location.
+author: Romain Gaillard (@romain-gaillard) (SigmaHQ, imported by Logforge)
+date: '2024-07-29'
+references:
+- https://docs.github.com/en/repositories/creating-and-managing-repositories/transferring-a-repository
+- https://docs.github.com/en/organizations/managing-organization-settings/transferring-organization-ownership
+- https://docs.github.com/en/migrations
+- https://docs.github.com/en/enterprise-cloud@latest/admin/monitoring-activity-in-your-enterprise/reviewing-audit-logs-for-your-enterprise/audit-log-events-for-your-enterprise#migration
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/application/github/audit/github_repo_or_org_transferred.yml
+tags:
+- attack.persistence
+- attack.exfiltration
+- attack.t1020
+- attack.t1537
+falsepositives:
+- Allowed administrative activities.
+logsource:
+  product: github
+  service: audit
+  definition: 'Requirements: The audit log streaming feature must be enabled to be able to receive such logs. You can enable
+    following the documentation here: https://docs.github.com/en/enterprise-cloud@latest/admin/monitoring-activity-in-your-enterprise/reviewing-audit-logs-for-your-enterprise/streaming-the-audit-log-for-your-enterprise#setting-up-audit-log-streaming'
+detection:
+  selection:
+    attrs.gh.action:
+    - migration.create
+    - org.transfer_outgoing
+    - org.transfer
+    - repo.transfer_outgoing
+  lf_source:
+    service: github
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: github
+    line: '{"@timestamp": 1763542800000, "_document_id": "g1", "action": "migration.create", "actor": "mallory", "actor_ip":
+      "203.0.113.90", "org": "acme", "actor_location": {"country_code": "RO"}}'
+  negative:
+    sample: samples/github.jsonl
+    line: 1
+level: medium
+---
+title: Github Secret Scanning Feature Disabled
+id: github-sigma-3883d9a0-fd0f-440f-afbb-445a2a799bb8
+status: stable
+description: Detects if the secret scanning feature is disabled for an enterprise or repository.
+author: Muhammad Faisal (@faisalusuf) (SigmaHQ, imported by Logforge)
+date: '2024-03-07'
+references:
+- https://docs.github.com/en/enterprise-cloud@latest/code-security/secret-scanning/about-secret-scanning
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/application/github/audit/github_secret_scanning_feature_disabled.yml
+tags:
+- attack.defense-impairment
+- attack.t1685
+falsepositives:
+- Allowed administrative activities.
+logsource:
+  product: github
+  service: audit
+  definition: 'Requirements: The audit log streaming feature must be enabled to be able to receive such logs. You can enable
+    following the documentation here: https://docs.github.com/en/enterprise-cloud@latest/admin/monitoring-activity-in-your-enterprise/reviewing-audit-logs-for-your-enterprise/streaming-the-audit-log-for-your-enterprise#setting-up-audit-log-streaming'
+detection:
+  selection:
+    attrs.gh.action:
+    - business_secret_scanning.disable
+    - business_secret_scanning.disabled_for_new_repos
+    - repository_secret_scanning.disable
+    - secret_scanning_new_repos.disable
+    - secret_scanning.disable
+  lf_source:
+    service: github
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: github
+    line: '{"@timestamp": 1763542800000, "_document_id": "g1", "action": "business_secret_scanning.disable", "actor": "mallory",
+      "actor_ip": "203.0.113.90", "org": "acme", "actor_location": {"country_code": "RO"}}'
+  negative:
+    sample: samples/github.jsonl
+    line: 1
+level: high
+---
+title: Github SSH Certificate Configuration Changed
+id: github-sigma-2f575940-d85e-4ddc-af13-17dad6f1a0ef
+status: stable
+description: Detects when changes are made to the SSH certificate configuration of the organization.
+author: Romain Gaillard (@romain-gaillard) (SigmaHQ, imported by Logforge)
+date: '2024-07-29'
+references:
+- https://docs.github.com/en/enterprise-cloud@latest/organizations/managing-git-access-to-your-organizations-repositories/about-ssh-certificate-authorities
+- https://docs.github.com/en/enterprise-cloud@latest/admin/monitoring-activity-in-your-enterprise/reviewing-audit-logs-for-your-enterprise/audit-log-events-for-your-enterprise#ssh_certificate_authority
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/application/github/audit/github_ssh_certificate_config_changed.yml
+tags:
+- attack.initial-access
+- attack.persistence
+- attack.privilege-escalation
+- attack.stealth
+- attack.t1078.004
+falsepositives:
+- Allowed administrative activities.
+logsource:
+  product: github
+  service: audit
+  definition: 'Requirements: The audit log streaming feature must be enabled to be able to receive such logs. You can enable
+    following the documentation here: https://docs.github.com/en/enterprise-cloud@latest/admin/monitoring-activity-in-your-enterprise/reviewing-audit-logs-for-your-enterprise/streaming-the-audit-log-for-your-enterprise#setting-up-audit-log-streaming'
+detection:
+  selection:
+    attrs.gh.action:
+    - ssh_certificate_authority.create
+    - ssh_certificate_requirement.disable
+  lf_source:
+    service: github
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: github
+    line: '{"@timestamp": 1763542800000, "_document_id": "g1", "action": "ssh_certificate_authority.create", "actor": "mallory",
+      "actor_ip": "203.0.113.90", "org": "acme", "actor_location": {"country_code": "RO"}}'
+  negative:
+    sample: samples/github.jsonl
+    line: 1
+level: medium

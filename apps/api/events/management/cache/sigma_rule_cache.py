@@ -5,6 +5,7 @@ Manages Redis cache for Sigma security rules with event-driven updates.
 Supports both customer-specific rules and default rules.
 """
 
+import re
 import json
 import logging
 from typing import List, Dict, Any, Optional
@@ -23,6 +24,20 @@ from ...constants import (
 )
 
 logger = logging.getLogger(__name__)
+
+_PACK_SIGMAHQ_ID = re.compile(r"^[a-z][a-z0-9-]*-sigma-(?P<uid>[0-9a-f-]{36})$")
+
+
+def without_replaced_defaults(default_rules: List[Dict[str, Any]], tenant_rules: List[Dict[str, Any]]
+                              ) -> List[Dict[str, Any]]:
+    """The default library without the SigmaHQ rules the tenant has from a source pack: an installed pack's
+    `<pack>-sigma-<uuid>` (sigmahq_import, on the pack's own fields) replaces the library's
+    `sigma_default_<uuid>` (the same SigmaHQ rule on the generic vocabulary), so one event raises one alert."""
+    replaced = {m.group("uid") for r in tenant_rules if (m := _PACK_SIGMAHQ_ID.match(str(r.get("id") or "")))}
+    if not replaced:
+        return list(default_rules)
+    return [r for r in default_rules if str(r.get("id") or "").removeprefix("sigma_default_") not in replaced]
+
 
 class SigmaRuleCache:
     """
@@ -164,7 +179,7 @@ class SigmaRuleCache:
                     if default_rules:
                         await self._cache_default_rules(default_rules)
 
-            return list(customer_rules) + list(default_rules or [])
+            return list(customer_rules) + without_replaced_defaults(default_rules or [], customer_rules)
 
         except Exception as e:
             logger.error(f"❌ Failed to get Sigma rules for customer {customer_id}: {e}")

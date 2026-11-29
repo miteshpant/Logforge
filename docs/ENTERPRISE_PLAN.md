@@ -296,6 +296,26 @@ searches, a dashboard, and an acceptance test in pack CI.
   run against a lab, their telemetry replayed, and each expected detection
   asserted. Detections are proven, not just written.
 
+**Status (2026-11-29):** vetted SigmaHQ import done ([SigmaHQ rules](sigmahq.md)):
+1,575 SigmaHQ rules in the source packs (Windows 1,489; CloudTrail, Azure
+Activity, auditd, GitHub, Okta, Google Cloud, Kubernetes), 144 ATT&CK
+techniques. Each is translated onto the fields the pack keeps (Sigma's
+wildcards, escapes, windash and base64offset as pySigma does), fired end to
+end on a raw record of its source run through the pack's pipeline (replayed on
+every pack load), and backtested on every pack's samples; 715 of the 2,290
+SigmaHQ rules for these sources were left out, each with its reason in the
+[report](sigmahq-report.md). A rule index and lazy condition evaluation keep
+detection at 2.3 ms per Windows event with 1,494 rules (14.6 ms before that engine work).
+Public attack data replayed in CI ([recorded attack data](sigmahq.md#recorded-attack-data)):
+SigmaHQ's regression data (Windows events recorded on real hosts while each
+technique ran) for 256 imported rules, 257 samples; each is parsed by the
+windows pack and run through the detection engine, and its rule must fire
+(all do; in 173 samples no other rule fires, at most 5 do).
+**Open:** recorded data for cloud and Linux rules (their fixtures are
+synthesised) and Atomic Red Team / Caldera runs in a lab; PowerShell
+script-block, Entra sign-in/audit, M365, proxy and web-server SigmaHQ rules;
+ATT&CK coverage per source measured against the 70% target.
+
 ### 3.2 Quality
 
 - **False-positive rate per rule** from design partners (opt-in, aggregated,

@@ -1,6 +1,6 @@
 id: github
 name: GitHub organization audit log
-version: 1.0.1
+version: 1.1.0
 description: >
   GitHub organization audit log events (as the GitHub audit connector pulls
   them, or GitHub's audit log streaming, one event per line) mapped to OCSF
