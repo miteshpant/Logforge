@@ -536,6 +536,11 @@ months 3–14.
   plan, second-person approval, partition-scoped deletes across logs,
   traces, entities and alerts, archived Parquet days rewritten, and a check
   that the counts reach zero. Cases are reported for review, not deleted.
+- **Immutable audit log: done** ([immutable audit](enterprise.md#immutable-audit-log)).
+  Hash-chained segments are written every five minutes to an Object Lock
+  bucket in compliance mode. Verification catches altered, removed or
+  unlocked segments, and audit rows changed in ClickHouse after sealing.
+  The compliance officer role is the auditor's read-only role.
 
 ### Exit criteria
 

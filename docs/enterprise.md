@@ -197,6 +197,37 @@ The identifiers are personal data too. While a purge is open, its record
 holds them sealed with `LOGFORGE_SECRETS_KEY`; once it is completed or
 cancelled, only their SHA-256 hashes remain.
 
+## Immutable audit log
+
+The audit log lives in ClickHouse, where someone with database access could
+change or delete rows. So every five minutes (`LOGFORGE_AUDIT_SEAL_INTERVAL`)
+the API seals each tenant's new audit rows into a **segment**: a JSON Lines
+object in the `logforge-audit` bucket (`LOGFORGE_AUDIT_BUCKET`). The bucket is
+created with **S3 Object Lock**, and each segment is written in **compliance
+mode** for `LOGFORGE_AUDIT_RETENTION_DAYS` (400 by default). Until that date
+nobody can delete or overwrite it: not an administrator, not the bucket
+owner, not root. This works with AWS S3, MinIO (as in compose) and other
+stores that implement Object Lock. If the bucket has no Object Lock, sealing
+stops with an error rather than writing segments that only look immutable.
+
+Each segment's first line names the SHA-256 of the segment before it, so the
+segments form a chain. `POST /v1/audit/immutable/verify` (`audit:read`, which
+the compliance officer role has) walks the chain and reports, per segment:
+
+| Problem | Meaning |
+|---|---|
+| `altered` | the object doesn't hash to what was recorded when it was sealed |
+| `chain_broken` | it doesn't name the segment before it: one was removed, reordered or forged |
+| `not_locked` | it isn't under compliance-mode retention |
+| `missing` | the object can't be read |
+| `database_changed` | sealed rows were changed or deleted in ClickHouse afterwards |
+| `unsealed` | ClickHouse has rows in the segment's window that the segment lacks, for example a row written late with an older timestamp |
+
+`GET /v1/audit/immutable` lists the segments and the job's last run, and
+`POST /v1/audit/immutable/seal` (`settings:write`) seals immediately. Rows are
+sealed once they are two minutes old. Turn the job off with
+`LOGFORGE_AUDIT_SEAL_JOB=off`.
+
 ## User provisioning (SCIM 2.0)
 
 Settings → Authentication → User provisioning, or `/v1/scim/tokens`

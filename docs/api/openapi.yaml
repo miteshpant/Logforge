@@ -4376,6 +4376,51 @@ paths:
       summary: Get Platform Usage Trends
       tags:
       - Usage Analytics & Billing
+  /v1/audit/immutable:
+    get:
+      operationId: list_segments_v1_audit_immutable_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Segments V1 Audit Immutable Get
+                type: object
+          description: Successful Response
+      summary: List Segments
+      tags:
+      - audit
+  /v1/audit/immutable/seal:
+    post:
+      operationId: seal_v1_audit_immutable_seal_post
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Seal V1 Audit Immutable Seal Post
+                type: object
+          description: Successful Response
+      summary: Seal
+      tags:
+      - audit
+  /v1/audit/immutable/verify:
+    post:
+      operationId: verify_v1_audit_immutable_verify_post
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Verify V1 Audit Immutable Verify Post
+                type: object
+          description: Successful Response
+      summary: Verify
+      tags:
+      - audit
   /v1/auth/accept-invite:
     post:
       description: Accept user invitation and create account

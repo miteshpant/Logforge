@@ -474,6 +474,14 @@ async def initialize_engines():
             except Exception as e:
                 logger.error(f"Failed to start the entity activity job: {e}")
 
+            # Immutable audit log (enterprise plan Phase 6): LOGFORGE_AUDIT_SEAL_JOB.
+            try:
+                from routers.audit_chain_api import start as start_audit_seal
+                if start_audit_seal():
+                    logger.info("Audit sealing job started")
+            except Exception as e:
+                logger.error(f"Failed to start the audit sealing job: {e}")
+
             # Pull connectors (enterprise plan 2.1): one replica per tick (lease).
             if os.getenv("LOGFORGE_PULL_CONNECTORS", "on").lower() not in ("off", "false", "0"):
                 try:
