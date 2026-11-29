@@ -16,7 +16,7 @@ import structlog
 
 # Import security analytics components
 from security_analytics import SigmaRule, DetectionSeverity, SecurityDetection
-from correlation import (CorrelationRule, CorrelationRuleError, feed_alert, get_correlation_store, order_for_chaining,
+from correlation import (CorrelationRule, CorrelationRuleError, afeed_alert, get_correlation_store, order_for_chaining,
                          parse_timespan)
 from events.publishers.security_publisher import SecurityEventPublisher
 from events.constants import EVENT_SECURITY_DETECTION_TRIGGERED
@@ -724,14 +724,14 @@ class SigmaRuleEngine:
 
                 alerts = []
                 if correlation_rules and matched_names:
-                    alerts = self.correlation_store.process(
+                    alerts = await self.correlation_store.aprocess(
                         customer_id, correlation_rules, normalized_log, matched_names,
                         _event_time(normalized_log))
                 pending = list(alerts)
                 while pending or raised:
                     if raised:
                         rid, severity, techniques = raised.pop(0)
-                        pending += feed_alert(self.correlation_store, customer_id, correlation_rules,
+                        pending += await afeed_alert(self.correlation_store, customer_id, correlation_rules,
                                               normalized_log, _event_time(normalized_log), rid, severity, techniques)
                         continue
                     alert = pending.pop(0)

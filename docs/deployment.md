@@ -71,11 +71,32 @@ single process accepted 284 events/s and failed requests; with workers,
 one tenant's events go through storage and detection at **591/s**, none
 failing and detection 5 s behind storage ([benchmarks](benchmarks/README.md#worker-fixes-2026-11-28)).
 
-**One tenant uses one worker.** Events are keyed by tenant, so all of a
-tenant's batches go to one partition and one worker, which holds that
-tenant's correlation state. More workers process more tenants at once; they
-don't speed up a single tenant (yet: sharing correlation state is open in
-the [enterprise plan](ENTERPRISE_PLAN.md)).
+**A large tenant can use many workers.** By default events are keyed by
+tenant, so all of a tenant's batches go to one partition and one worker, in
+order, and that worker holds the tenant's correlation state in memory. More
+workers process more tenants at once, but don't speed up a single tenant.
+
+To spread a tenant over partitions, list it in `LOGFORGE_SPREAD_TENANTS`
+(comma-separated ids, or `*` for all) on the API and the workers. Its
+batches are then keyed by event id, so they land on every partition and
+every worker shares the load. Its correlation state moves to Redis
+(`correlation.SharedCorrelationStore`), so each worker sees the whole
+window:
+
+- each (tenant, rule, group) is one Redis key, updated in an optimistic
+  transaction (WATCH, then MULTI/EXEC, retried with jittered back-off), so
+  two workers adding to the same group never lose an event;
+- a key expires one window after its newest event;
+- only events that match a correlation's base rule touch Redis: about
+  0.55 ms each against a local Redis, against 3 µs in memory;
+- if Redis can't be reached, a worker falls back to its own memory (counted
+  in `fallbacks`) and correlation sees only that worker's share, as it did
+  before.
+
+`CORRELATION_STATE=redis` uses the shared store for every tenant without
+spreading them. Spreading gives up ordering: a tenant's events may be
+processed out of order across batches, which the correlation windows already
+allow, since they're defined on event time.
 
 Workers process large batches for whole seconds, so the consumer-group
 limits are generous: `LOGFORGE_KAFKA_SESSION_TIMEOUT_MS` (45000),

@@ -42,8 +42,9 @@ These can't be finished by changing code alone. Each is also tagged
   hardware) ([benchmarks](./benchmarks/README.md#worker-fixes-2026-11-28)).
   Done: separate workers (`LOGFORGE_ROLE=worker`); the API only queues
   ingest; rules compiled once per batch; inserts off the worker's event loop
-  (was 188/s). Open: share correlation state across workers so one tenant
-  isn't limited to one worker.
+  (was 188/s). Correlation state can be shared in Redis, so one tenant
+  can use many workers (`LOGFORGE_SPREAD_TENANTS`,
+  [deployment](./deployment.md)).
 - ~~**The normalizer maps `hostname` onto the DNS `query` field**~~: done;
   the mapping is gone and the detection evaluation in CI still passes.
 - **Detection engine follow-ups from Phase 1**
