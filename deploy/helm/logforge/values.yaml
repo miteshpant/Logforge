@@ -80,6 +80,27 @@ syslog:
     requests: {cpu: 100m, memory: 128Mi}
     limits: {memory: 512Mi}
 
+# Kafka receiver (docs/kafka-receiver.md): consumes your own Kafka topics.
+kafkaReceiver:
+  enabled: false
+  replicas: 1                           # up to the topics' partition count
+  ingestKeySecret: logforge-kafka       # key: ingest-key (an lf_ key with logs:write)
+  brokers: ""                           # host:port,host:port
+  topics: ""                            # comma-separated, or topicPattern
+  topicPattern: ""
+  group: logforge-receiver
+  format: auto                          # auto | json | raw
+  service: ""                           # default: the topic name
+  start: latest                         # where a new group starts: latest | earliest
+  security: PLAINTEXT                   # PLAINTEXT | SSL | SASL_PLAINTEXT | SASL_SSL
+  saslMechanism: PLAIN                  # PLAIN | SCRAM-SHA-256 | SCRAM-SHA-512
+  saslSecret: ""                        # keys: username, password
+  caSecret: ""                          # key: ca.crt
+  pipeline: ""
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 512Mi}
+
 ui:
   enabled: true
   replicas: 2

@@ -37,6 +37,8 @@ from typing import Any, Deque, Dict, List, Optional, Tuple
 
 import httpx
 
+from ingest_client import IngestClient, require_key
+
 logger = logging.getLogger("syslog_receiver")
 
 MAX_MESSAGE = 64 * 1024
@@ -117,6 +119,7 @@ class Receiver:
         self.space = asyncio.Event()
         self.space.set()
         self.http = http or httpx.AsyncClient(timeout=30)
+        self.client = IngestClient(api_url, key, pipeline, self.http, name="syslog")
         self.parser = _parser()
         self.stats = {"received": 0, "sent": 0, "dropped": 0, "failed_posts": 0, "parse_errors": 0}
 
@@ -156,18 +159,7 @@ class Receiver:
         return batch
 
     async def post(self, batch: List[Dict[str, Any]]) -> bool:
-        headers = {"Authorization": f"Bearer {self.key}"}
-        if self.pipeline:
-            headers["X-Logforge-Pipeline"] = self.pipeline
-        try:
-            r = await self.http.post(f"{self.api_url}/v1/ingest/logs/batch", json={"logs": batch}, headers=headers)
-        except httpx.HTTPError as e:
-            logger.warning("syslog: API unreachable: %s", e)
-            return False
-        if r.status_code in (200, 202):
-            return True
-        logger.warning("syslog: API answered %s: %s", r.status_code, r.text[:200])
-        return False
+        return await self.client.post(batch)
 
     async def flush_once(self) -> int:
         batch = self._take()
@@ -245,9 +237,7 @@ def _port(name: str) -> int:
 
 async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    key = os.getenv("LOGFORGE_INGEST_KEY", "")
-    if not key.startswith("lf_"):
-        raise SystemExit("LOGFORGE_INGEST_KEY must be an API key with logs:write (lf_...)")
+    key = require_key(os.getenv("LOGFORGE_INGEST_KEY", ""))
     tls_context = None
     tls = _port("LOGFORGE_SYSLOG_TLS")
     if tls:
