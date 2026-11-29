@@ -19282,6 +19282,60 @@
         ]
       }
     },
+    "/v1/hooks/{tenant_id}/{integration_id}/slack": {
+      "post": {
+        "description": "A click on a playbook approval posted to Slack (playbooks/chat.py, docs/response.md#approving-from-chat).",
+        "operationId": "slack_interactive_v1_hooks__tenant_id___integration_id__slack_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "integration_id",
+            "required": true,
+            "schema": {
+              "title": "Integration Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Slack Interactive V1 Hooks  Tenant Id   Integration Id  Slack Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Slack Interactive",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
     "/v1/inbox": {
       "get": {
         "description": "Your notifications, newest first, and how many are unread.",

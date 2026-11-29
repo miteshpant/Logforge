@@ -99,6 +99,26 @@ def build_runner(client=None, http=None) -> Runner:
                   integrations=lambda tenant: integrations_by_name(client, tenant))
 
 
+async def notify_waiting(client, run, http=None) -> None:
+    """Post a waiting approval to its Slack/Teams integrations (playbooks.chat); never fails the run."""
+    step = run.waiting_step()
+    if step is None or not step.get("notify") or step.get("notified"):
+        return
+    from . import chat
+
+    try:
+        integrations = await asyncio.to_thread(integrations_by_name, client, run.tenant_id)
+        if http is not None:
+            await chat.notify(run, integrations, http)
+        else:
+            import httpx
+
+            async with httpx.AsyncClient(follow_redirects=False) as own:
+                await chat.notify(run, integrations, own)
+    except Exception as e:  # the step stays approvable in Logforge
+        logger.warning(f"Could not post the approval request of run {run.id}: {e}")
+
+
 def run_id(playbook_id: str, trigger_ref: str) -> str:
     return hashlib.sha256(f"{playbook_id}:{trigger_ref}".encode()).hexdigest()[:32]
 
@@ -180,6 +200,7 @@ async def dispatch(client=None, now: Optional[datetime] = None, runner: Optional
                 try:
                     run = await runner.start(tenant, pb, trigger, ctx, playbook_id=p["id"], trigger_ref=ref)
                     run.id = run_id(p["id"], ref)
+                    await notify_waiting(client, run)
                     await asyncio.to_thread(store.save_run, run)
                     report["started"] += 1
                 except Exception as e:

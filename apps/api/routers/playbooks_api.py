@@ -86,6 +86,13 @@ async def _roles(request: Request, tenant_id: str) -> List[str]:
     return [str(r.get("role")) for r in roles if r.get("tenant_id") in (tenant_id, "platform")]
 
 
+async def _notify(run) -> None:
+    from dependencies import get_clickhouse_client
+    from playbooks.service import notify_waiting
+
+    await notify_waiting(get_clickhouse_client(), run)
+
+
 def _summary(p: Dict[str, Any]) -> Dict[str, Any]:
     out = dict(p)
     try:
@@ -166,6 +173,7 @@ async def decide(run_id: str, body: DecisionBody, request: Request,
     except RunError as e:
         await asyncio.to_thread(store.save_run, run)  # an expiry found here is saved
         raise HTTPException(status_code=409, detail=str(e))
+    await _notify(run)
     await asyncio.to_thread(store.save_run, run)
     return {"run": run.to_dict()}
 
@@ -236,5 +244,6 @@ async def run_now(playbook_id: str, body: RunBody, request: Request,
                                     trigger_ref=f"manual:{uuid.uuid4().hex}")
     except Exception as e:
         raise internal_error(e, "Playbook run failed", customer_id=customer_id)
+    await _notify(run)
     await asyncio.to_thread(store.save_run, run)
     return {"run": run.to_dict()}

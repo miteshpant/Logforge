@@ -42,6 +42,12 @@ export default function PlaybooksPage() {
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  // ?run=<id>: a Teams or e-mail approval link opens that run (docs/response.md#approving-from-chat)
+  useEffect(() => {
+    const linked = new URLSearchParams(window.location.search).get('run')
+    if (linked) setOpenRun(linked)
+  }, [])
+
   const load = useCallback(async () => {
     try {
       const [p, r] = await Promise.all([listPlaybooks(), listRuns()])

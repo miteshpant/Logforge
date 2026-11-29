@@ -97,6 +97,35 @@ Your own automation (`containment_webhook`) goes through the same
 guardrails and audit. What it does is up to you, so Logforge treats it as
 irreversible.
 
+## Approving from chat
+
+An approval step can post its request to Slack or Teams:
+
+```yaml
+- id: ok
+  approval: {prompt: "Isolate {{ alert.entities.host.0 }}?", notify: [soc-slack, soc-teams], timeout: 30m}
+```
+
+- **Slack** gets the prompt with **Approve**, **Reject** and **Open in
+  Logforge** buttons. In your Slack app, set the Interactivity Request URL
+  to `https://<logforge>/v1/hooks/<tenant>/<integration id>/slack`. Give the
+  integration the app's `signing_secret` and a `bot_token` with
+  `users:read.email`. When someone clicks:
+  - The request's Slack signature is checked (it must be less than 5
+    minutes old).
+  - The clicking user's e-mail is fetched from Slack. It must belong to a
+    Logforge user of the tenant who holds one of the step's approver roles,
+    the same check as in Logforge.
+  - The decision is recorded under that e-mail, with "via Slack".
+  - Anyone else is told they cannot decide, and nothing changes.
+- **Teams** gets an Adaptive Card whose button opens the run in Logforge
+  (`/security/playbooks?run=<id>`). The person signs in and decides there.
+  Teams incoming webhooks cannot send back an identity Logforge could
+  check, so Teams decisions are always made in Logforge.
+
+The request is posted once. If posting fails, the step stays waiting and can
+still be approved in Logforge.
+
 ## Tickets
 
 A playbook step can open a ticket and link it to the case (`link_case:

@@ -165,6 +165,8 @@ class Runner:
                 state["status"] = "waiting"
                 state["prompt"] = templates.render(step.spec["prompt"], ctx)
                 state["approvers"] = step.spec.get("approvers") or DEFAULT_APPROVERS
+                if step.spec.get("notify"):
+                    state["notify"] = list(step.spec["notify"])  # posted by playbooks.chat, then marked notified
                 state["deadline"] = (self.clock() + duration(step.spec.get("timeout"))).isoformat()
                 run.status = "waiting_approval"
                 run.updated_at = self.clock().isoformat()

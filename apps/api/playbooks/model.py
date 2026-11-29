@@ -175,6 +175,12 @@ def parse(text: str, integrations: Optional[Dict[str, Dict[str, Any]]] = None) -
             if not spec.get("prompt"):
                 raise PlaybookError(f"step {sid!r}: approval.prompt is required")
             duration(spec.get("timeout"))
+            notify = spec.get("notify") or []
+            if not isinstance(notify, list) or any(not isinstance(n, str) for n in notify):
+                raise PlaybookError(f"step {sid!r}: approval.notify is a list of Slack or Teams integration names")
+            for ref in notify if integrations is not None else []:
+                if (integrations.get(ref) or {}).get("kind") not in ("slack", "teams"):
+                    raise PlaybookError(f"step {sid!r}: approval.notify: {ref!r} is not a Slack or Teams integration")
             approved_since_containment = True
         elif stype == "search" and not spec.get("query"):
             raise PlaybookError(f"step {sid!r}: search.query is required")
