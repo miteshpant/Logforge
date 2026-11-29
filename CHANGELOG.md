@@ -24,12 +24,18 @@ upgrade.
   (migration 044) and read by queries automatically, with the same answers;
   2.5–10× faster at 100 M events. Back-fill older events with
   `scripts/materialize_promoted_attrs.py`.
+- **Helm on kind in CI**: install, ingest and query back, then a rolling
+  upgrade under traffic with no acknowledged event lost; workers restart
+  when their Kafka consumer stalls (`/health/consumers`).
 - **Pull connectors** (migration 045, `/v1/connectors`, Settings →
   Connectors): Okta System Log, GitHub audit log and any JSON API, polled
   on a schedule with checkpoints, back-off and health; secrets sealed and
   write-only; private addresses refused.
 
 ### Fixed
+
+- Helm: a first install with chart-managed secrets hung (the migrations
+  hook read a Secret Helm hadn't created yet).
 
 - Detection rebuilt every rule and re-parsed every condition for each
   event (147,500 times per 500-event batch with 311 rules): now once per

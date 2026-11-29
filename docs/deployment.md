@@ -117,6 +117,12 @@ pre-install hooks, so a first install with chart-managed secrets hung. The
 Secret is now a hook too, created first. Like every hook it stays after
 `helm uninstall`; delete it by hand (or use `secrets.existingSecret`).
 
+First passing run ([46203023471](https://github.com/miteshpant/Logforge/actions/runs/46203023471)):
+install and migrations in 31 s; 50 events searchable 2.3 s after ingest;
+during the upgrade (both API and both worker pods replaced) a client
+ingesting every half second for 240 s had **424 of 424 acknowledged events
+stored**, no ingest request refused, and one failed health check.
+
 It doesn't cover replicated ClickHouse, several nodes or real cloud
 clusters; those are open in the [enterprise plan](ENTERPRISE_PLAN.md).
 
