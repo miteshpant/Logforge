@@ -186,3 +186,56 @@ ingest (about 180 to 1,900 events per second, bounded by detection;
 [benchmarks](benchmarks/README.md)), that is roughly 1% of one ClickHouse
 core. The end-to-end benchmark could not complete in the container where
 this was built, so the end-to-end effect is not measured here.
+
+## OCSF classes and conformance
+
+Each pack's pipelines set an event's OCSF class (`attrs.ocsf.class_uid`) and
+the class's fields. `apps/api/config/schema/ocsf_classes.yml` lists, for each
+class the packs use, the fields an event of that class should carry. A
+field is on the list only if the sources sending that class can supply it.
+auditd's SYSCALL record, for example, has neither the command line nor the
+file path, so neither is required of Process or File System Activity.
+
+Pack CI checks every pack's sample events against it. Every event needs a
+class, and at least 95% of the listed fields must resolve (as `ocsf.<path>`
+does in a query). Samples marked `ocsf: false`, plain application lines, are
+left out.
+
+| Class | Fields checked |
+|---|---|
+| 1001 File System Activity | time, actor.user.name, process.name, device.hostname |
+| 1007 Process Activity | time, actor.user.name, process.name, device.hostname |
+| 1008 Event Log Activity | time, actor.user.name, device.hostname |
+| 3001 Account Change | time, actor.user.name, user.name, status, activity_name |
+| 3002 Authentication | time, user.name (who signed in), status, src_endpoint.ip |
+| 3006 Group Management | time, actor.user.name, user.name, activity_name |
+| 4001 Network Activity | time, src_endpoint.ip, dst_endpoint.ip, dst_endpoint.port, connection_info.protocol_name |
+| 4002 HTTP Activity | time, src_endpoint.ip, http_request.http_method, http_request.url.path, http_response.code |
+| 6003 API Activity | time, actor.user.name, api.operation, src_endpoint.ip, status |
+
+Results on the shipped packs' samples (2026-11-29):
+
+| Pack | Classes | Fields mapped |
+|---|---|---|
+| aws | Network Activity, API Activity | 100% |
+| entra | Authentication, Account Change | 100% |
+| gcp | API Activity | 100% |
+| github | API Activity, Account Change | 100% |
+| identity (Okta, Google Workspace) | Authentication, Account Change | 97.9%: one admin event names no target user |
+| kubernetes | API Activity (container logs: none) | 100% |
+| linux | Authentication, Process, File System Activity (syslog: none) | 98.4%: one file read by a system process has no login user |
+| m365 | Authentication, API Activity | 100% |
+| web | HTTP Activity (error log: none) | 100% |
+| windows | Authentication, Group Management, Process, Network, Event Log Activity | 100% |
+
+The first measurement found 63% to 91% on six packs. The fixes:
+
+- network events now set their protocol (VPC Flow, Sysmon);
+- API events carry their operation and outcome (GitHub, Microsoft 365);
+- sign-ins set `user.name`, the user who signed in (Okta, Google Workspace,
+  sshd);
+- sudo commands are Process Activity;
+- auditd file opens are File System Activity and auditd logins are
+  Authentication;
+- Sysmon events carry the process name, and Windows group changes the member
+  and the activity.

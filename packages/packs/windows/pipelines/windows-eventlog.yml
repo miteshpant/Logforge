@@ -50,6 +50,7 @@ processors:
         attrs.granted_access = attrs.win.GrantedAccess
         attrs.dst_ip = attrs.win.DestinationIp
         attrs.dst_port = int(attrs.win.DestinationPort) if exists('attrs.win.DestinationPort') else None
+        attrs.protocol = attrs.win.Protocol
         attrs.hashes = attrs.win.Hashes
         user_id = attrs.win.TargetUserName if attrs.event_id in [4624, 4625, 4634, 4648, 4720, 4740] else (attrs.win.User if exists('attrs.win.User') else attrs.win.SubjectUserName)
         src_ip = attrs.win.IpAddress if exists('attrs.win.IpAddress') and attrs.win.IpAddress != '-' else (attrs.win.SourceIp if exists('attrs.win.SourceIp') else None)
@@ -63,10 +64,23 @@ processors:
         attrs.ocsf.device.hostname = host
         attrs.ocsf.actor.user.name = user_id
         attrs.ocsf.src_endpoint.ip = src_ip
-        attrs.ocsf.process.file.path = attrs.image
+        attrs.ocsf.process.file.path = attrs.image or attrs.target_image
         attrs.ocsf.process.cmd_line = attrs.command_line
         attrs.ocsf.actor.process.file.path = attrs.parent_image if attrs.event_id == 1 else attrs.source_image
         attrs.ocsf.status = 'Failure' if attrs.logon_failure == 'yes' else 'Success'
+  # The process's name: the last part of its path (C:\Windows\System32\cmd.exe -> cmd.exe).
+  - regex:
+      field: attrs.ocsf.process.file.path
+      patterns: ['(?P<process_name>[^\\/]+)$']
+    ignore_failure: true
+  - script:
+      source: |
+        attrs.ocsf.process.name = attrs.process_name
+        attrs.ocsf.connection_info.protocol_name = attrs.protocol
+        attrs.ocsf.user.name = attrs.member_name if attrs.event_id in [4728, 4729, 4732, 4733, 4756] else attrs.target_user
+        attrs.ocsf.group.name = attrs.group_name
+        attrs.ocsf.activity_name = 'Add User' if attrs.event_id in [4728, 4732, 4756] else ('Remove User' if attrs.event_id in [4729, 4733] else None)
+        del attrs.process_name
   - remove: {field: attrs.win}
   - remove: {field: attrs.summary}
     ignore_failure: true

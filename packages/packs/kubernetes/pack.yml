@@ -34,6 +34,7 @@ samples:
   - file: samples/containers.log
     service: k8s-containers
     pipeline: kubernetes-containers
+    ocsf: false   # plain application lines: no OCSF class
     expect:
       - fields: {attrs.stream: stderr, level: error, msg: "payment provider timeout after 30s"}
       - fields: {attrs.stream: stdout, level: info, attrs.app.order_id: A-1009}

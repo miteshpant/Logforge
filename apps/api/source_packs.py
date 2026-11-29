@@ -59,6 +59,7 @@ class Sample:
     pipeline: Optional[str] = None
     expect: List[Dict[str, Any]] = field(default_factory=list)
     rules: List[str] = field(default_factory=list)
+    ocsf: bool = True   # false: these events have no OCSF class (plain application logs)
 
 
 @dataclass
@@ -256,7 +257,8 @@ def load_pack(root: Path) -> Pack:
             raise PackError(f"{where}: {raw['file']} needs 1 to {MAX_SAMPLE_LINES} lines")
         pack.samples.append(Sample(file=str(raw["file"]), service=str(raw["service"]), lines=lines,
                                    pipeline=raw.get("pipeline"), expect=list(raw.get("expect") or []),
-                                   rules=[str(r) for r in raw.get("rules") or []]))
+                                   rules=[str(r) for r in raw.get("rules") or []],
+                                   ocsf=bool(raw.get("ocsf", True))))
     return pack
 
 

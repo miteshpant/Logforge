@@ -48,6 +48,8 @@ processors:
         attrs.ocsf.status = 'Success' if attrs.outcome == 'SUCCESS' else 'Failure'
         attrs.ocsf.class_uid = 6003
         attrs.ocsf.class_name = 'API Activity'
+        attrs.ocsf.api.operation = attrs.event_type
+        attrs.ocsf.api.service.name = attrs.workload
         service = 'm365'
   - if: "attrs.event_type in ['UserLoggedIn', 'UserLoginFailed']"
     script:

@@ -28,6 +28,7 @@ processors:
         msg = attrs._f.action + ' ' + attrs.protocol_name + ' ' + attrs._f.src + ':' + attrs._f.srcport + ' -> ' + attrs._f.dst + ':' + attrs._f.dstport + ' ' + attrs._f.bytes + ' bytes'
         attrs.ocsf.class_uid = 4001
         attrs.ocsf.class_name = 'Network Activity'
+        attrs.ocsf.connection_info.protocol_name = attrs.protocol_name
         attrs.ocsf.src_endpoint.ip = attrs._f.src
         attrs.ocsf.src_endpoint.port = int(attrs._f.srcport)
         attrs.ocsf.dst_endpoint.ip = attrs._f.dst

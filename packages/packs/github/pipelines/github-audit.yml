@@ -12,6 +12,7 @@ processors:
   - json: {field: msg, target: attrs.gh}
   - date: {field: attrs.gh.@timestamp, formats: [UNIX_MS]}
     ignore_failure: true
+  # The audit log records actions that took place: status is Success.
   - script:
       source: |
         attrs.action = attrs.gh.action
@@ -29,5 +30,10 @@ processors:
         attrs.ocsf.class_name = 'Account Change' if attrs.ocsf.class_uid == 3001 else 'API Activity'
         attrs.ocsf.actor.user.name = user_id
         attrs.ocsf.src_endpoint.ip = src_ip
+        attrs.ocsf.api.operation = attrs.gh.action
+        attrs.ocsf.activity_name = attrs.gh.action
+        attrs.ocsf.user.name = attrs.target_user
+        attrs.ocsf.status = 'Success'
+        attrs.ocsf.status_id = 1
         service = 'github'
   - compact: {field: attrs}

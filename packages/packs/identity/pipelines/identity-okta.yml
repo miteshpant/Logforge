@@ -25,7 +25,7 @@ processors:
         attrs.ocsf.class_uid = 3002 if startswith(attrs.okta.eventType, 'user.session') or startswith(attrs.okta.eventType, 'user.authentication') else 3001
         attrs.ocsf.class_name = 'Authentication' if attrs.ocsf.class_uid == 3002 else 'Account Change'
         attrs.ocsf.actor.user.name = user_id
-        attrs.ocsf.user.name = attrs.target_user
+        attrs.ocsf.user.name = user_id if attrs.ocsf.class_uid == 3002 else attrs.target_user  # Authentication: who signed in
         attrs.ocsf.src_endpoint.ip = src_ip
         attrs.ocsf.status = 'Success' if attrs.okta.outcome.result == 'SUCCESS' else 'Failure'
         service = 'okta'

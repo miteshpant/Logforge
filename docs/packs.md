@@ -219,7 +219,17 @@ Pack CI runs on every change. It loads each pack with the code that installs
 it (so every rule passes the fixture gate and every query compiles), sends
 the samples through the pack's pipelines and checks the expectations and
 rules, and runs every search and dashboard query against the parsed samples
-in ClickHouse. A dashboard that shows no data fails. Run it locally:
+in ClickHouse. A dashboard that shows no data fails.
+
+It also checks that the parsed samples land in the
+[common schema](schema.md#ocsf-classes-and-conformance):
+
+- every event needs an OCSF class (`attrs.ocsf.class_uid`);
+- the pack's events together need at least 95% of the fields their classes
+  list (`apps/api/config/schema/ocsf_classes.yml`).
+
+Mark a sample `ocsf: false` when its lines have no OCSF class, such as plain
+application or container output. Run it locally:
 
 ```bash
 cd tests
@@ -244,4 +254,6 @@ To try a pack on a running stack, the API reads the catalogue from
   data, not only on its fixture.
 - Alert templates are disabled and their thresholds are explained in the
   description.
+- Every event the pipelines map has an OCSF class and its class's fields;
+  samples with no class are marked `ocsf: false`.
 - `version` is bumped, so installed tenants see the upgrade.
