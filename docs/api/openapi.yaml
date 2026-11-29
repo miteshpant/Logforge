@@ -7055,9 +7055,17 @@ paths:
         name: account
         required: true
         schema:
-          maxLength: 64
+          maxLength: 128
           minLength: 1
           title: Account
+          type: string
+      - in: query
+        name: provider
+        required: false
+        schema:
+          default: aws
+          pattern: ^(aws|azure|gcp)$
+          title: Provider
           type: string
       responses:
         '200':

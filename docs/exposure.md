@@ -97,17 +97,39 @@ on partner data, which hasn't happened yet.
 
 ## Attack paths
 
+Import each cloud's IAM, then ask what an identity can reach:
+
 ```bash
+# AWS: users, groups, roles and policies (add "ServiceControlPolicies" to the JSON, see below)
 aws iam get-account-authorization-details --output json > iam.json
-curl -X POST "$API/v1/exposure/iam/import?account=111122223333" -H "Authorization: Bearer $TOKEN" --data-binary @iam.json
+curl -X POST "$API/v1/exposure/iam/import?account=111122223333&provider=aws" -H "Authorization: Bearer $TOKEN" --data-binary @iam.json
+
+# Azure: one JSON object with roleDefinitions, roleAssignments, and optionally groupMembers and managedIdentities
+curl -X POST "$API/v1/exposure/iam/import?account=<subscription>&provider=azure" -H "Authorization: Bearer $TOKEN" --data-binary @azure-iam.json
+
+# GCP: the IAM policies of an organization, plus custom roles
+gcloud asset search-all-iam-policies --scope=organizations/ORG --format=json > policies.json
+curl -X POST "$API/v1/exposure/iam/import?account=<org>&provider=gcp" -H "Authorization: Bearer $TOKEN" --data-binary @policies.json
+
 curl "$API/v1/exposure/attack-paths?principal=ci-deploy" -H "Authorization: Bearer $TOKEN"
 ```
 
-For each user or role, Logforge collects its effective Allow statements: inline, attached, and its
-groups'. A statement that explicitly denies an action takes it away. Logforge then checks the
-identity against these capabilities:
+What each import takes:
 
-| Capability | Severity | Any of |
+| Cloud | JSON | Becoming another identity |
+|---|---|---|
+| AWS | `get-account-authorization-details`, and optionally `ServiceControlPolicies`: the SCP documents that apply to the account, one list per level of the organization (root, each OU, the account) | `sts:AssumeRole` on a role whose trust policy names you |
+| Azure | `roleDefinitions` (`az role definition list`), `roleAssignments` (`az role assignment list --all --include-inherited`), optionally `groupMembers` (`{group object id: [member ids]}`) and `managedIdentities` (`[{principalId, resourceId, name}]`) | running commands on a VM that has a managed identity |
+| GCP | `policies` (`search-all-iam-policies`) and `roles` (custom roles with `includedPermissions`), or the policies list alone | token creation, `actAs` or key creation on a service account |
+
+A principal can be named by ARN, user or role name, access key id or assumed-role session ARN (AWS),
+by object id or UPN (Azure), or by member or email (GCP). Cloud alerts are then ranked by what
+their identity can reach (UC3).
+
+Each principal is checked against these capabilities (`exposure/attack_paths.py` lists the actions
+for each cloud):
+
+| Capability | Severity | AWS (any of) |
 |---|---|---|
 | admin | critical | `*` on `*` |
 | iam_write | critical | iam:CreateUser, Attach*/Put* policy, PassRole, UpdateAssumeRolePolicy, CreateAccessKey, AddUserToGroup |
@@ -116,14 +138,28 @@ identity against these capabilities:
 | data_read | medium | s3:GetObject, dynamodb:Scan, rds:DownloadDBLogFilePortion |
 | compute_control | medium | ec2:RunInstances, lambda:UpdateFunctionCode, ssm:SendCommand |
 
-A role is reachable when two things hold:
+On Azure and GCP, `admin` also needs the right to change access: role assignments on Azure,
+`setIamPolicy` on GCP. So Azure's Contributor and GCP's Editor aren't admins, though they can
+become one through a managed identity or service account that is. Azure's control-plane actions
+and data actions are kept apart, as Azure keeps them: Contributor's `*` reads no Key Vault secrets.
 
-- its trust policy names the identity, its account, or `*`;
-- the identity may call `sts:AssumeRole` on it.
+**What's evaluated on AWS.** An action is allowed when:
 
-Chains of roles are followed up to 4 hops, and each capability is reported by its shortest chain.
-A principal can be named by ARN, user or role name, access key id, or an `assumed-role` session
-ARN, so cloud alerts are ranked by what their identity can reach (UC3).
+- an identity policy (inline, attached, or a group's) allows it;
+- no Deny without a condition covers it;
+- the principal's permission boundary, if it has one, allows it too;
+- every SCP level allows it: a policy at that level allows it and none denies it.
 
-This is an upper bound. Conditions, SCPs, permission boundaries and resource policies aren't
-evaluated, and the route says so in its response. Only AWS IAM is read so far.
+Chains of identities are followed up to 4 hops, and each capability is reported by its shortest
+chain.
+
+**What isn't evaluated.** Conditions can't be decided offline, because they depend on a request's
+context:
+
+- A grant or trust that rests only on statements with a condition is followed, marked
+  `conditional`, and scored one severity lower. This covers an MFA requirement on a role's trust,
+  an Azure ABAC condition and a GCP IAM condition. The exposure label says "(conditional)".
+- A Deny with a condition doesn't block.
+
+Resource policies, session policies, Azure deny assignments and GCP group membership aren't read.
+So this is an upper bound that says where it's unsure: it ranks, it doesn't prove.

@@ -206,3 +206,149 @@ def test_uc10_exposure_changes_the_ranking():
     assert with_exposure[0].value == "web-02" and with_exposure[0].score > with_exposure[1].score
     assert any(f.kind == "exposure" and "Log4j" in f.label for f in with_exposure[0].factors)
     assert all(r.value != "quiet-host" for r in with_exposure)  # exposure without an alert isn't risk
+
+
+def _iam(**extra):
+    import copy
+
+    d = copy.deepcopy(IAM)
+    d.update(extra)
+    return d
+
+
+def test_permission_boundaries_and_scps_limit_what_aws_identities_reach():
+    readonly = {"Arn": "arn:aws:iam::111122223333:policy/boundary-s3", "PolicyVersionList": [
+        {"IsDefaultVersion": True, "Document": {"Statement": [{"Effect": "Allow", "Action": "s3:*", "Resource": "*"}]}}]}
+    d = _iam()
+    d["Policies"].append(readonly)
+    # break-glass is admin, but its boundary only allows S3
+    d["RoleDetailList"][1]["PermissionsBoundary"] = {"PermissionsBoundaryArn": readonly["Arn"]}
+    caps = {p.capability for p in ap.paths_from(ap.load(d), "arn:aws:iam::111122223333:user/ci-deploy")}
+    assert "admin" not in caps and "iam_write" in caps  # deployer still has iam:PassRole
+    # an SCP at the account's OU denying iam:* takes iam_write away from everyone
+    deny_iam = {"Statement": [{"Effect": "Allow", "Action": "*", "Resource": "*"},
+                              {"Effect": "Deny", "Action": "iam:*", "Resource": "*"}]}
+    full = {"Statement": [{"Effect": "Allow", "Action": "*", "Resource": "*"}]}
+    caps = {p.capability for p in ap.paths_from(ap.load(_iam(ServiceControlPolicies=[[full], [deny_iam]])),
+                                                "arn:aws:iam::111122223333:user/ci-deploy")}
+    assert "iam_write" not in caps and "admin" not in caps  # admin needs iam:CreateUser too
+    # a level whose SCPs allow only some services allows nothing else
+    caps = {p.capability for p in ap.paths_from(ap.load(_iam(ServiceControlPolicies=[[full], [
+        {"Statement": [{"Effect": "Allow", "Action": ["s3:*", "sts:*"], "Resource": "*"}]}]])),
+        "arn:aws:iam::111122223333:user/analyst")}
+    assert caps == {"data_read"}
+
+
+def test_conditions_mark_paths_conditional_and_lower_them():
+    d = _iam()
+    # the break-glass trust requires MFA: the path is followed, marked conditional, one level lower
+    d["RoleDetailList"][1]["AssumeRolePolicyDocument"]["Statement"][0]["Condition"] = {
+        "Bool": {"aws:MultiFactorAuthPresent": "true"}}
+    paths = {p.capability: p for p in ap.paths_from(ap.load(d), "arn:aws:iam::111122223333:user/ci-deploy")}
+    assert paths["admin"].conditional and paths["admin"].severity == "high"
+    assert not paths["iam_write"].conditional and paths["iam_write"].severity == "critical"
+    # a Deny with a condition doesn't block (it might not apply); one without does
+    d = _iam()
+    d["UserDetailList"][2]["UserPolicyList"][0]["PolicyDocument"]["Statement"][0]["Condition"] = {
+        "IpAddress": {"aws:SourceIp": "203.0.113.0/24"}}
+    assert ap.paths_from(ap.load(d), "arn:aws:iam::111122223333:user/boxed")[0].capability == "admin"
+    label = [e["label"] for e in exposures("user", "ci-deploy", [], [], ap.load(_iam_with_mfa_trust()))
+             if e["kind"] == "attack_path"]
+    assert any("admin" in x and "(conditional)" in x for x in label)
+
+
+def _iam_with_mfa_trust():
+    d = _iam()
+    d["RoleDetailList"][1]["AssumeRolePolicyDocument"]["Statement"][0]["Condition"] = {"Bool": {"x": "y"}}
+    return d
+
+
+AZURE_IAM = {
+    "roleDefinitions": [
+        {"id": "/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635", "roleName": "Owner",
+         "permissions": [{"actions": ["*"], "notActions": [], "dataActions": [], "notDataActions": []}]},
+        {"id": "/providers/Microsoft.Authorization/roleDefinitions/b24988ac-6180-42a0-ab88-20f7382dd24c", "roleName": "Contributor",
+         "permissions": [{"actions": ["*"], "notActions": ["Microsoft.Authorization/*/Delete", "Microsoft.Authorization/*/Write",
+                                                          "Microsoft.Authorization/elevateAccess/Action"],
+                          "dataActions": [], "notDataActions": []}]},
+        {"id": "/providers/Microsoft.Authorization/roleDefinitions/9980e02c-c2be-4d73-94e8-173b1dc7cf3c",
+         "roleName": "Virtual Machine Contributor",
+         "permissions": [{"actions": ["Microsoft.Compute/virtualMachines/*"], "notActions": [], "dataActions": [],
+                          "notDataActions": []}]},
+        {"id": "/providers/Microsoft.Authorization/roleDefinitions/4633458b-17de-408a-b874-0445c86b69e6",
+         "roleName": "Key Vault Secrets User",
+         "permissions": [{"actions": [], "notActions": [],
+                          "dataActions": ["Microsoft.KeyVault/vaults/secrets/getSecret/action"], "notDataActions": []}]}],
+    "roleAssignments": [
+        {"principalId": "u-dana", "principalName": "dana@acme.example", "principalType": "User",
+         "roleDefinitionName": "Virtual Machine Contributor",
+         "roleDefinitionId": "/subscriptions/s1/providers/Microsoft.Authorization/roleDefinitions/9980e02c-c2be-4d73-94e8-173b1dc7cf3c",
+         "scope": "/subscriptions/s1/resourceGroups/build"},
+        {"principalId": "mi-build", "principalName": "build-vm-identity", "principalType": "ServicePrincipal",
+         "roleDefinitionName": "Owner",
+         "roleDefinitionId": "/subscriptions/s1/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635",
+         "scope": "/subscriptions/s1"},
+        {"principalId": "g-devs", "principalName": "developers", "principalType": "Group", "roleDefinitionName": "Contributor",
+         "roleDefinitionId": "/subscriptions/s1/providers/Microsoft.Authorization/roleDefinitions/b24988ac-6180-42a0-ab88-20f7382dd24c",
+         "scope": "/subscriptions/s1/resourceGroups/app"},
+        {"principalId": "g-devs", "principalName": "developers", "principalType": "Group",
+         "roleDefinitionName": "Key Vault Secrets User",
+         "roleDefinitionId": "/subscriptions/s1/providers/Microsoft.Authorization/roleDefinitions/4633458b-17de-408a-b874-0445c86b69e6",
+         "scope": "/subscriptions/s1/resourceGroups/app/providers/Microsoft.KeyVault/vaults/app-kv",
+         "condition": "@Resource[Microsoft.KeyVault/vaults/secrets:name] StringStartsWith 'app-'"}],
+    "groupMembers": {"g-devs": ["u-eli"]},
+    "managedIdentities": [{"principalId": "mi-build", "name": "build-vm-identity",
+                           "resourceId": "/subscriptions/s1/resourceGroups/build/providers/Microsoft.Compute/virtualMachines/build-01"}],
+}
+
+
+def test_azure_paths_through_a_vm_managed_identity_and_groups():
+    from exposure import attack_paths_azure as az
+
+    principals = az.load(AZURE_IAM)
+    dana = ap.principal_for(principals, "DANA@acme.example")
+    assert dana == "u-dana"
+    paths = {p.capability: p for p in ap.paths_from(principals, dana)}
+    # Virtual Machine Contributor on the build group: run a command on build-01, act as its identity (Owner)
+    assert paths["admin"].via == ["mi-build"] and paths["admin"].provider == "azure"
+    assert paths["compute_control"].via == []
+    eli = {p.capability: p for p in ap.paths_from(principals, "u-eli")}
+    # Contributor (through the group) is not admin: it can't write role assignments
+    assert "admin" not in eli and "iam_write" not in eli and "compute_control" in eli
+    assert eli["secrets_read"].conditional and eli["secrets_read"].severity == "medium"  # an ABAC condition
+
+
+GCP_IAM = {
+    "policies": [
+        {"resource": "//cloudresourcemanager.googleapis.com/projects/482911", "project": "projects/482911",
+         "policy": {"bindings": [
+             {"role": "roles/editor", "members": ["user:fay@acme.example"]},
+             {"role": "roles/viewer", "members": ["user:gus@acme.example"]},
+             {"role": "roles/iam.serviceAccountTokenCreator", "members": ["user:hal@acme.example"],
+              "condition": {"title": "office hours", "expression": "request.time.getHours('UTC') < 18"}}]}},
+        {"resource": "//cloudresourcemanager.googleapis.com/projects/482911", "project": "projects/482911",
+         "policy": {"bindings": [{"role": "roles/owner",
+                                  "members": ["serviceAccount:deployer@acme-prod.iam.gserviceaccount.com"]}]}},
+        {"resource": "//iam.googleapis.com/projects/acme-prod/serviceAccounts/deployer@acme-prod.iam.gserviceaccount.com",
+         "project": "projects/482911",
+         "policy": {"bindings": [{"role": "roles/iam.serviceAccountUser", "members": ["user:ivy@acme.example"]}]}},
+        {"resource": "//storage.googleapis.com/acme-exports", "project": "projects/482911",
+         "policy": {"bindings": [{"role": "projects/acme-prod/roles/exportReader", "members": ["user:gus@acme.example"]}]}}],
+    "roles": [{"name": "projects/acme-prod/roles/exportReader", "includedPermissions": ["storage.objects.get"]}],
+}
+
+
+def test_gcp_paths_through_service_account_impersonation():
+    from exposure import attack_paths_gcp as gcp
+
+    principals = gcp.load(GCP_IAM)
+    sa = "serviceAccount:deployer@acme-prod.iam.gserviceaccount.com"
+    # Editor can't set IAM policy, but can act as the project's service accounts: owner via deployer
+    fay = {p.capability: p for p in ap.paths_from(principals, ap.principal_for(principals, "fay@acme.example"))}
+    assert fay["admin"].via == [sa] and fay["compute_control"].via == []
+    ivy = {p.capability: p for p in ap.paths_from(principals, "user:ivy@acme.example")}  # actAs on that SA only
+    assert ivy["admin"].via == [sa]
+    hal = {p.capability: p for p in ap.paths_from(principals, "user:hal@acme.example")}
+    assert hal["admin"].conditional and hal["admin"].severity == "high"
+    gus = {p.capability for p in ap.paths_from(principals, "user:gus@acme.example")}
+    assert gus == {"data_read"}  # viewer reads metadata only; the custom role reads the bucket

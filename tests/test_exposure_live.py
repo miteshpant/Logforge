@@ -12,7 +12,7 @@ import os
 import uuid
 
 import pytest
-from test_exposure import AWS_CONFIG, IAM, TENABLE, TRIVY
+from test_exposure import AWS_CONFIG, AZURE_IAM, GCP_IAM, IAM, TENABLE, TRIVY
 from test_logql_pipeline_live import _client
 
 
@@ -52,8 +52,21 @@ def test_exposure_store_and_routes(client, monkeypatch):
         out = run(api.import_findings(_Request(json.dumps(TENABLE).encode()), source="tenable", customer_id=tenant))
         assert out["imported"] == 1 and out["by_severity"]["high"] == 1
         run(api.import_findings(_Request(json.dumps(TRIVY).encode()), source="trivy", customer_id=tenant))
-        out = run(api.import_iam(_Request(json.dumps(IAM).encode()), account="111122223333", customer_id=tenant))
-        assert out == {"account": "111122223333", "users": 3, "roles": 2}
+        out = run(api.import_iam(_Request(json.dumps(IAM).encode()), account="111122223333", provider="aws",
+                                 customer_id=tenant))
+        assert (out["users"], out["roles"], out["provider"]) == (3, 2, "aws")
+
+        out = run(api.import_iam(_Request(json.dumps(AZURE_IAM).encode()), account="s1", provider="azure",
+                                 customer_id=tenant))
+        assert out["provider"] == "azure" and out["kinds"]["managed_identity"] == 1
+        run(api.import_iam(_Request(json.dumps(GCP_IAM).encode()), account="acme-prod", provider="gcp",
+                           customer_id=tenant))
+        with pytest.raises(HTTPException):
+            run(api.import_iam(_Request(b'{"roleAssignments": 5}'), account="s2", provider="azure", customer_id=tenant))
+        azure = run(api.attack_paths(principal="dana@acme.example", customer_id=tenant))
+        assert azure["principal"] == "u-dana" and azure["paths"][0]["capability"] == "admin"
+        gcp = run(api.attack_paths(principal="fay@acme.example", customer_id=tenant))
+        assert gcp["paths"][0]["via"] == ["serviceAccount:deployer@acme-prod.iam.gserviceaccount.com"]
 
         assets = run(api.list_assets(q=None, customer_id=tenant))["assets"]
         assert len(assets) == 3 and assets[0]["internet_exposed"]

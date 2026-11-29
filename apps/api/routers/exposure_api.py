@@ -3,7 +3,7 @@ Cloud and exposure context (enterprise plan Phase 9, exposure/, docs/exposure.md
 
   POST /v1/exposure/assets/import?source=aws_config|azure_resource_graph|gcp_asset|kubernetes|endpoint[&cluster=]
   POST /v1/exposure/findings/import?source=prowler|trivy|steampipe|tenable|qualys|wiz|prisma
-  POST /v1/exposure/iam/import?account=   the output of `aws iam get-account-authorization-details`
+  POST /v1/exposure/iam/import?account=&provider=aws|azure|gcp   a cloud's IAM export (docs/exposure.md#attack-paths)
   GET  /v1/exposure/assets?q=              assets (by id, host name, address or name)
   GET  /v1/exposure/findings?handle=       open findings
   GET  /v1/exposure/entity?type=&value=     what an entity is exposed to, with the risk points it adds
@@ -24,7 +24,7 @@ from tenant_dependencies import MiddlewareTenant
 from exposure import attack_paths as ap
 from exposure import findings as fnd
 from exposure import inventory as inv
-from exposure.store import ExposureStore, exposures, points
+from exposure.store import IDENTITY_TYPES, ExposureStore, exposures, load_iam, points
 
 router = APIRouter(prefix="/v1/exposure", tags=["exposure"])
 MAX_BODY = 64 * 1024 * 1024
@@ -70,17 +70,25 @@ async def import_findings(request: Request, source: str = Query(...), customer_i
 
 
 @router.post("/iam/import")
-async def import_iam(request: Request, account: str = Query(..., min_length=1, max_length=64),
+async def import_iam(request: Request, account: str = Query(..., min_length=1, max_length=128),
+                     provider: str = Query("aws", pattern="^(aws|azure|gcp)$"),
                      customer_id: str = MiddlewareTenant) -> Dict[str, Any]:
     body = await _body(request)
     try:
         details = json.loads(body)
-        principals = ap.load(details)
-    except (ValueError, KeyError, TypeError) as e:
-        raise HTTPException(422, f"not the output of get-account-authorization-details: {e}")
-    await asyncio.to_thread(_store().save_iam, customer_id, account, details)
-    return {"account": account, "users": sum(1 for p in principals.values() if p.kind == "user"),
-            "roles": sum(1 for p in principals.values() if p.kind == "role")}
+        principals = load_iam(provider, details)
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        expected = {"aws": "get-account-authorization-details", "azure": "role definitions and assignments",
+                    "gcp": "search-all-iam-policies"}[provider]
+        raise HTTPException(422, f"not the {expected} export: {e}")
+    await asyncio.to_thread(_store().save_iam, customer_id, account, details, provider)
+    kinds: Dict[str, int] = {}
+    for p in principals.values():
+        kinds[p.kind] = kinds.get(p.kind, 0) + 1
+    out = {"account": account, "provider": provider, "principals": len(principals), "kinds": kinds}
+    if provider == "aws":
+        out.update(users=kinds.get("user", 0), roles=kinds.get("role", 0))
+    return out
 
 
 @router.get("/assets")
@@ -105,7 +113,7 @@ async def entity_exposure(type: str = Query(...), value: str = Query(..., min_le
         assets = store.assets(customer_id, [handle])
         ids = [a["id"] for a in assets]
         found = store.findings(customer_id, [handle] + ids)
-        principals = store.iam(customer_id) if type in ("user", "access_key", "principal", "role") else {}
+        principals = store.iam(customer_id) if type in IDENTITY_TYPES else {}
         return assets, found, exposures(type, value, assets, found, principals)
 
     assets, found, items = await asyncio.to_thread(gather)
@@ -121,4 +129,5 @@ async def attack_paths(principal: str = Query(..., min_length=1), customer_id: s
     if not arn:
         raise HTTPException(404, "no such identity in the imported IAM snapshots")
     return {"principal": arn, "paths": [p.to_dict() for p in ap.paths_from(principals, arn)],
-            "note": "conditions, SCPs, permission boundaries and resource policies aren't evaluated: an upper bound"}
+            "note": "an upper bound: conditions aren't evaluated (paths that rest on one are marked conditional), "
+                    "and resource policies aren't read"}

@@ -676,14 +676,15 @@ rebuilding a CNAPP. **Duration:** months 12–20.
 - findings imports from Prowler, Trivy, Steampipe/CloudQuery, Tenable, Qualys, Wiz and Prisma
   Cloud, normalised to OCSF 2002/2003;
 - an `exposure` factor in the entity risk score for alerting hosts and identities;
-- attack paths from AWS IAM authorization details, followed through role chains.
+- attack paths from AWS, Azure and GCP IAM, followed through role chains, VM managed identities
+  and service-account impersonation; AWS permission boundaries and SCPs are applied, and paths
+  that rest on a condition are marked conditional and scored lower.
 
 UC10 is shown in tests on synthetic data: the same alert ranks a host with a critical,
 internet-facing exposure above one without. Still to do:
 
 - the exit criterion on partner data;
-- attack paths for Azure and GCP IAM;
-- evaluating conditions, SCPs and permission boundaries.
+- resource policies, session policies, Azure deny assignments and GCP group membership (not read).
 
 ### Exit criteria
 

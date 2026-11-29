@@ -43,9 +43,9 @@ class ExposureStore:
             self.client.insert("exposure_findings_mt", rows[i:i + 5000], column_names=FINDING_COLUMNS)
         return len(rows)
 
-    def save_iam(self, tenant_id: str, account: str, details: Dict[str, Any]) -> None:
-        self.client.insert("iam_snapshots_mt", [[tenant_id, account, json.dumps(details)]],
-                           column_names=["customer_id", "account", "details"])
+    def save_iam(self, tenant_id: str, account: str, details: Any, provider: str = "aws") -> None:
+        self.client.insert("iam_snapshots_mt", [[tenant_id, account, json.dumps(details), provider]],
+                           column_names=["customer_id", "account", "details", "provider"])
 
     # -- reads --------------------------------------------------------------------------------------
     def assets(self, tenant_id: str, handles: Optional[List[str]] = None, limit: int = 500) -> List[Dict[str, Any]]:
@@ -79,12 +79,29 @@ class ExposureStore:
                 for r in rows.result_rows]
 
     def iam(self, tenant_id: str) -> Dict[str, ap.Principal]:
-        rows = self.client.query("SELECT account, argMax(details, updated_at) FROM iam_snapshots_mt "
-                                 "WHERE customer_id = {t:String} GROUP BY account", parameters={"t": tenant_id}).result_rows
+        """Every cloud's principals, from each (provider, account)'s newest snapshot."""
+        rows = self.client.query("SELECT provider, account, argMax(details, updated_at) FROM iam_snapshots_mt "
+                                 "WHERE customer_id = {t:String} GROUP BY provider, account",
+                                 parameters={"t": tenant_id}).result_rows
         out: Dict[str, ap.Principal] = {}
-        for _, details in rows:
-            out.update(ap.load(json.loads(details)))
+        for provider, _, details in rows:
+            out.update(load_iam(provider, json.loads(details)))
         return out
+
+
+def load_iam(provider: str, details: Any) -> Dict[str, ap.Principal]:
+    """A cloud's IAM export as principals (exposure/attack_paths*.py)."""
+    if provider == "azure":
+        from . import attack_paths_azure
+
+        return attack_paths_azure.load(details)
+    if provider == "gcp":
+        from . import attack_paths_gcp
+
+        return attack_paths_gcp.load(details)
+    if provider == "aws":
+        return ap.load(details)
+    raise ValueError(f"unknown provider {provider!r} (aws, azure, gcp)")
 
 
 # -- what an entity is exposed to -------------------------------------------------------------------
@@ -112,9 +129,10 @@ def exposures(entity_type: str, value: str, assets: List[Dict[str, Any]], findin
     if entity_type in IDENTITY_TYPES and principals:
         arn = ap.principal_for(principals, value)
         for p in ap.paths_from(principals, arn) if arn else []:
-            via = " via " + " -> ".join(r.rsplit("/", 1)[-1] for r in p.via) if p.via else ""
+            via = " via " + " -> ".join(r.rsplit("/", 1)[-1].split(":", 1)[-1] for r in p.via) if p.via else ""
+            unsure = " (conditional)" if p.conditional else ""
             out.append({"kind": "attack_path", "severity": p.severity, "ref": arn,
-                        "label": f"can reach {p.capability.replace('_', ' ')}{via}"})
+                        "label": f"can reach {p.capability.replace('_', ' ')}{via}{unsure}"})
     return out
 
 
