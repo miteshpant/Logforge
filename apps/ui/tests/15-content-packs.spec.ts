@@ -37,7 +37,7 @@ test('install a pack, ingest its source parsed, remove it', async ({ page, reque
   await page.goto('/settings/packs', { waitUntil: 'load' })
 
   await expect(page.getByRole('heading', { level: 1, name: 'Content Packs' })).toBeVisible()
-  await expect(page.getByTestId('pack-card')).toHaveCount(6)
+  await expect(page.getByTestId('pack-card')).toHaveCount(8)  // every pack in packages/packs
   const card = page.getByTestId('pack-card').filter({ hasText: 'Web servers' })
   await expect(card.getByTestId('pack-status')).toHaveText('Not installed')
   await card.click()

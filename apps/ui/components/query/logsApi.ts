@@ -143,10 +143,7 @@ export function queryHasLastStage(query: string): boolean {
   return /(^|\|)\s*last\s+\d+\s*[smhdw]\s*(\||$)/i.test(query)
 }
 
-/** Stop a query started with runLogQL(..., queryId); that call then fails with 409. */
-export async function cancelLogQL(queryId: string): Promise<void> {
-  await apiClient.delete(`/v1/query/running/${encodeURIComponent(queryId)}`)
-}
+export { cancelLogQL } from '@/lib/api/query'
 
 export class LogQLError extends Error {
   public readonly status: number
