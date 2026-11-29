@@ -4082,6 +4082,30 @@
         "title": "PipelineDraftBody",
         "type": "object"
       },
+      "PlanBody": {
+        "properties": {
+          "identifiers": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Identifiers",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "identifiers",
+          "reason"
+        ],
+        "title": "PlanBody",
+        "type": "object"
+      },
       "PlaybookBody": {
         "properties": {
           "definition": {
@@ -23767,6 +23791,186 @@
         "summary": "Run Now",
         "tags": [
           "playbooks"
+        ]
+      }
+    },
+    "/v1/privacy/purges": {
+      "get": {
+        "operationId": "list_purges_v1_privacy_purges_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Purges V1 Privacy Purges Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Purges",
+        "tags": [
+          "privacy"
+        ]
+      },
+      "post": {
+        "operationId": "plan_purge_v1_privacy_purges_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Plan Purge",
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
+    "/v1/privacy/purges/{purge_id}": {
+      "get": {
+        "operationId": "get_purge_v1_privacy_purges__purge_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purge_id",
+            "required": true,
+            "schema": {
+              "title": "Purge Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Purge",
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
+    "/v1/privacy/purges/{purge_id}/approve": {
+      "post": {
+        "operationId": "approve_purge_v1_privacy_purges__purge_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purge_id",
+            "required": true,
+            "schema": {
+              "title": "Purge Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Purge",
+        "tags": [
+          "privacy"
+        ]
+      }
+    },
+    "/v1/privacy/purges/{purge_id}/cancel": {
+      "post": {
+        "operationId": "cancel_purge_v1_privacy_purges__purge_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purge_id",
+            "required": true,
+            "schema": {
+              "title": "Purge Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Purge",
+        "tags": [
+          "privacy"
         ]
       }
     },

@@ -153,6 +153,50 @@ re-read every 30 seconds. If it can't be read, the last one read stays in
 force; a tenant whose policy has never been read gets the defaults (nothing
 extra enforced), and the failure is logged.
 
+## Purge on request
+
+For an erasure request (GDPR article 17 and the like): `/v1/privacy/purges`
+(`settings:write`). A purge deletes everything a tenant holds about one data
+subject.
+
+1. **Plan.** Name the subject with up to 20 identifiers (e-mail addresses,
+   user names, user ids, IP addresses) and a reason, such as the request's
+   reference. Each identifier needs at least 6 characters: shorter ones would
+   match other people's data. The plan counts the matching rows in each table
+   and in each archived Parquet day, and lists the cases that mention the
+   subject. Nothing is changed.
+2. **Approve.** A second person approves; deletion can't be undone, and
+   nobody approves their own plan. A plan can also be cancelled.
+3. **Run.** In each table with matches, an `ALTER TABLE ... DELETE` runs on
+   only the partitions that hold the matches, always bound to the tenant. It
+   is a mutation, so the parts are rewritten and the rows are physically gone,
+   not just hidden. Each archived day with matches is rewritten without them:
+   the day is written to a temporary object, that object is copied back over
+   the original, and the temporary object is deleted.
+4. **Verify.** `GET /v1/privacy/purges/{id}` counts again. The purge is
+   `completed` only when every count is zero and ClickHouse reports the
+   mutations done. On a large table that can take minutes, because mutations
+   run in ClickHouse's background pool. The record keeps the counts before
+   and after.
+
+What matches:
+- **Logs:** a line's user, address, message or attributes. In messages the
+  identifier must be a whole word, so `dana@acme.test` doesn't match
+  `dana@acme.testx`. In attributes it must be an exact JSON string value.
+- **Traces:** attributes and status messages.
+- **Entities:** the entity, its edges, hourly activity and risk scores.
+- **Alerts and security events.**
+
+Reported, not deleted:
+- **Cases and their history.** An investigation's record may have its own
+  legal basis to be kept; review the listed cases.
+- **The audit log.** It records who did what, including the purge.
+- **Backups.** They age out with their retention.
+
+The identifiers are personal data too. While a purge is open, its record
+holds them sealed with `LOGFORGE_SECRETS_KEY`; once it is completed or
+cancelled, only their SHA-256 hashes remain.
+
 ## User provisioning (SCIM 2.0)
 
 Settings → Authentication → User provisioning, or `/v1/scim/tokens`

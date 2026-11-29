@@ -416,6 +416,9 @@ def get_endpoint_permission(path: str, method: str) -> str:
     elif path == "/v1/access/policy":
         # Phase 6 session policies: a tenant admin's setting.
         return "settings:write:tenant" if method in WRITE_METHODS else "settings:read:tenant"
+    elif path.startswith("/v1/privacy/"):
+        # Phase 6 purge on request: deleting a person's data is a tenant admin's decision (a second one approves).
+        return "settings:write:tenant" if method in WRITE_METHODS else "settings:read:tenant"
     elif path.startswith("/v1/access/elevations"):
         # Phase 6 just-in-time access: any member may ask; who may approve is checked in routers/access_api.
         return "tenant_profile:read:tenant"

@@ -532,6 +532,10 @@ months 3–14.
   maximum session length (which a refresh can't extend), idle timeout,
   allowed networks for sessions and API keys, and MFA required for password
   sign-ins.
+- **Purge on request (GDPR): done** ([purge](enterprise.md#purge-on-request)):
+  plan, second-person approval, partition-scoped deletes across logs,
+  traces, entities and alerts, archived Parquet days rewritten, and a check
+  that the counts reach zero. Cases are reported for review, not deleted.
 
 ### Exit criteria
 
