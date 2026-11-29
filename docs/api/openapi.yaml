@@ -6572,6 +6572,355 @@ paths:
       summary: Field Values
       tags:
       - fields
+  /v1/fleet/agent/enroll:
+    post:
+      description: A collector enrolls with an enrollment token and gets its own key.
+      operationId: agent_enroll_v1_fleet_agent_enroll_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnrollBody'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Agent Enroll V1 Fleet Agent Enroll Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Agent Enroll
+      tags:
+      - fleet
+  /v1/fleet/agent/heartbeat:
+    post:
+      description: 'Health in, configuration out: the response carries the group''s
+
+        configuration only when it differs from what the collector runs.'
+      operationId: agent_heartbeat_v1_fleet_agent_heartbeat_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HeartbeatBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Agent Heartbeat V1 Fleet Agent Heartbeat Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Agent Heartbeat
+      tags:
+      - fleet
+  /v1/fleet/agent/logs:
+    post:
+      description: 'Events from a collector: a JSON array, {"logs": [...]}, or newline-
+
+        delimited JSON, gzip allowed. Queued exactly like a pull connector''s
+
+        events (pipelines, detection, storage, the ingest meter).'
+      operationId: agent_logs_v1_fleet_agent_logs_post
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Agent Logs V1 Fleet Agent Logs Post
+                type: object
+          description: Successful Response
+      summary: Agent Logs
+      tags:
+      - fleet
+  /v1/fleet/collectors:
+    get:
+      description: 'Every collector with its health (online, stale, offline, never_seen),
+
+        agent and supervisor versions, and whether it runs its group''s current
+
+        configuration (current, pending, failed).'
+      operationId: list_collectors_v1_fleet_collectors_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Collectors V1 Fleet Collectors Get
+                type: object
+          description: Successful Response
+      summary: List Collectors
+      tags:
+      - fleet
+  /v1/fleet/collectors/{collector_id}:
+    delete:
+      description: 'Revoke a collector: its key stops working (within 30 seconds on every
+
+        API replica) and its supervisor stops the agent.'
+      operationId: remove_collector_v1_fleet_collectors__collector_id__delete
+      parameters:
+      - in: path
+        name: collector_id
+        required: true
+        schema:
+          title: Collector Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Remove Collector V1 Fleet Collectors  Collector Id  Delete
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Remove Collector
+      tags:
+      - fleet
+    patch:
+      description: 'Move a collector to another group (it picks up that group''s
+
+        configuration at its next heartbeat) or change its labels.'
+      operationId: update_collector_v1_fleet_collectors__collector_id__patch
+      parameters:
+      - in: path
+        name: collector_id
+        required: true
+        schema:
+          title: Collector Id
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectorPatch'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Update Collector V1 Fleet Collectors  Collector Id  Patch
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Update Collector
+      tags:
+      - fleet
+  /v1/fleet/configs:
+    get:
+      description: 'The configuration of each group that has its own; every other group
+
+        gets the built-in default (GET /v1/fleet/configs/{group} shows it).'
+      operationId: list_configs_v1_fleet_configs_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Configs V1 Fleet Configs Get
+                type: object
+          description: Successful Response
+      summary: List Configs
+      tags:
+      - fleet
+  /v1/fleet/configs/{group}:
+    delete:
+      description: Back to the built-in default configuration.
+      operationId: delete_config_v1_fleet_configs__group__delete
+      parameters:
+      - in: path
+        name: group
+        required: true
+        schema:
+          title: Group
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Delete Config V1 Fleet Configs  Group  Delete
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Delete Config
+      tags:
+      - fleet
+    get:
+      operationId: get_config_v1_fleet_configs__group__get
+      parameters:
+      - in: path
+        name: group
+        required: true
+        schema:
+          title: Group
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Get Config V1 Fleet Configs  Group  Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Get Config
+      tags:
+      - fleet
+    put:
+      description: 'Set a group''s configuration. Its collectors apply it at their next
+
+        heartbeat; one whose agent rejects it keeps running the previous one and
+
+        reports `config.state: failed` with the agent''s error.'
+      operationId: put_config_v1_fleet_configs__group__put
+      parameters:
+      - in: path
+        name: group
+        required: true
+        schema:
+          title: Group
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfigBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Put Config V1 Fleet Configs  Group  Put
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Put Config
+      tags:
+      - fleet
+  /v1/fleet/enrollment-tokens:
+    get:
+      operationId: list_tokens_v1_fleet_enrollment_tokens_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Tokens V1 Fleet Enrollment Tokens Get
+                type: object
+          description: Successful Response
+      summary: List Tokens
+      tags:
+      - fleet
+    post:
+      description: 'A token collectors enroll with, into `group`. Shown once; any number of
+
+        collectors can use it until it expires or is revoked.'
+      operationId: create_token_v1_fleet_enrollment_tokens_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/routers__fleet_api__TokenBody'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Create Token V1 Fleet Enrollment Tokens Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Create Token
+      tags:
+      - fleet
+  /v1/fleet/enrollment-tokens/{token_id}:
+    delete:
+      operationId: revoke_token_v1_fleet_enrollment_tokens__token_id__delete
+      parameters:
+      - in: path
+        name: token_id
+        required: true
+        schema:
+          title: Token Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Revoke Token V1 Fleet Enrollment Tokens  Token Id  Delete
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Revoke Token
+      tags:
+      - fleet
   /v1/hooks/{tenant_id}/{integration_id}:
     post:
       description: 'A ticket changed in Jira or GitHub: bring the linked cases in step.'
@@ -10528,7 +10877,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/TokenBody'
+              $ref: '#/components/schemas/routers__scim_api__TokenBody'
         required: true
       responses:
         '201':
@@ -17138,6 +17487,23 @@ components:
           title: Title
       title: CaseUpdate
       type: object
+    CollectorPatch:
+      properties:
+        group:
+          anyOf:
+          - pattern: ^[a-z0-9][a-z0-9_.-]{0,62}$
+            type: string
+          - type: 'null'
+          title: Group
+        labels:
+          anyOf:
+          - additionalProperties:
+              type: string
+            type: object
+          - type: 'null'
+          title: Labels
+      title: CollectorPatch
+      type: object
     Comment:
       properties:
         text:
@@ -17148,6 +17514,20 @@ components:
       required:
       - text
       title: Comment
+      type: object
+    ConfigBody:
+      properties:
+        agent:
+          default: vector
+          title: Agent
+          type: string
+        config:
+          minLength: 1
+          title: Config
+          type: string
+      required:
+      - config
+      title: ConfigBody
       type: object
     ConnectorBody:
       properties:
@@ -17452,6 +17832,37 @@ components:
       - last_fired
       - span_minutes
       title: DuplicateGroupDetail
+      type: object
+    EnrollBody:
+      properties:
+        agent:
+          default: vector
+          maxLength: 32
+          title: Agent
+          type: string
+        arch:
+          default: ''
+          maxLength: 32
+          title: Arch
+          type: string
+        hostname:
+          maxLength: 255
+          minLength: 1
+          title: Hostname
+          type: string
+        labels:
+          additionalProperties:
+            type: string
+          title: Labels
+          type: object
+        os:
+          default: ''
+          maxLength: 64
+          title: Os
+          type: string
+      required:
+      - hostname
+      title: EnrollBody
       type: object
     Evidence:
       properties:
@@ -17764,6 +18175,45 @@ components:
       - timestamp
       - services
       title: HealthResponse
+      type: object
+    HeartbeatBody:
+      properties:
+        agent_version:
+          default: ''
+          maxLength: 64
+          title: Agent Version
+          type: string
+        config_hash:
+          default: ''
+          maxLength: 64
+          title: Config Hash
+          type: string
+        error:
+          default: ''
+          maxLength: 2000
+          title: Error
+          type: string
+        events_sent:
+          default: 0
+          minimum: 0.0
+          title: Events Sent
+          type: integer
+        restarts:
+          default: 0
+          minimum: 0.0
+          title: Restarts
+          type: integer
+        status:
+          default: running
+          maxLength: 32
+          title: Status
+          type: string
+        supervisor_version:
+          default: ''
+          maxLength: 32
+          title: Supervisor Version
+          type: string
+      title: HeartbeatBody
       type: object
     IndicatorCreate:
       properties:
@@ -21262,17 +21712,6 @@ components:
       - end_time
       title: TimeseriesQueryRequest
       type: object
-    TokenBody:
-      properties:
-        name:
-          maxLength: 120
-          minLength: 1
-          title: Name
-          type: string
-      required:
-      - name
-      title: TokenBody
-      type: object
     TraceQueryRequest:
       additionalProperties: true
       properties:
@@ -21942,6 +22381,28 @@ components:
       - scope
       title: LegalHoldRequest
       type: object
+    routers__fleet_api__TokenBody:
+      properties:
+        expires_in_days:
+          default: 7
+          exclusiveMinimum: 0.0
+          maximum: 365.0
+          title: Expires In Days
+          type: number
+        group:
+          default: default
+          pattern: ^[a-z0-9][a-z0-9_.-]{0,62}$
+          title: Group
+          type: string
+        name:
+          maxLength: 120
+          minLength: 1
+          title: Name
+          type: string
+      required:
+      - name
+      title: TokenBody
+      type: object
     routers__platform_admin_api__RunBody:
       properties:
         billing_period:
@@ -21965,6 +22426,17 @@ components:
           - type: 'null'
           title: Case Id
       title: RunBody
+      type: object
+    routers__scim_api__TokenBody:
+      properties:
+        name:
+          maxLength: 120
+          minLength: 1
+          title: Name
+          type: string
+      required:
+      - name
+      title: TokenBody
       type: object
   securitySchemes:
     HTTPBearer:

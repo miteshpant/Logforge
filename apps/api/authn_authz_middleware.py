@@ -457,6 +457,13 @@ def get_endpoint_permission(path: str, method: str) -> str:
         return "compliance:read:tenant"
     elif path.startswith("/v1/reports"):
         return "security:read:tenant"
+    elif path.startswith("/v1/fleet"):
+        # Collector fleet (enterprise plan 2.1): enrollment tokens and configs
+        # control what runs on the tenant's hosts. /v1/fleet/agent/ is public
+        # here and authenticates collectors itself (routers/fleet_api.py).
+        if method in WRITE_METHODS:
+            return "settings:write:tenant"
+        return "settings:read:tenant"
     elif path.startswith("/v1/connectors"):
         # Pull connectors hold the tenant's tokens for outside APIs (enterprise plan 2.1).
         if method in WRITE_METHODS:
@@ -1129,7 +1136,9 @@ class UnifiedAuthMiddleware(BaseHTTPMiddleware):
         return (clean_path in self.public_endpoints or clean_path.startswith("/v1/hooks/")
                 or clean_path.startswith("/v1/auth/sso/")
                 # SCIM authenticates with its own tenant-scoped bearer token (routers/scim_api.py)
-                or clean_path.startswith("/scim/v2/"))
+                or clean_path.startswith("/scim/v2/")
+                # Collectors authenticate with enrollment tokens and their own keys (routers/fleet_api.py)
+                or clean_path.startswith("/v1/fleet/agent/"))
 
     def _is_admin_endpoint(self, path: str) -> bool:
         """Check if endpoint is admin (bypasses feature validation)"""

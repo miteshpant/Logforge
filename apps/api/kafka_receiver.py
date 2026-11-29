@@ -54,6 +54,27 @@ LEVELS = {"warning": "warn", "err": "error", "critical": "fatal", "crit": "fatal
           "informational": "info", "notice": "info", "trace": "debug"}
 
 
+def log_from_dict(doc: Dict[str, Any]) -> Dict[str, Any]:
+    """A log-shaped JSON object as a LogEntry-shaped event: the known fields
+    at the top, the rest (and any `attrs` object) in attrs."""
+    event: Dict[str, Any] = {}
+    attrs: Dict[str, Any] = {}
+    for k, v in doc.items():
+        name = TOP.get(k)
+        if name and name not in event and v not in (None, ""):
+            event[name] = v if name in ("ts",) or isinstance(v, str) else str(v)
+        elif k == "attrs" and isinstance(v, dict):
+            attrs.update(v)
+        else:
+            attrs[k] = v
+    if not isinstance(event.get("msg"), str):
+        event["msg"] = json.dumps(event.get("msg"), default=str)
+    level = str(event.get("level") or "info").lower()
+    event["level"] = LEVELS.get(level, level if level in ("debug", "info", "warn", "error", "fatal") else "info")
+    event["attrs"] = attrs
+    return event
+
+
 def to_event(topic: str, partition: int, offset: int, value: Optional[bytes], timestamp_ms: Optional[int],
              fmt: str = "auto", service: str = "", key: Optional[bytes] = None) -> Dict[str, Any]:
     text = (value or b"")[:MAX_MESSAGE].decode("utf-8", errors="replace")
@@ -63,23 +84,11 @@ def to_event(topic: str, partition: int, offset: int, value: Optional[bytes], ti
             doc = json.loads(text)
         except ValueError:
             doc = None
-    event: Dict[str, Any] = {}
-    attrs: Dict[str, Any] = {}
     if isinstance(doc, dict) and ("msg" in doc or "message" in doc):
-        for k, v in doc.items():
-            name = TOP.get(k)
-            if name and name not in event and v not in (None, ""):
-                event[name] = v if name in ("ts",) or isinstance(v, str) else str(v)
-            elif k == "attrs" and isinstance(v, dict):
-                attrs.update(v)
-            else:
-                attrs[k] = v
-        if not isinstance(event.get("msg"), str):
-            event["msg"] = json.dumps(event.get("msg"), default=str)
+        event = log_from_dict(doc)
     else:
-        event["msg"] = text or "(empty)"
-    level = str(event.get("level") or "info").lower()
-    event["level"] = LEVELS.get(level, level if level in ("debug", "info", "warn", "error", "fatal") else "info")
+        event = {"msg": text or "(empty)", "level": "info", "attrs": {}}
+    attrs = event["attrs"]
     event.setdefault("service", service or topic)
     event.setdefault("host", "kafka")
     if "ts" not in event and timestamp_ms:
@@ -87,7 +96,6 @@ def to_event(topic: str, partition: int, offset: int, value: Optional[bytes], ti
     attrs.update({"kafka_topic": topic, "kafka_partition": partition, "kafka_offset": offset})
     if key:
         attrs["kafka_key"] = key[:256].decode("utf-8", errors="replace")
-    event["attrs"] = attrs
     return event
 
 

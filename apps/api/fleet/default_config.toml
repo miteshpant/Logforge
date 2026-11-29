@@ -1,0 +1,45 @@
+# The configuration a Logforge Collector gets when its group has none of its
+# own (Settings -> Fleet). Vector reads the host's logs and sends them to
+# Logforge with the collector's own key; the supervisor sets both variables.
+# auth.log/secure become service "auth", syslog/messages "syslog" and
+# audit.log "auditd", so the linux content pack parses them.
+
+[sources.host_logs]
+type = "file"
+include = ["/var/log/auth.log", "/var/log/secure", "/var/log/audit/audit.log", "/var/log/syslog", "/var/log/messages"]
+read_from = "end"
+fingerprint.strategy = "device_and_inode"
+
+[transforms.to_logforge]
+type = "remap"
+inputs = ["host_logs"]
+source = '''
+  file = string!(.file)
+  .service = "syslog"
+  if ends_with(file, "audit.log") {
+    .service = "auditd"
+  } else if ends_with(file, "auth.log") || ends_with(file, "secure") {
+    .service = "auth"
+  }
+  .msg = string!(.message)
+  .ts = .timestamp
+  .host = get_hostname() ?? .host
+  .level = "info"
+  del(.message)
+  del(.timestamp)
+  del(.file)
+  del(.source_type)
+'''
+
+[sinks.logforge]
+type = "http"
+inputs = ["to_logforge"]
+uri = "${LOGFORGE_ENDPOINT}/v1/fleet/agent/logs"
+method = "post"
+auth.strategy = "bearer"
+auth.token = "${LOGFORGE_COLLECTOR_KEY}"
+compression = "gzip"
+encoding.codec = "json"
+batch.max_events = 1000
+batch.timeout_secs = 2
+request.retry_attempts = 10
