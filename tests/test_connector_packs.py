@@ -1,0 +1,69 @@
+"""Pulled events work with their content packs (enterprise plan 2.2): each
+pack's own samples are turned into what the connector would ingest, then put
+through the pack's CI (routing, pipeline, every expected field, every rule).
+Without this, the identity pack's pipeline failed on every Okta event the
+connector pulled (it expected the raw event in msg), and Google Workspace
+events never reached the pack (another service name)."""
+
+import json
+import os
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "apps", "api"))
+
+import pack_ci  # noqa: E402
+from connectors.aws import CloudTrail  # noqa: E402
+from connectors.identity import GoogleWorkspace  # noqa: E402
+from connectors.sources import OktaSystemLog  # noqa: E402
+from source_packs import load_pack  # noqa: E402
+
+PACKS = Path(__file__).resolve().parents[1] / "packages" / "packs"
+NOW = datetime(2026, 11, 19, 10, 0, tzinfo=timezone.utc)
+
+
+def via_okta(raw):
+    return OktaSystemLog.event(raw)
+
+
+def via_google(raw):
+    return GoogleWorkspace.event((raw.get("id") or {}).get("applicationName") or "login", raw)
+
+
+def via_cloudtrail(raw):
+    return CloudTrail.event(raw)
+
+
+CONVERT = {"okta": via_okta, "gworkspace": via_google, "cloudtrail": via_cloudtrail, "aws-cloudtrail": via_cloudtrail}
+
+
+def run_with_connector_events(pack_id, monkeypatch):
+    pack = load_pack(PACKS / pack_id)
+
+    def connector_event(line, service, now):
+        convert = CONVERT.get(service)
+        if convert is None:  # a source with no connector (e.g. VPC flow): as shipped
+            return original(line, service, now)
+        event = convert(json.loads(line))
+        assert event["service"] in ("okta", "gworkspace", "cloudtrail")
+        return {**event, "ts": event.get("ts") or now.isoformat(), "attrs": dict(event.get("attrs") or {})}
+
+    original = pack_ci.sample_event
+    monkeypatch.setattr(pack_ci, "sample_event", connector_event)
+    return pack, pack_ci.check_pack(pack, NOW)
+
+
+@pytest.mark.parametrize("pack_id", ["identity", "aws"])
+def test_the_pack_handles_what_the_connector_pulls(pack_id, monkeypatch):
+    pack, report = run_with_connector_events(pack_id, monkeypatch)
+    covered = [s for s in pack.samples if s.service in CONVERT]
+    assert covered, f"no sample of {pack_id} comes from a connector"
+    assert report.ok, report.failures
+    assert report.checked["rules"] >= 1 and report.checked["expectations"] >= 1
+
+
+def test_connectors_use_the_packs_service_names():
+    assert OktaSystemLog.service == "okta" and GoogleWorkspace.service == "gworkspace" and CloudTrail.service == "cloudtrail"

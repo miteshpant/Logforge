@@ -112,7 +112,7 @@ class EntraId(Connector):
 
 
 class GoogleWorkspace(Connector):
-    kind, title, service = "google_workspace", "Google Workspace", "google_workspace"
+    kind, title, service = "google_workspace", "Google Workspace", "gworkspace"
     description = "Login and admin console activity from Google Workspace (Admin SDK Reports API)."
     fields = [
         Field_("admin_email", "Admin to act as", help="A super admin the service account impersonates."),
@@ -176,10 +176,11 @@ class GoogleWorkspace(Connector):
         params = {p.get("name"): p.get("value") or p.get("multiValue") or p.get("boolValue")
                   for x in e.get("events") or [] for p in x.get("parameters") or []}
         return {
-            "ts": _get(e, "id.time"), "service": "google_workspace", "host": "google_workspace",
+            "ts": _get(e, "id.time"), "service": "gworkspace", "host": "google_workspace",
             "level": "warn" if outcome == "failure" else "info",
-            "msg": f"{app}: {', '.join(names) or 'activity'} by {actor}",
+            # The raw activity, as the identity pack's pipeline expects.
+            "msg": json.dumps(e, separators=(",", ":"), default=str),
             "user_id": actor if "@" in str(actor) else "", "src_ip": e.get("ipAddress") or "",
             "attrs": {"source": "google_workspace", "application": app, "event_type": names[0] if names else None,
-                      "action": ",".join(names), "outcome": outcome, "parameters": params, "google": e},
+                      "action": ",".join(names), "outcome": outcome, "parameters": params},
         }

@@ -22,9 +22,14 @@ the ingest meter). Settings → **Connectors**, or `/v1/connectors`.
   it stopped). Each page is queued for ingest, and the checkpoint is saved
   only once the broker holds the page: a crash in between re-reads that
   page instead of skipping it (at least once).
-- Events are stored under a service (`okta`, `github`, or the one you
-  choose) with the user, source IP, outcome and country in their usual
-  fields, and the source's whole event under `attrs`.
+- Events carry the user, source IP, outcome and country in their usual
+  fields. Where a [content pack](packs.md) covers the source, the connector
+  sends what the pack's pipeline expects: the raw event in `msg` under the
+  pack's service (`okta` and `gworkspace` for the *identity* pack,
+  `cloudtrail` for *aws*), and the pack maps it to OCSF and runs its rules.
+  `tests/test_connector_packs.py` runs each pack's own checks on connector
+  output. Entra ID and GitHub events (no pack yet) keep a readable `msg` and
+  the whole event under `attrs`.
 - Pulled events count towards ingest volume like any other.
 
 Entra ID and Google Workspace read several streams, each with its own

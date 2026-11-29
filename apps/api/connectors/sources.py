@@ -3,6 +3,7 @@ organization audit log, and a generic paged JSON API."""
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
@@ -63,13 +64,16 @@ class OktaSystemLog(Connector):
         return {
             "ts": e.get("published"), "service": "okta", "host": "okta",
             "level": {"ERROR": "error", "WARN": "warn", "DEBUG": "debug"}.get(severity, "info"),
-            "msg": e.get("displayMessage") or e.get("eventType") or "okta event",
+            # The raw event, as the identity pack's pipeline expects (it maps it to
+            # OCSF and rewrites msg); the fields below work without the pack.
+            "msg": json.dumps(e, separators=(",", ":"), default=str),
             "user_id": _get(e, "actor.alternateId") or "",
             "src_ip": _get(e, "client.ipAddress") or "",
             "attrs": {"source": "okta", "event_type": e.get("eventType"), "outcome": outcome or None,
                       "outcome_reason": _get(e, "outcome.reason"), "uuid": e.get("uuid"),
                       "country": _get(e, "client.geographicalContext.country"),
-                      "user_agent": _get(e, "client.userAgent.rawUserAgent"), "okta": e},
+                      "user_agent": _get(e, "client.userAgent.rawUserAgent"),
+                      "display_message": e.get("displayMessage")},
         }
 
 

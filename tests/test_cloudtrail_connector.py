@@ -37,7 +37,9 @@ def record(name, error=None, ip="198.51.100.20", region="eu-west-1", acct="11111
 def test_event_mapping():
     e = CloudTrail.event(record("ConsoleLogin", error="AccessDenied", ip="iam.amazonaws.com"))
     assert e["attrs"]["outcome"] == "failure" and e["level"] == "warn" and e["src_ip"] == ""
-    assert e["msg"] == "ConsoleLogin on iam.amazonaws.com by arn:aws:iam::111111111111:user/dana: AccessDenied"
+    assert e["attrs"]["summary"] == "ConsoleLogin on iam.amazonaws.com by arn:aws:iam::111111111111:user/dana: AccessDenied"
+    assert json.loads(e["msg"])["eventName"] == "ConsoleLogin"  # the raw record, for the aws pack
+    assert e["service"] == "cloudtrail"
     assert e["user_id"] == "dana" and e["attrs"]["region"] == "eu-west-1"
 
 

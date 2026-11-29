@@ -31,7 +31,7 @@ def _is_ip(value: str) -> bool:
 
 
 class CloudTrail(Connector):
-    kind, title, service = "aws_cloudtrail", "AWS CloudTrail (S3)", "aws_cloudtrail"
+    kind, title, service = "aws_cloudtrail", "AWS CloudTrail (S3)", "cloudtrail"
     description = "Management (and data) events from the S3 bucket a CloudTrail trail delivers to."
     fields = [
         Field_("bucket", "S3 bucket"),
@@ -132,14 +132,16 @@ class CloudTrail(Connector):
         error = r.get("errorCode")
         source = r.get("sourceIPAddress") or ""
         return {
-            "ts": r.get("eventTime"), "service": "aws_cloudtrail", "host": r.get("eventSource") or "aws",
+            "ts": r.get("eventTime"), "service": "cloudtrail", "host": r.get("eventSource") or "aws",
             "level": "warn" if error else "info",
-            "msg": f"{r.get('eventName')} on {r.get('eventSource')} by {who or 'unknown'}" + (f": {error}" if error else ""),
+            # The raw record, as the aws pack's pipeline expects (one record per event).
+            "msg": json.dumps(r, separators=(",", ":"), default=str),
             "user_id": _get(r, "userIdentity.userName") or who, "src_ip": source if _is_ip(source) else "",
             "attrs": {"source": "aws_cloudtrail", "event_name": r.get("eventName"), "event_source": r.get("eventSource"),
                       "action": r.get("eventName"), "outcome": "failure" if error else "success", "error_code": error,
                       "error_message": r.get("errorMessage"), "region": r.get("awsRegion"),
                       "account": r.get("recipientAccountId"), "user_type": _get(r, "userIdentity.type"),
                       "user_agent": r.get("userAgent"), "read_only": r.get("readOnly"), "event_id": r.get("eventID"),
-                      "cloudtrail": r},
+                      "summary": f"{r.get('eventName')} on {r.get('eventSource')} by {who or 'unknown'}"
+                                 + (f": {error}" if error else "")},
         }
