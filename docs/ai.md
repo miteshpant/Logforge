@@ -223,7 +223,7 @@ scores the recording once it is committed.
 |---|---|---|---|---|
 | Ask in plain English | execution accuracy on 242 / 214 / 205 question-query pairs (auth, http, dns) | ≥ 85% | 0.4% / 9.8% / 11.2% | not recorded |
 | Triage summary | 20 alerts and cases | 0 uncited claims | 0 uncited, 100% of required facts | not recorded (0 uncited by construction) |
-| Pipeline draft | 14 held-out pack sample files, 85 lines | fields correctly extracted | 100% of lines parsed, 91.4% of recoverable values | not recorded |
+| Pipeline draft | 24 held-out pack sample files, 161 lines | fields correctly extracted | 100% of lines parsed, 93.5% of recoverable values (2026-11-29; headerless CSV of mixed widths, e.g. PAN-OS, now split) | not recorded |
 | Explain this event | 83 pack sample events | (none set) | 0 uncited, 90.4% identified, 100% of expected rules named | not recorded |
 
 The plain-English fallback is far below the target: without a model it

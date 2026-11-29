@@ -174,8 +174,11 @@ def _csv_candidate(samples: list[str]) -> tuple[str, list[dict[str, Any]]] | Non
         except (csv.Error, StopIteration):
             continue
         widths = {len(r) for r in rows}
-        if len(widths) == 1 and widths.pop() >= 3:
-            columns = _column_names([list(col) for col in zip(*rows)])
+        # Records of several types in one feed (PAN-OS TRAFFIC and THREAT) have different widths: every
+        # column is named from the rows that have it (the csv processor fills what a row has).
+        if min(widths) >= 3 and (len(widths) == 1 or min(widths) >= 8):
+            width = max(widths)
+            columns = _column_names([[r[i] for r in rows if i < len(r)] for i in range(width)])
             config: dict[str, Any] = {"field": "msg", "columns": columns}
             if sep != ",":
                 config["separator"] = sep
