@@ -267,6 +267,31 @@ rest by the deployment, using an encrypted ClickHouse disk or encrypted
 volumes, under the operator's key. Archives use the bucket's server-side
 encryption.
 
+## Data residency
+
+Each Logforge deployment serves one region and keeps its data there, in its
+own ClickHouse, Redpanda and buckets. A multi-region platform runs one
+deployment per region and sets on each:
+
+- `LOGFORGE_REGION`: this deployment's region, e.g. `eu-west`;
+- `LOGFORGE_REGIONS`: every region's API, e.g.
+  `eu-west=https://eu.logforge.example,us-east=https://us.logforge.example`.
+
+A platform admin pins a tenant to a region with
+`PUT /v1/admin/residency/{tenant}` `{"region": "eu-west"}`. Every other
+region's deployment then refuses any request for that tenant, ingest
+included, with `421 Misdirected Request`. The response says where the
+tenant's data is and gives that region's API URL, and the UI and agents use
+it to switch. So the tenant's events are never accepted, stored or queried
+outside its region. The syslog and Windows Event Forwarding receivers forward
+through the same API, so the rule covers them too. Members can see their
+tenant's region at `GET /v1/residency`.
+
+Moving a tenant to another region is a migration, not a setting. Re-pinning a
+tenant away from the deployment that holds its data is refused unless
+`force` is set, which you do after the data has been moved. A deployment
+without `LOGFORGE_REGION` (a single region) checks nothing.
+
 ## User provisioning (SCIM 2.0)
 
 Settings → Authentication → User provisioning, or `/v1/scim/tokens`

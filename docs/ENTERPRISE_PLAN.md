@@ -547,6 +547,11 @@ months 3–14.
   without re-encryption. Tested against fake KMS services and a stubbed AWS
   KMS, not yet against real tenant KMS accounts. Log data at rest uses the
   deployment's disk encryption, not a per-tenant key.
+- **Data residency: done** ([residency](enterprise.md#data-residency)).
+  There is one deployment per region, and tenants are pinned by a platform
+  admin. Requests for a tenant pinned elsewhere, ingest included, get a 421
+  that names the tenant's region API, and re-pinning away from the data is
+  refused.
 
 ### Exit criteria
 

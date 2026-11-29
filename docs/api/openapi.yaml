@@ -1017,6 +1017,67 @@ paths:
       summary: Get Rate History
       tags:
       - subscription
+  /v1/admin/residency/{tenant_id}:
+    get:
+      operationId: get_pin_v1_admin_residency__tenant_id__get
+      parameters:
+      - in: path
+        name: tenant_id
+        required: true
+        schema:
+          title: Tenant Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Get Pin V1 Admin Residency  Tenant Id  Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Get Pin
+      tags:
+      - residency
+    put:
+      operationId: pin_v1_admin_residency__tenant_id__put
+      parameters:
+      - in: path
+        name: tenant_id
+        required: true
+        schema:
+          title: Tenant Id
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PinBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Pin V1 Admin Residency  Tenant Id  Put
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Pin
+      tags:
+      - residency
   /v1/admin/support/tickets:
     get:
       description: Every tenant's tickets, most recently updated first, with the tenant's name.
@@ -11052,6 +11113,21 @@ paths:
       summary: Soc Report
       tags:
       - reports
+  /v1/residency:
+    get:
+      operationId: tenant_region_v1_residency_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Tenant Region V1 Residency Get
+                type: object
+          description: Successful Response
+      summary: Tenant Region
+      tags:
+      - residency
   /v1/response/actions:
     get:
       operationId: list_actions_v1_response_actions_get
@@ -20401,6 +20477,19 @@ components:
       - action
       - scope
       title: PermissionCheckRequest
+      type: object
+    PinBody:
+      properties:
+        force:
+          default: false
+          title: Force
+          type: boolean
+        region:
+          title: Region
+          type: string
+      required:
+      - region
+      title: PinBody
       type: object
     PipelineBody:
       properties:

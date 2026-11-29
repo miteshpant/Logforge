@@ -416,6 +416,8 @@ def get_endpoint_permission(path: str, method: str) -> str:
     elif path == "/v1/access/policy":
         # Phase 6 session policies: a tenant admin's setting.
         return "settings:write:tenant" if method in WRITE_METHODS else "settings:read:tenant"
+    elif path == "/v1/residency":
+        return "tenant_profile:read:tenant"
     elif path == "/v1/keys" or path.startswith("/v1/keys/"):
         # Phase 6 customer-managed keys: a tenant admin's setting.
         return "settings:write:tenant" if method in WRITE_METHODS else "settings:read:tenant"
@@ -629,6 +631,22 @@ def tenant_path_denied(path: str, tenant_id: str, user_roles: List[Dict[str, Any
 # Routes a user with masked fields may still call although their requests or answers
 # name fields: their own account and access, and signing out.
 _MASKING_EXEMPT = ("/v1/auth/",)
+
+
+async def _residency_refusal(tenant_id: str):
+    import asyncio
+
+    import residency
+
+    if not residency.here():
+        return None
+
+    def load(t: str):
+        from dependencies import get_clickhouse_client
+
+        return residency.RegionStore(get_clickhouse_client()).get(t)
+
+    return await asyncio.to_thread(residency.refusal, tenant_id, load)
 
 
 async def _masking_refusal(request: Request, masked) -> Optional[JSONResponse]:
@@ -1015,6 +1033,15 @@ class UnifiedAuthMiddleware(BaseHTTPMiddleware):
 
                 if not tenant_id and not request.url.path.startswith("/v1/auth/"):
                     raise HTTPException(400, "X-Customer-ID header required")
+
+            # Phase 6 data residency: a tenant pinned to another region is served only there (residency.py).
+            if tenant_id:
+                elsewhere = await _residency_refusal(tenant_id)
+                if elsewhere:
+                    return JSONResponse(status_code=421, content={
+                        "error": "wrong_region", "region": elsewhere["region"], "api_url": elsewhere["api_url"],
+                        "message": f"This organisation's data is kept in {elsewhere['region']}; use "
+                                   f"{elsewhere['api_url'] or 'that region'}'s API."})
 
             # Step 3: Authorization - Verify user has access to tenant
             user_roles = []
