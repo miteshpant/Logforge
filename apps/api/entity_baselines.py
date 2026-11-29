@@ -18,7 +18,9 @@ baseline) against its last 24 hours:
   percentile, and at least 5.
 
 The detectors are pure functions; BaselineStore collects the counts with a
-few aggregate queries. Anomalies feed entity risk (entity_risk).
+few aggregate queries: from the hourly summaries of entity_activity
+(migration 051) when they cover the period, else from the logs. Anomalies
+feed entity risk (entity_risk).
 """
 
 from __future__ import annotations
@@ -129,11 +131,23 @@ class BaselineStore:
         self.db = db
 
     async def anomalies(self, tenant_id: str, etype: str, values: List[str],
-                        now: Optional[datetime] = None) -> Dict[str, List[Anomaly]]:
-        """Anomalies in the last 24 hours, per entity value (users, hosts or addresses)."""
+                        now: Optional[datetime] = None, source: str = "auto") -> Dict[str, List[Anomaly]]:
+        """Anomalies in the last 24 hours, per entity value (users, hosts or addresses).
+
+        source: "auto" (the hourly summaries when they cover the period, else the logs), "logs"."""
         if etype not in EXPRESSIONS or not values:
             return {}
         now = now or datetime.now(timezone.utc)
+        window = None
+        if source == "auto":
+            try:
+                from entity_activity import summary_window
+
+                window = await summary_window(self.db, now)
+            except Exception:  # noqa: BLE001 - no summaries (migration 051 missing, job off): read the logs
+                window = None
+        if window:
+            return await self._from_summaries(tenant_id, etype, values, window, now)
         expr = EXPRESSIONS[etype]
         recent_start = now - RECENT
         params = {"tenant": tenant_id, "values": list(values)[:200], "start": (now - timedelta(days=BASELINE_DAYS)),
@@ -153,6 +167,31 @@ class BaselineStore:
             f"SELECT {expr} AS v, uniqExact({EXPRESSIONS[other]}) AS n FROM logs_raw_mt "
             f"WHERE customer_id = %(tenant)s AND ts >= %(recent)s AND ts < %(end)s AND {expr} != '' "
             f"AND {EXPRESSIONS[other]} != '' GROUP BY v ORDER BY n DESC LIMIT 5000", params)
+        return detect(etype, values, hours, countries, daily, spreads, now)
+
+    async def _from_summaries(self, tenant_id: str, etype: str, values: List[str], window,
+                              now: datetime) -> Dict[str, List[Anomaly]]:
+        """The same counts from entity_activity_hourly_mt (migration 051): the last day is the day before the
+        latest aggregated hour, the baseline the BASELINE_DAYS before that."""
+        start, end = window
+        params = {"tenant": tenant_id, "etype": etype, "values": list(values)[:200], "start": start,
+                  "recent": end - RECENT, "end": end}
+        where = ("customer_id = %(tenant)s AND entity_type = %(etype)s AND hour >= %(start)s AND hour < %(end)s "
+                 "AND value IN %(values)s")
+        table = "entity_activity_hourly_mt"
+        hours = await self.db.fetch_all(
+            f"SELECT value AS v, toHour(hour) AS h, hour >= %(recent)s AS recent, sum(events) AS c FROM {table} "
+            f"WHERE {where} GROUP BY v, h, recent", params)
+        countries = await self.db.fetch_all(
+            f"SELECT value AS v, country, hour >= %(recent)s AS recent, sum(events) AS c FROM {table} "
+            f"WHERE {where} AND country != '' GROUP BY v, country, recent", params)
+        daily = await self.db.fetch_all(
+            f"SELECT value AS v, toDate(hour) AS d, hour >= %(recent)s AS recent, sum(events) AS c FROM {table} "
+            f"WHERE {where} GROUP BY v, d, recent", params)
+        spreads = await self.db.fetch_all(
+            f"SELECT value AS v, uniqMerge(others) AS n FROM {table} WHERE customer_id = %(tenant)s "
+            "AND entity_type = %(etype)s AND hour >= %(recent)s AND hour < %(end)s GROUP BY v HAVING n > 0 "
+            "ORDER BY n DESC LIMIT 5000", params)
         return detect(etype, values, hours, countries, daily, spreads, now)
 
 

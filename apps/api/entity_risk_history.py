@@ -185,7 +185,10 @@ async def job_loop(first_delay: float = 120.0) -> None:
         try:
             # In its own thread and event loop: DatabaseLayer's queries block the loop they run on, and
             # an hourly pass over every tenant must not stall the API's requests.
-            await asyncio.to_thread(asyncio.run, run_once())
+            import scheduler_lease
+
+            if await scheduler_lease.acquire("risk-history", RUN_SECONDS):  # one API replica per run
+                await asyncio.to_thread(asyncio.run, run_once())
         except Exception as e:
             logger.error("risk history run failed: %s", e)
         await asyncio.sleep(RUN_SECONDS)

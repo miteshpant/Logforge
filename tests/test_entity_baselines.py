@@ -63,10 +63,36 @@ class FakeDB:
 
 def test_the_store_binds_the_tenant_and_values():
     db = FakeDB()
-    asyncio.run(BaselineStore(db).anomalies("acme", "user", ["bob'"], now=NOW))
+    asyncio.run(BaselineStore(db).anomalies("acme", "user", ["bob'"], now=NOW, source="logs"))
     assert len(db.calls) == 4
     for sql, params in db.calls:
         assert "customer_id = %(tenant)s" in sql and "bob'" not in sql
         assert params["tenant"] == "acme" and params["values"] == ["bob'"]
         assert params["start"] == NOW - timedelta(days=30)
     assert asyncio.run(BaselineStore(db).anomalies("acme", "service", ["x"])) == {}
+
+
+def test_the_summaries_are_read_when_they_cover_the_baseline():
+    """entity_activity (migration 051): the same counts from the hourly summaries, tenant and type bound."""
+
+    class Covered(FakeDB):
+        async def fetch_all(self, sql, params):
+            self.calls.append((sql, params))
+            if "max(hour)" in sql:
+                return [{"last": NOW - timedelta(hours=1)}]
+            if "uniqExact(hour)" in sql:
+                return [{"n": 30 * 24}]
+            return []
+
+    db = Covered()
+    asyncio.run(BaselineStore(db).anomalies("acme", "user", ["bob'"], now=NOW))
+    reads = [(sql, params) for sql, params in db.calls if "entity_activity_hourly_mt" in sql]
+    assert len(reads) == 4
+    for sql, params in reads:
+        assert "customer_id = %(tenant)s" in sql and "entity_type = %(etype)s" in sql and "bob'" not in sql
+        assert (params["tenant"], params["etype"]) == ("acme", "user")
+        assert params["end"] == NOW.replace(minute=0, second=0, microsecond=0)
+    # Not covered (the job still filling): the logs.
+    db = FakeDB()
+    asyncio.run(BaselineStore(db).anomalies("acme", "user", ["bob"], now=NOW))
+    assert any("FROM logs_raw_mt" in sql for sql, _ in db.calls)

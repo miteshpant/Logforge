@@ -91,6 +91,6 @@ def test_baselines_flag_a_users_unusual_last_day(client):
         add(now - timedelta(hours=2), "ws-9", f"peer{u}", "DE")
     client.insert("logs_raw_mt", rows, column_names=columns)
 
-    found = asyncio.run(BaselineStore(Adapter(client)).anomalies(tenant, "user", ["bob"], now=now))
+    found = asyncio.run(BaselineStore(Adapter(client)).anomalies(tenant, "user", ["bob"], now=now, source="logs"))
     kinds = {a.kind for a in found["bob"]}
     assert {"country", "volume", "peers"} <= kinds, found

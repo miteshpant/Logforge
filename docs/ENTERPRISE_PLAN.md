@@ -331,8 +331,12 @@ risk list shows the change over a week. Log patterns kept per service
 an hourly job stores each hour's templates per service and level, and
 `| patterns` over a day or more on services and levels reads them. On the
 demo tenant, 7 days took 0.01 s instead of 7.9 s, with every line counted
-instead of the first 1 M. **Open:** UEBA baselines computed in background
-jobs, learned peer groups.
+instead of the first 1 M. Behaviour baselines from hourly summaries
+([baselines from hourly summaries](entities.md#baselines-from-hourly-summaries)):
+a job aggregates each hour's activity per user, host and address once, and
+baselines read those when they cover the 30 days. Locally 0.02 to 0.15 s
+instead of 3.7 to 29 s per baseline. **Open:** learned peer groups
+(clustering by role).
 
 ### 3.4 Threat intelligence
 

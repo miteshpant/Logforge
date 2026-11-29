@@ -466,6 +466,14 @@ async def initialize_engines():
             except Exception as e:
                 logger.error(f"Failed to start the pattern index job: {e}")
 
+            # Entity activity per hour for behaviour baselines (enterprise plan 3.3): LOGFORGE_ENTITY_ACTIVITY_JOB.
+            try:
+                from entity_activity import start as start_entity_activity
+                if start_entity_activity():
+                    logger.info("Entity activity job started")
+            except Exception as e:
+                logger.error(f"Failed to start the entity activity job: {e}")
+
             # Pull connectors (enterprise plan 2.1): one replica per tick (lease).
             if os.getenv("LOGFORGE_PULL_CONNECTORS", "on").lower() not in ("off", "false", "0"):
                 try:

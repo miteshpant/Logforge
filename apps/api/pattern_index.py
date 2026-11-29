@@ -276,7 +276,10 @@ async def job_loop(first_delay: float = 180.0) -> None:
     await asyncio.sleep(first_delay)
     while True:
         try:
-            await asyncio.to_thread(run_once)  # blocking ClickHouse reads and clustering: off the event loop
+            import scheduler_lease
+
+            if await scheduler_lease.acquire("pattern-index", RUN_SECONDS):  # one API replica per run
+                await asyncio.to_thread(run_once)  # blocking ClickHouse reads and clustering: off the event loop
         except Exception as e:
             logger.error("pattern index run failed: %s", e)
         await asyncio.sleep(RUN_SECONDS)

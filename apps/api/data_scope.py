@@ -70,6 +70,8 @@ SCOPED_TABLES: Dict[str, Optional[str]] = {
     "anomaly_detection_configs_mt": "service",
     # Log patterns kept per service (050).
     "log_patterns_hourly_mt": "service",
+    # Entity activity per hour, for behaviour baselines (051).
+    "entity_activity_hourly_mt": "service",
 }
 
 # Tables with a service column that aren't read as such (tests/test_data_scope_tables.py).

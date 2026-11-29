@@ -90,9 +90,10 @@ The entity page charts the last 30 days. Hovering a day shows its score,
 alerts and main factor. The risk list shows the change since a week ago.
 
 The job runs in the API process, in its own thread so it doesn't hold up
-requests. With several API replicas, each one runs it. The rows they write
-are the same and replace each other, so this costs extra work but gives
-the same result. `LOGFORGE_RISK_HISTORY_JOB=off` turns it off on a replica.
+requests. With several API replicas, one runs each pass, through the
+schedulers' Redis lease. Without Redis, each replica runs it; the rows they
+write are the same and replace each other. `LOGFORGE_RISK_HISTORY_JOB=off`
+turns it off on a replica.
 
 ## Behaviour baselines
 
@@ -108,6 +109,44 @@ For a user, host or address, its last 24 hours against its last 30 days:
 The entity page lists them, and the risk ranking adds the anomalies of the
 top 30 users, hosts and addresses. If the baselines can't be read in time,
 the ranking falls back to alerts and intel only, with a flag.
+
+### Baselines from hourly summaries
+
+Read from the logs, a baseline costs four scans of a tenant's last 30 days,
+for every entity page and every risk ranking. A background job aggregates
+each completed hour once instead (migration 051,
+`apps/api/entity_activity.py`). For every user, host and address it stores
+the events per service and country, and the other entities seen with it.
+
+- **Hourly**, for all tenants at once, ten minutes after the hour ends. One
+  `INSERT ... SELECT` per hour runs inside ClickHouse. A new install fills
+  the last 31 days over its first runs (48 hours per run). To fill them at
+  once, run `python apps/api/entity_activity.py backfill`.
+- **Baselines read the summaries when they cover the period:** every hour of
+  the 30 days aggregated, and the job at most 3 hours behind. Otherwise they
+  read the logs as before. With summaries, "the last 24 hours" end at the
+  last aggregated hour, so they lag the logs by up to about 2 hours.
+- **The same anomalies.** `tests/test_entity_activity_live.py` runs one
+  scenario both ways (a user at office hours from Germany for 20 days, then
+  at 03:00 from Romania on 12 hosts) and compares the anomalies for users and
+  hosts. The peer spread uses `uniq` (approximate above a few thousand)
+  instead of `uniqExact`.
+- **Data scopes** apply: the service is part of each row.
+- **One replica runs it**, through the schedulers' Redis lease. The rows
+  add up, so two replicas aggregating the same hour would double it. Without
+  Redis, set `LOGFORGE_ENTITY_ACTIVITY_JOB=off` on all replicas but one. The
+  pattern index job (`LOGFORGE_PATTERN_INDEX_JOB`) takes the same lease; its
+  rows replace each other, so a second run costs only work.
+- A repair aggregates one tenant's hour again
+  (`ActivityStore.aggregate_hour(hour, tenant_id)`). An hour the job
+  aggregated twice (stopped between the insert and its record) is deleted and
+  aggregated again.
+
+Locally, aggregating 31 days took 293 s for 109 M log rows (0.4 s per hour)
+and stored 15 M rows (138 MiB; the benchmark data has many distinct users
+and addresses). Baselines for the demo tenant took 0.02 to 0.15 s from the
+summaries, against 3.7 to 29 s from the logs (three runs each, ClickHouse
+with its parts on local MinIO).
 
 ## Log patterns
 
