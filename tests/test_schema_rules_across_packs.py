@@ -61,7 +61,7 @@ def test_failed_logon_fires_on_every_failed_sign_in_of_every_pack(events, hits):
               and str(_ocsf(e, "status")).lower() == "failure"]
     got = [(p, f) for p, f, _ in hits["lf-schema-failed-logon"]]
     assert sorted(got) == sorted(failed)
-    assert {p for p, _ in got} == {"entra", "identity", "linux", "m365", "windows"}  # one rule, five packs
+    assert {p for p, _ in got} == {"crowdstrike", "entra", "identity", "linux", "m365", "windows"}  # one rule, six packs
     assert {f for p, f in got if p == "identity"} == {"samples/okta.jsonl", "samples/gworkspace.jsonl"}
 
 

@@ -1,0 +1,95 @@
+title: Office application starts a shell or script host
+id: crowdstrike-office-spawns-shell
+status: stable
+description: Word, Excel, PowerPoint or Outlook started a command shell, PowerShell or a script host, the usual first step of a malicious document.
+author: Logforge
+tags: [attack.execution, attack.t1204.002]
+logsource: {product: crowdstrike, service: fdr}
+detection:
+  selection:
+    service: crowdstrike_fdr
+    event_type: ProcessRollup2
+    parent_process: [winword.exe, excel.exe, powerpnt.exe, outlook.exe]
+    process_name: [cmd.exe, powershell.exe, pwsh.exe, wscript.exe, cscript.exe, mshta.exe, rundll32.exe, regsvr32.exe]
+  condition: selection
+fixtures:
+  true_positive: {service: crowdstrike_fdr, event_type: ProcessRollup2, parent_process: winword.exe, process_name: powershell.exe}
+  true_negative: {service: crowdstrike_fdr, event_type: ProcessRollup2, parent_process: explorer.exe, process_name: winword.exe}
+level: high
+---
+title: Encoded PowerShell command
+id: crowdstrike-encoded-powershell
+status: stable
+description: PowerShell was started with a base64-encoded command (-enc / -EncodedCommand), which hides what it runs.
+author: Logforge
+tags: [attack.execution, attack.t1059.001, attack.defense_evasion, attack.t1027]
+logsource: {product: crowdstrike, service: fdr}
+detection:
+  selection:
+    service: crowdstrike_fdr
+    event_type: ProcessRollup2
+    process_name: [powershell.exe, pwsh.exe]
+    command_line|contains: [" -enc ", " -encodedcommand ", " -ec "]
+  condition: selection
+fixtures:
+  true_positive: {service: crowdstrike_fdr, event_type: ProcessRollup2, process_name: powershell.exe, command_line: "powershell.exe -nop -w hidden -enc SQBFAFgA"}
+  true_negative: {service: crowdstrike_fdr, event_type: ProcessRollup2, process_name: powershell.exe, command_line: "powershell.exe -File C:\\scripts\\backup.ps1"}
+level: high
+---
+title: LSASS memory dumped with comsvcs.dll
+id: crowdstrike-lsass-minidump
+status: stable
+description: rundll32 called comsvcs.dll MiniDump, a built-in way to dump LSASS memory and read the credentials in it.
+author: Logforge
+tags: [attack.credential_access, attack.t1003.001]
+logsource: {product: crowdstrike, service: fdr}
+detection:
+  selection:
+    service: crowdstrike_fdr
+    event_type: ProcessRollup2
+    process_name: rundll32.exe
+    command_line|contains|all: [comsvcs, minidump]
+  condition: selection
+fixtures:
+  true_positive: {service: crowdstrike_fdr, event_type: ProcessRollup2, process_name: rundll32.exe, command_line: "rundll32.exe C:\\Windows\\System32\\comsvcs.dll, MiniDump 712 C:\\Windows\\Temp\\l.dmp full"}
+  true_negative: {service: crowdstrike_fdr, event_type: ProcessRollup2, process_name: rundll32.exe, command_line: "rundll32.exe shell32.dll,Control_RunDLL"}
+level: critical
+---
+title: Shadow copies deleted
+id: crowdstrike-shadow-copy-deletion
+status: stable
+description: Volume shadow copies were deleted with vssadmin or wmic, as ransomware does before encrypting.
+author: Logforge
+tags: [attack.impact, attack.t1490]
+logsource: {product: crowdstrike, service: fdr}
+detection:
+  selection:
+    service: crowdstrike_fdr
+    event_type: ProcessRollup2
+    process_name: [vssadmin.exe, wmic.exe]
+    command_line|contains|all: [shadow, delete]
+  condition: selection
+fixtures:
+  true_positive: {service: crowdstrike_fdr, event_type: ProcessRollup2, process_name: vssadmin.exe, command_line: "vssadmin.exe delete shadows /all /quiet"}
+  true_negative: {service: crowdstrike_fdr, event_type: ProcessRollup2, process_name: vssadmin.exe, command_line: "vssadmin.exe list shadows"}
+level: critical
+---
+title: Remote interactive logon to a server
+id: crowdstrike-rdp-logon
+status: stable
+description: Someone signed in to a host over Remote Desktop (logon type 10) from an address outside the private ranges.
+author: Logforge
+tags: [attack.lateral_movement, attack.t1021.001]
+logsource: {product: crowdstrike, service: fdr}
+detection:
+  selection:
+    service: crowdstrike_fdr
+    event_type: UserLogon
+    logon_type: 10
+  private:
+    src_ip|cidr: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]
+  condition: selection and not private
+fixtures:
+  true_positive: {service: crowdstrike_fdr, event_type: UserLogon, logon_type: 10, src_ip: 203.0.113.50}
+  true_negative: {service: crowdstrike_fdr, event_type: UserLogon, logon_type: 10, src_ip: 10.0.0.20}
+level: medium

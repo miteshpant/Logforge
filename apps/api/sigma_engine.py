@@ -271,6 +271,13 @@ class SigmaFieldMatcher:
                 except re.error:
                     logger.warning(f"Invalid regex pattern: {rule_str}")
                     return False
+            elif operator == "cidr":  # Sigma's cidr modifier: the value is an address inside the network
+                import ipaddress
+
+                try:
+                    return ipaddress.ip_address(log_str.strip()) in ipaddress.ip_network(rule_str.strip(), strict=False)
+                except ValueError:
+                    return False
             elif operator == "gt":
                 try:
                     return float(log_str) > float(rule_str)

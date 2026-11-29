@@ -1,0 +1,3 @@
+name: CrowdStrike processes by parent
+description: Which programs start which, per host, with how many command lines.
+query: '| where service = "crowdstrike_fdr" and attrs.event_type = "ProcessRollup2" | stats count() as launches, dc(attrs.command_line) as command_lines by host, attrs.parent_process, attrs.process_name | sort -launches'

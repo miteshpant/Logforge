@@ -1,0 +1,21 @@
+name: CrowdStrike endpoints
+description: Process launches, connections and logons from Falcon Data Replicator (crowdstrike pack)
+panels:
+  - name: Hosts reporting
+    type: metric
+    query: '| where service = "crowdstrike_fdr" | stats dc(host) as hosts'
+  - name: Processes started
+    type: metric
+    query: '| where service = "crowdstrike_fdr" and attrs.event_type = "ProcessRollup2" | stats count() as processes'
+  - name: Failed logons
+    type: metric
+    query: '| where service = "crowdstrike_fdr" and attrs.event_type = "UserLogonFailed2" | stats count() as failed'
+  - name: Events by type
+    type: bar_chart
+    query: '| where service = "crowdstrike_fdr" | stats count() as events by attrs.event_type | sort -events'
+  - name: Activity over time
+    type: line_chart
+    query: '| where service = "crowdstrike_fdr" | timechart count() by attrs.event_type'
+  - name: Rarest programs
+    type: table
+    query: '| where service = "crowdstrike_fdr" and attrs.event_type = "ProcessRollup2" | stats count() as launches, dc(host) as hosts by attrs.process_name | sort launches | head 15'
