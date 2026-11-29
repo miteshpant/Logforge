@@ -71,6 +71,32 @@ async def _anomalies(tenant_id: str, ranked: List[Risk], now: datetime) -> Dict:
     return out
 
 
+def _exposures(tenant_id: str, ranked: List[Risk]) -> Dict:
+    """Exposure (Phase 9) for the top alerting entities: their assets, open findings and attack paths."""
+    from dependencies import get_clickhouse_client
+    from exposure.store import HOST_TYPES, IDENTITY_TYPES, ExposureStore, exposures
+
+    store = ExposureStore(get_clickhouse_client())
+    top = [r for r in ranked if r.alerts and r.entity_type in HOST_TYPES + IDENTITY_TYPES][:CANDIDATES]
+    hosts = sorted({r.value.lower() if r.entity_type in ("host", "hostname") else r.value for r in top
+                    if r.entity_type in HOST_TYPES})
+    assets = store.assets(tenant_id, hosts) if hosts else []
+    asset_handles = sorted({a["id"] for a in assets})
+    findings = store.findings(tenant_id, hosts + asset_handles, limit=5000) if hosts else []
+    principals = store.iam(tenant_id) if any(r.entity_type in IDENTITY_TYPES for r in top) else {}
+    out = {}
+    for r in top:
+        v = r.value.lower() if r.entity_type in ("host", "hostname") else r.value
+        mine = [a for a in assets if v in a["hostnames"] or v in a["ips"] or v == a["id"] or v == a["name"].lower()]
+        ids = {a["id"] for a in mine}
+        theirs = [f for f in findings if v in f["hostnames"] or v in f["ips"] or ids & set(f["resource_ids"])
+                  or v in f["resource_ids"]]
+        items = exposures(r.entity_type, r.value, mine, theirs, principals)
+        if items:
+            out[(r.entity_type, r.value)] = items
+    return out
+
+
 async def ranking(tenant_id: str, now: Optional[datetime] = None) -> Tuple[List[Risk], Dict, List[str]]:
     """(entities ranked by risk, alerts per entity, flags). Risk includes baseline anomalies for the top
     candidates; if those can't be read in time, the ranking is by alerts and intel alone (flagged)."""
@@ -86,8 +112,12 @@ async def ranking(tenant_id: str, now: Optional[datetime] = None) -> Tuple[List[
         anomalies = await _anomalies(tenant_id, ranked, now)
     except Exception:  # noqa: BLE001 - a slow or failing baseline query must not hide the alert-based ranking
         anomalies, flags = {}, ["baselines_unavailable"]
-    if anomalies:
-        ranked = await asyncio.to_thread(rank, alerts, now, anomalies=anomalies, limit=100_000)
+    try:
+        exposures = await asyncio.wait_for(asyncio.to_thread(_exposures, tenant_id, ranked), BASELINE_TIMEOUT)
+    except Exception:  # noqa: BLE001 - no exposure tables yet, or slow: rank without it
+        exposures, flags = {}, flags + ["exposure_unavailable"]
+    if anomalies or exposures:
+        ranked = await asyncio.to_thread(rank, alerts, now, anomalies=anomalies, exposures=exposures, limit=100_000)
     by_entity = await asyncio.to_thread(attribute, alerts)
     _cache[tenant_id] = (time.monotonic(), ranked, by_entity, flags)
     return ranked, by_entity, flags

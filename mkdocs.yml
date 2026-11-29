@@ -68,6 +68,7 @@ nav:
   - Air-gapped install: airgap.md
   - MSSPs and multi-tenant: msp.md
   - Endpoint visibility: endpoint.md
+  - Cloud and exposure context: exposure.md
   - Platform administration: admin.md
   - Security: security.md
   # Static Redoc page (docs/api/index.html); nav entries must be pages or URLs.

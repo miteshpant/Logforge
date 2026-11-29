@@ -6858,6 +6858,225 @@ paths:
       summary: Export Query Results
       tags:
       - Query
+  /v1/exposure/assets:
+    get:
+      operationId: list_assets_v1_exposure_assets_get
+      parameters:
+      - in: query
+        name: q
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Assets V1 Exposure Assets Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: List Assets
+      tags:
+      - exposure
+  /v1/exposure/assets/import:
+    post:
+      operationId: import_assets_v1_exposure_assets_import_post
+      parameters:
+      - in: query
+        name: source
+        required: true
+        schema:
+          title: Source
+          type: string
+      - in: query
+        name: cluster
+        required: false
+        schema:
+          default: ''
+          title: Cluster
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Import Assets V1 Exposure Assets Import Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Import Assets
+      tags:
+      - exposure
+  /v1/exposure/attack-paths:
+    get:
+      operationId: attack_paths_v1_exposure_attack_paths_get
+      parameters:
+      - in: query
+        name: principal
+        required: true
+        schema:
+          minLength: 1
+          title: Principal
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Attack Paths
+      tags:
+      - exposure
+  /v1/exposure/entity:
+    get:
+      operationId: entity_exposure_v1_exposure_entity_get
+      parameters:
+      - in: query
+        name: type
+        required: true
+        schema:
+          title: Type
+          type: string
+      - in: query
+        name: value
+        required: true
+        schema:
+          minLength: 1
+          title: Value
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Entity Exposure V1 Exposure Entity Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Entity Exposure
+      tags:
+      - exposure
+  /v1/exposure/findings:
+    get:
+      operationId: list_findings_v1_exposure_findings_get
+      parameters:
+      - in: query
+        name: handle
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Handle
+      - in: query
+        name: status
+        required: false
+        schema:
+          default: open
+          pattern: ^(open|resolved)$
+          title: Status
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Findings V1 Exposure Findings Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: List Findings
+      tags:
+      - exposure
+  /v1/exposure/findings/import:
+    post:
+      operationId: import_findings_v1_exposure_findings_import_post
+      parameters:
+      - in: query
+        name: source
+        required: true
+        schema:
+          title: Source
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Import Findings
+      tags:
+      - exposure
+  /v1/exposure/iam/import:
+    post:
+      operationId: import_iam_v1_exposure_iam_import_post
+      parameters:
+      - in: query
+        name: account
+        required: true
+        schema:
+          maxLength: 64
+          minLength: 1
+          title: Account
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Import Iam V1 Exposure Iam Import Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Import Iam
+      tags:
+      - exposure
   /v1/features/available:
     get:
       description: List all available features in the system

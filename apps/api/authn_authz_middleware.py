@@ -428,6 +428,9 @@ def get_endpoint_permission(path: str, method: str) -> str:
     elif path.startswith("/v1/msp/"):
         # Phase 7 cross-tenant views: each target tenant's delegated roles are checked in routers/msp_api.
         return "tenant_profile:read:tenant"
+    elif path.startswith("/v1/exposure/"):
+        # Phase 9 exposure context: security data, like alerts.
+        return "security:write:tenant" if method in WRITE_METHODS else "security:read:tenant"
     elif path == "/v1/residency":
         return "tenant_profile:read:tenant"
     elif path == "/v1/keys" or path.startswith("/v1/keys/"):

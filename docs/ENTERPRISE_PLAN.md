@@ -666,6 +666,22 @@ rebuilding a CNAPP. **Duration:** months 12–20.
 - **Attack paths, lightweight**: identity → role → resource reachability
   from cloud IAM, used to rank cloud alerts (UC3).
 
+**Status (2026-11-29):** built ([exposure](exposure.md)):
+
+- asset imports from AWS Config, Azure Resource Graph, GCP Asset Inventory, Kubernetes and
+  endpoint inventories, with criticality, owner and internet exposure;
+- findings imports from Prowler, Trivy, Steampipe/CloudQuery, Tenable, Qualys, Wiz and Prisma
+  Cloud, normalised to OCSF 2002/2003;
+- an `exposure` factor in the entity risk score for alerting hosts and identities;
+- attack paths from AWS IAM authorization details, followed through role chains.
+
+UC10 is shown in tests on synthetic data: the same alert ranks a host with a critical,
+internet-facing exposure above one without. Still to do:
+
+- the exit criterion on partner data;
+- attack paths for Azure and GCP IAM;
+- evaluating conditions, SCPs and permission boundaries.
+
 ### Exit criteria
 
 - UC10 demonstrated: the same alert ranked differently with and without a
