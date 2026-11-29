@@ -21,7 +21,7 @@ import os
 import secrets
 import uuid
 from datetime import datetime, timedelta
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 import structlog
 
@@ -63,8 +63,11 @@ class RefreshTokenService:
         tenant_id: str,
         ip_address: str,
         user_agent: str,
+        auth_time: Optional[datetime] = None,
+        amr: str = "",
     ) -> Dict[str, Any]:
-        """Create and persist a new refresh token for the user."""
+        """Create and persist a new refresh token for the user. auth_time and amr are when and how the
+        user signed in (kept across rotations, for session policies: access/policy.py)."""
         token = secrets.token_urlsafe(48)
         expires_at = datetime.utcnow() + timedelta(days=REFRESH_TOKEN_TTL_DAYS)
 
@@ -79,6 +82,8 @@ class RefreshTokenService:
             "customer_id": tenant_id,
             "created_at": datetime.utcnow(),
             "last_activity": datetime.utcnow(),
+            "auth_time": auth_time or datetime.utcnow(),
+            "amr": amr or "",
         }
         await self.db.execute_insert("user_sessions_mt", [record])
 
@@ -103,7 +108,7 @@ class RefreshTokenService:
         token_hash = _hash_token(refresh_token)
         rows = await self.db.execute_query(
             """
-            SELECT id, user_id, session_token, expires_at, status, customer_id
+            SELECT id, user_id, session_token, expires_at, status, customer_id, auth_time, amr
             FROM user_sessions_mt
             WHERE session_token = %(token_hash)s
             ORDER BY created_at DESC

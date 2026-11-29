@@ -101,10 +101,11 @@ async def _session(user, tenant_id: str, role: str, request: Request) -> Dict[st
 
     ip = request.client.host if request.client else "unknown"
     agent = request.headers.get("user-agent", "unknown")
-    session = await get_user_service().create_session(user, ip, agent, tenant_id, role)
+    # amr=sso: the IdP did the sign-in (and its MFA), for the tenant's session policy (access/policy.py)
+    session = await get_user_service().create_session(user, ip, agent, tenant_id, role, extra_claims={"amr": "sso"})
     out = {"access_token": session["access_token"], "expires_at": str(session["expires_at"])}
     if _refresh_tokens_enabled():
-        refresh = await get_refresh_token_service().issue(user.id, tenant_id, ip, agent)
+        refresh = await get_refresh_token_service().issue(user.id, tenant_id, ip, agent, amr="sso")
         out.update(refresh_token=refresh["refresh_token"], refresh_expires_at=str(refresh["expires_at"]))
     return out
 

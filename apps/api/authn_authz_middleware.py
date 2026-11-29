@@ -203,8 +203,9 @@ def verify_password(password: str, hashed: str) -> bool:
     """Verify password against hash"""
     return bcrypt.checkpw(password.encode('utf-8'), hashed.encode('utf-8'))
 
-def generate_jwt_token(user_id: str, tenant_id: str, user_role: str, expires_in_hours: int = SESSION_EXPIRY_HOURS) -> Dict[str, Any]:
-    """Generate JWT token for user session with tenant context and role"""
+def generate_jwt_token(user_id: str, tenant_id: str, user_role: str, expires_in_hours: int = SESSION_EXPIRY_HOURS,
+                       extra_claims: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Generate JWT token for user session with tenant context and role (extra_claims: e.g. amr=sso)"""
     import time
 
     now_timestamp = time.time()
@@ -217,7 +218,8 @@ def generate_jwt_token(user_id: str, tenant_id: str, user_role: str, expires_in_
         "user_role": user_role,  # Include user's primary role in JWT payload
         "iat": now_timestamp,
         "exp": expires_timestamp,
-        "type": "access_token"
+        "type": "access_token",
+        **{k: v for k, v in (extra_claims or {}).items() if k not in ("user_id", "tenant_id", "exp", "iat", "type")},
     }
 
     token = jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
@@ -411,6 +413,12 @@ def get_endpoint_permission(path: str, method: str) -> str:
         if method in WRITE_METHODS:
             return "users:write:tenant"
         return "users:read:tenant"
+    elif path == "/v1/access/policy":
+        # Phase 6 session policies: a tenant admin's setting.
+        return "settings:write:tenant" if method in WRITE_METHODS else "settings:read:tenant"
+    elif path.startswith("/v1/access/elevations"):
+        # Phase 6 just-in-time access: any member may ask; who may approve is checked in routers/access_api.
+        return "tenant_profile:read:tenant"
     elif path == "/v1/security/intel/community":
         # Sharing indicators with other tenants is a tenant admin's decision.
         if method in WRITE_METHODS:
@@ -1016,8 +1024,15 @@ class UnifiedAuthMiddleware(BaseHTTPMiddleware):
                     if platform_roles:
                         user_roles = platform_roles
 
+                # Phase 6: a just-in-time grant ends at its expires_at, even if the roles came from the cache.
+                from access.policy import list_unexpired
+
+                user_roles = list_unexpired(user_roles)
                 if not user_roles:
                     raise HTTPException(403, f"No access to tenant: {tenant_id}")
+                refused = await self._session_policy_refusal(request, auth_context, user, tenant_id)
+                if refused:
+                    raise HTTPException(403, refused)
 
             # Step 4: Permission Check - Verify endpoint permissions
             # Skip permission checks for auth endpoints (they are user-level operations)
@@ -1138,6 +1153,42 @@ class UnifiedAuthMiddleware(BaseHTTPMiddleware):
     @subscription_service.setter
     def subscription_service(self, value):
         self._subscription_service = value
+
+    async def _session_policy_refusal(self, request: Request, auth_context: Dict[str, Any], user,
+                                      tenant_id: str) -> Optional[str]:
+        """The tenant's session policy (access/policy.py): networks, session age, idle time, MFA."""
+        if tenant_id == "platform":
+            return None
+        import asyncio
+
+        from access import policy as access_policy
+
+        def load(t: str):
+            from dependencies import get_clickhouse_client
+
+            return access_policy.PolicyStore(get_clickhouse_client()).get(t)
+
+        policy = await asyncio.to_thread(access_policy.cached_policy, tenant_id, load)
+        if policy == access_policy.DEFAULT_POLICY:
+            return None
+        claims = None
+        if auth_context.get("type") == "jwt":
+            try:
+                claims = jwt.decode(auth_context["token"], JWT_SECRET, algorithms=[JWT_ALGORITHM])
+            except jwt.PyJWTError:
+                return "invalid session"
+
+        def mfa_on() -> bool:
+            from dependencies import get_clickhouse_client
+            from mfa import MFAStore
+
+            record = MFAStore(get_clickhouse_client()).get(user.id)
+            return bool(record and record.get("confirmed"))
+
+        return await asyncio.to_thread(
+            access_policy.check, policy, claims=claims, token=auth_context.get("token", ""),
+            address=request.client.host if request.client else None, path=request.url.path,
+            is_api_key=auth_context.get("type") == "api_key", mfa_on=mfa_on)
 
     def _is_public_endpoint(self, path: str) -> bool:
         """Check if endpoint is public (no auth required)"""

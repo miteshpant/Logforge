@@ -524,6 +524,14 @@ months 3–14.
   or assertions, several IdPs per tenant, wrapping and replay refused, and
   the same account and role rules as OIDC. Tested against a local signing
   IdP, not yet against each vendor.
+- **Just-in-time admin access with expiry: done**
+  ([JIT access](enterprise.md#just-in-time-admin-access)). Members ask for a
+  role with a reason and a second admin approves. The grant ends at its expiry
+  even through the auth cache, can be ended early, and every step is recorded.
+- **Session policies: done** ([session policies](enterprise.md#session-policies)):
+  maximum session length (which a refresh can't extend), idle timeout,
+  allowed networks for sessions and API keys, and MFA required for password
+  sign-ins.
 
 ### Exit criteria
 

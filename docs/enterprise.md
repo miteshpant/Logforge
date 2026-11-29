@@ -111,6 +111,48 @@ Tested with a local IdP that signs real responses (`tests/test_saml.py`),
 both assertion-signed (Entra ID and Google style) and response-signed (Okta
 and ADFS style). It has not yet been tried against each vendor's IdP.
 
+## Just-in-time admin access
+
+Nobody needs to hold `tenant_admin` all the time. Settings → Authentication →
+Access, or `/v1/access/elevations`:
+
+1. **Ask.** Any member asks for a role, for some minutes, with a reason (at
+   least 10 characters, kept with the request). The tenant's policy sets which
+   roles can be asked for (default `tenant_admin`) and for how long (default
+   up to 60 minutes, at most 8 hours). A role you already hold can't be
+   requested, and neither can a platform role.
+2. **Approve.** Another person who holds `tenant_admin` approves or denies it.
+   Nobody approves their own request, and a request unanswered for 24 hours
+   lapses. A tenant can turn approval off, so a request is granted at once
+   but still recorded, or turn just-in-time access off altogether.
+3. **Use.** Approved, it is a role assignment with an expiry. Every request's
+   permission check drops expired assignments, even ones read from the auth
+   cache, so the grant stops exactly at its expiry. Its holder or an admin
+   can end it early.
+
+Every step (asked, approved, denied, ended) is a new row in
+`access_elevations_mt`, so who asked, why, who approved and when it ended stays
+on record. `GET /v1/access/elevations` shows the history: your own requests, or
+every request if you are an admin.
+
+## Session policies
+
+`/v1/access/policy` (`settings:write`), or the same page. A tenant admin sets
+what every request in the tenant is held to:
+
+| Setting | Effect |
+|---|---|
+| `max_session_hours` | A session older than this is refused. It counts from the sign-in, not the last refresh: a refreshed token keeps the original sign-in time (`auth_time`). 0 keeps the platform's `SESSION_EXPIRY_HOURS`. |
+| `idle_minutes` | A session unused for this long is refused. Last use is kept per process, or in Redis with `LOGFORGE_SESSION_IDLE_STORE=redis` (needed with several API replicas). 0 turns it off. |
+| `allowed_networks` | CIDRs that requests, from sessions and API keys alike, must come from. The address is the connection's, or the one a trusted proxy forwards (`uvicorn --proxy-headers --forwarded-allow-ips`), never a header a client sets. Saving a list that excludes your own address is refused, so you can't lock yourself out. |
+| `require_mfa` | Password sessions need two-step sign-in turned on. `/v1/auth/*` stays reachable, so people can enrol. SSO sessions (marked `amr=sso`) rely on the IdP's MFA. |
+| `elevation` | Just-in-time access: `enabled`, `roles`, `max_minutes`, `require_approval`. |
+
+A refused request gets a 403 that says which rule refused it. The policy is
+re-read every 30 seconds. If it can't be read, the last one read stays in
+force; a tenant whose policy has never been read gets the defaults (nothing
+extra enforced), and the failure is logged.
+
 ## User provisioning (SCIM 2.0)
 
 Settings → Authentication → User provisioning, or `/v1/scim/tokens`

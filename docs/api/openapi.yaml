@@ -292,6 +292,126 @@ paths:
       summary: Replace User
       tags:
       - scim
+  /v1/access/elevations:
+    get:
+      operationId: list_elevations_v1_access_elevations_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Elevations V1 Access Elevations Get
+                type: object
+          description: Successful Response
+      summary: List Elevations
+      tags:
+      - access
+    post:
+      operationId: request_elevation_v1_access_elevations_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ElevationBody'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Request Elevation
+      tags:
+      - access
+  /v1/access/elevations/{elevation_id}/{action}:
+    post:
+      operationId: decide_elevation_v1_access_elevations__elevation_id___action__post
+      parameters:
+      - in: path
+        name: elevation_id
+        required: true
+        schema:
+          title: Elevation Id
+          type: string
+      - in: path
+        name: action
+        required: true
+        schema:
+          title: Action
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/routers__access_api__DecisionBody'
+              - type: 'null'
+              title: Body
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Decide Elevation
+      tags:
+      - access
+  /v1/access/policy:
+    get:
+      operationId: get_policy_v1_access_policy_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Get Policy V1 Access Policy Get
+                type: object
+          description: Successful Response
+      summary: Get Policy
+      tags:
+      - access
+    put:
+      operationId: put_policy_v1_access_policy_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              additionalProperties: true
+              title: Body
+              type: object
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Put Policy V1 Access Policy Put
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Put Policy
+      tags:
+      - access
   /v1/admin/audit/bulk-insert:
     post:
       description: Bulk insert audit records (for testing/migration)
@@ -9543,7 +9663,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/DecisionBody'
+              $ref: '#/components/schemas/routers__playbooks_api__DecisionBody'
         required: true
       responses:
         '200':
@@ -18523,24 +18643,6 @@ components:
           title: Pipeline Id
       title: DeadLetterAction
       type: object
-    DecisionBody:
-      properties:
-        decision:
-          title: Decision
-          type: string
-        note:
-          default: ''
-          maxLength: 2000
-          title: Note
-          type: string
-        step:
-          title: Step
-          type: string
-      required:
-      - step
-      - decision
-      title: DecisionBody
-      type: object
     DeletionType:
       description: Tenant deletion types
       enum:
@@ -18615,6 +18717,26 @@ components:
       - last_fired
       - span_minutes
       title: DuplicateGroupDetail
+      type: object
+    ElevationBody:
+      properties:
+        minutes:
+          maximum: 480.0
+          minimum: 1.0
+          title: Minutes
+          type: integer
+        reason:
+          maxLength: 1000
+          title: Reason
+          type: string
+        role:
+          title: Role
+          type: string
+      required:
+      - role
+      - minutes
+      - reason
+      title: ElevationBody
       type: object
     EnrollBody:
       properties:
@@ -23189,6 +23311,15 @@ components:
       - justification
       title: LegalHoldRequest
       type: object
+    routers__access_api__DecisionBody:
+      properties:
+        note:
+          default: ''
+          maxLength: 500
+          title: Note
+          type: string
+      title: DecisionBody
+      type: object
     routers__ai_assistant_api__SettingsBody:
       properties:
         enabled:
@@ -23284,6 +23415,24 @@ components:
       required:
       - billing_period
       title: RunBody
+      type: object
+    routers__playbooks_api__DecisionBody:
+      properties:
+        decision:
+          title: Decision
+          type: string
+        note:
+          default: ''
+          maxLength: 2000
+          title: Note
+          type: string
+        step:
+          title: Step
+          type: string
+      required:
+      - step
+      - decision
+      title: DecisionBody
       type: object
     routers__playbooks_api__RunBody:
       properties:
