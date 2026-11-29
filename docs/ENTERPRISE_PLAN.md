@@ -336,8 +336,10 @@ instead of the first 1 M. Behaviour baselines from hourly summaries
 ([baselines from hourly summaries](entities.md#baselines-from-hourly-summaries)):
 a job aggregates each hour's activity per user, host and address once, and
 baselines read those when they cover the 30 days. Locally 0.02 to 0.15 s
-instead of 3.7 to 29 s per baseline. **Open:** learned peer groups
-(clustering by role).
+instead of 3.7 to 29 s per baseline. Learned peer groups
+([peer groups](entities.md#peer-groups)): a user is compared with its
+department, its smallest useful directory group, or a cluster of users of
+the same services, instead of every user.
 
 ### 3.4 Threat intelligence
 

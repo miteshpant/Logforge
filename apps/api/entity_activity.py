@@ -130,8 +130,16 @@ def _client():
 
 def run_once(now: Optional[datetime] = None, client=None) -> int:
     now = now or datetime.now(UTC)
-    n = ActivityStore(client or _client()).catch_up(now)
-    _status["last_run"] = {"at": datetime.now(UTC).isoformat(), "hours": n}
+    client = client or _client()
+    n = ActivityStore(client).catch_up(now)
+    refreshed = 0
+    try:
+        from peer_groups import refresh_due
+
+        refreshed = refresh_due(client, now)  # daily, from the activity just aggregated
+    except Exception as e:
+        logger.warning("peer groups refresh failed: %s", e)
+    _status["last_run"] = {"at": datetime.now(UTC).isoformat(), "hours": n, "peer_groups_refreshed": refreshed}
     return n
 
 

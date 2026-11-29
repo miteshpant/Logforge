@@ -110,6 +110,42 @@ The entity page lists them, and the risk ranking adds the anomalies of the
 top 30 users, hosts and addresses. If the baselines can't be read in time,
 the ranking falls back to alerts and intel only, with a flag.
 
+### Peer groups
+
+A user's spread today (the hosts it touched) used to be compared with every
+user of the tenant. Next to the sales team, an administrator always looked
+unusual. Each user now has a peer group (migration 052,
+`apps/api/peer_groups.py`): the first of these with at least 5 members.
+
+1. **Department**, from `attrs.department` on the user's events. Zscaler NSS
+   sends it, and any pipeline can set it.
+2. **Directory group**: the smallest group the user belongs to, of at most
+   500 members, so Domain Users says nothing. Memberships come from Group
+   Management events (OCSF class 3006, such as Windows 4728, 4732 and 4756).
+   A later removal takes the user out. The Windows pipeline now also records
+   the group on removals (4729, 4733, 4757), which it didn't before.
+3. **Activity**: users clustered by the services their events came from
+   over 30 days (from the hourly summaries). Two users are linked when the
+   Jaccard similarity of those sets is at least 0.5. Services more than 80%
+   of all users have (a VPN, single sign-on) are left out, since they say
+   nothing about a role.
+
+A user is compared with the members of its group who were active today,
+when there are at least 5 others. Otherwise, as before, it is compared with
+everyone. The anomaly names the group ("14 distinct hosts today; its peer
+group group: Server Admins (5 active) median 12 ..."). User names match
+case-insensitively, without a `DOMAIN\` prefix or an `@domain` suffix.
+Groups are refreshed daily by the entity activity job.
+
+`tests/test_peer_groups_live.py` checks:
+
+- Departments, directory groups (a removal taking a user out) and activity
+  clusters are read from ClickHouse.
+- An administrator who touched 14 hosts is usual among administrators, and
+  is flagged when compared with everyone.
+- Clustering separates developers from finance, and a cluster's services
+  leave out the ones everyone has.
+
 ### Baselines from hourly summaries
 
 Read from the logs, a baseline costs four scans of a tenant's last 30 days,
