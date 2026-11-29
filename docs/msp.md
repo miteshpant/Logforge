@@ -69,3 +69,38 @@ From the provider's own tenant:
 
 These views refuse to run from a delegated tenant, so you can't chain from a
 customer into its business units' neighbours.
+
+## Shared content
+
+A provider writes its detections, parsers, searches and dashboards once, as
+a **provider pack**. It uses the [pack format](packs.md) and is validated the
+same way: every rule needs its fixtures, every sample must parse. The pack is
+then rolled out to customers in stages.
+
+1. **Publish** a version. `POST /v1/msp/content` takes
+   `{"pack_id": "guardian-linux", "files": {"pack.yml": "...", "rules/linux.yml": "..."}}`.
+   Ids must not clash with Logforge's own packs, and a published version can't
+   be changed; raise the version instead.
+2. **Roll it out.** `POST /v1/msp/rollouts` takes
+   `{"pack_id": "guardian-linux", "version": "1.2.0", "stages": [{"tenants": ["acme"]}, {"percent": 25}, {"all": true}]}`.
+   The first stage runs at once, and `POST /v1/msp/rollouts/{id}/advance`
+   runs the next. There are also `/pause` and `/resume`. Stages:
+   - `{"tenants": [...]}`: these tenants;
+   - `{"percent": N}`: that share of the rest, in a stable order;
+   - `{"all": true}`: everyone left.
+
+   A rollout reaches only the tenants below the provider whose delegated roles
+   allow writing security content. For each tenant it records `installed`,
+   `conflict`, `failed` or `pinned`. One customer's failure doesn't stop the
+   others.
+3. **Per-tenant tuning survives.** Each tenant gets the pack through the same
+   pack manager as the Packs page. An object the customer changed is kept, not
+   overwritten, unless the rollout is `force`d. Objects dropped in a new
+   version are removed only where nobody changed them. An object the tenant
+   already had under the same id is reported as a conflict, not taken over.
+4. **Version pinning.** A tenant pins a pack with `PUT /v1/msp/pins`
+   `{"pack_id": "guardian-linux", "version": "1.1.0"}`, and an empty version
+   follows rollouts again. Rollouts of any other version skip a pinned tenant
+   and say so.
+
+Playbooks aren't pack objects yet. Share them through the playbook library.

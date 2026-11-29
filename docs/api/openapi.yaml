@@ -1119,7 +1119,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PinBody'
+              $ref: '#/components/schemas/routers__residency_api__PinBody'
         required: true
       responses:
         '200':
@@ -8287,6 +8287,47 @@ paths:
       summary: Consent
       tags:
       - msp
+  /v1/msp/content:
+    get:
+      operationId: content_versions_v1_msp_content_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Content Versions V1 Msp Content Get
+                type: object
+          description: Successful Response
+      summary: Content Versions
+      tags:
+      - msp
+    post:
+      operationId: publish_v1_msp_content_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishBody'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Publish V1 Msp Content Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Publish
+      tags:
+      - msp
   /v1/msp/hunt:
     post:
       operationId: hunt_v1_msp_hunt_post
@@ -8312,6 +8353,110 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
           description: Validation Error
       summary: Hunt
+      tags:
+      - msp
+  /v1/msp/pins:
+    put:
+      description: 'Pin one of the provider''s packs to a version in this tenant (empty version: follow
+        rollouts).'
+      operationId: pin_v1_msp_pins_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/routers__msp_api__PinBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Pin V1 Msp Pins Put
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Pin
+      tags:
+      - msp
+  /v1/msp/rollouts:
+    get:
+      operationId: list_rollouts_v1_msp_rollouts_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Rollouts V1 Msp Rollouts Get
+                type: object
+          description: Successful Response
+      summary: List Rollouts
+      tags:
+      - msp
+    post:
+      operationId: start_rollout_v1_msp_rollouts_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RolloutBody'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Start Rollout V1 Msp Rollouts Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Start Rollout
+      tags:
+      - msp
+  /v1/msp/rollouts/{rollout_id}/{action}:
+    post:
+      operationId: rollout_action_v1_msp_rollouts__rollout_id___action__post
+      parameters:
+      - in: path
+        name: rollout_id
+        required: true
+        schema:
+          title: Rollout Id
+          type: string
+      - in: path
+        name: action
+        required: true
+        schema:
+          title: Action
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Rollout Action V1 Msp Rollouts  Rollout Id   Action  Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Rollout Action
       tags:
       - msp
   /v1/msp/tree:
@@ -20741,19 +20886,6 @@ components:
       - scope
       title: PermissionCheckRequest
       type: object
-    PinBody:
-      properties:
-        force:
-          default: false
-          title: Force
-          type: boolean
-        region:
-          title: Region
-          type: string
-      required:
-      - region
-      title: PinBody
-      type: object
     PipelineBody:
       properties:
         description:
@@ -20939,6 +21071,22 @@ components:
       - issuer
       - allowed_domains
       title: ProviderBody
+      type: object
+    PublishBody:
+      properties:
+        files:
+          additionalProperties:
+            type: string
+          title: Files
+          type: object
+        pack_id:
+          pattern: ^[a-z0-9][a-z0-9-]{1,39}$
+          title: Pack Id
+          type: string
+      required:
+      - pack_id
+      - files
+      title: PublishBody
       type: object
     QueryAggregation:
       description: Query aggregation specification
@@ -21314,6 +21462,29 @@ components:
       required:
       - name
       title: RoleBody
+      type: object
+    RolloutBody:
+      properties:
+        force:
+          default: false
+          title: Force
+          type: boolean
+        pack_id:
+          title: Pack Id
+          type: string
+        stages:
+          items:
+            additionalProperties: true
+            type: object
+          title: Stages
+          type: array
+        version:
+          title: Version
+          type: string
+      required:
+      - pack_id
+      - version
+      title: RolloutBody
       type: object
     RootAlertDetail:
       properties:
@@ -24025,6 +24196,19 @@ components:
       - name
       title: TokenBody
       type: object
+    routers__msp_api__PinBody:
+      properties:
+        pack_id:
+          title: Pack Id
+          type: string
+        version:
+          default: ''
+          title: Version
+          type: string
+      required:
+      - pack_id
+      title: PinBody
+      type: object
     routers__platform_admin_api__RunBody:
       properties:
         billing_period:
@@ -24066,6 +24250,19 @@ components:
           - type: 'null'
           title: Case Id
       title: RunBody
+      type: object
+    routers__residency_api__PinBody:
+      properties:
+        force:
+          default: false
+          title: Force
+          type: boolean
+        region:
+          title: Region
+          type: string
+      required:
+      - region
+      title: PinBody
       type: object
     routers__response_api__SettingsBody:
       properties:

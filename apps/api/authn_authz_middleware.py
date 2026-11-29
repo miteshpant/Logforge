@@ -416,6 +416,9 @@ def get_endpoint_permission(path: str, method: str) -> str:
     elif path == "/v1/access/policy":
         # Phase 6 session policies: a tenant admin's setting.
         return "settings:write:tenant" if method in WRITE_METHODS else "settings:read:tenant"
+    elif path.startswith(("/v1/msp/content", "/v1/msp/rollouts", "/v1/msp/pins")) and method in WRITE_METHODS:
+        # Phase 7 shared content: publishing, rolling out and pinning are admins' decisions.
+        return "settings:write:tenant"
     elif path == "/v1/msp/consent":
         # Phase 7: what the parent's staff may do here is this tenant's admins' decision.
         return "settings:write:tenant"

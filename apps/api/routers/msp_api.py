@@ -188,3 +188,120 @@ async def remove(tenant_id: str, request: Request) -> Dict[str, Any]:
         raise HTTPException(409, "move or remove its children first")
     await asyncio.to_thread(_store().save, nodes[tenant_id], _user(request), True)
     return {"removed": tenant_id}
+
+
+# -- shared content (msp/content.py) ------------------------------------------------------------
+
+class PublishBody(BaseModel):
+    pack_id: str = Field(..., pattern=r"^[a-z0-9][a-z0-9-]{1,39}$")
+    files: Dict[str, str]
+
+
+class RolloutBody(BaseModel):
+    pack_id: str
+    version: str
+    stages: List[Dict[str, Any]] = Field(default_factory=lambda: [{"all": True}])
+    force: bool = False
+
+
+class PinBody(BaseModel):
+    pack_id: str
+    version: str = ""  # empty: unpin
+
+
+def _content():
+    from dependencies import get_clickhouse_client
+    from msp.content import ContentStore
+
+    return ContentStore(get_clickhouse_client())
+
+
+def _content_error(e):
+    raise HTTPException(e.status, str(e))
+
+
+@router.post("/content", status_code=201)
+async def publish(body: PublishBody, request: Request, customer_id: str = MiddlewareTenant) -> Dict[str, Any]:
+    from msp import content as c
+
+    try:
+        pack = await asyncio.to_thread(c.load, body.pack_id, body.files)
+        return await asyncio.to_thread(_content().publish, customer_id, pack, body.files, _user(request))
+    except c.ContentError as e:
+        _content_error(e)
+
+
+@router.get("/content")
+async def content_versions(customer_id: str = MiddlewareTenant) -> Dict[str, Any]:
+    return {"versions": await asyncio.to_thread(_content().versions, customer_id)}
+
+
+async def _advance(rollout, request: Request, customer_id: str):
+    from msp import content as c
+
+    store = _content()
+    files = await asyncio.to_thread(store.version, customer_id, rollout.pack_id, rollout.version)
+    if files is None:
+        raise HTTPException(404, f"{rollout.pack_id} {rollout.version} isn't published")
+    pack = await asyncio.to_thread(c.load, rollout.pack_id, files)
+    nodes = await _nodes()
+    targets = sorted(_operable(nodes, request, customer_id, "security:write:tenant"))
+    pins: Dict[str, Dict[str, str]] = {}
+    for t in targets:
+        pins[t] = await asyncio.to_thread(store.pins, t)
+    rollout = await c.run_stage(rollout, pack, targets, lambda t: pins.get(t, {}))
+    await asyncio.to_thread(store.save_rollout, rollout)
+    return rollout
+
+
+@router.post("/rollouts", status_code=201)
+async def start_rollout(body: RolloutBody, request: Request, customer_id: str = MiddlewareTenant) -> Dict[str, Any]:
+    from msp import content as c
+
+    nodes = await _nodes()
+    targets = sorted(_operable(nodes, request, customer_id, "security:write:tenant"))
+    if not targets:
+        raise HTTPException(409, "no tenant below lets you deploy content (they must delegate a role with security:write)")
+    try:
+        c.validate_stages(body.stages, targets)
+        rollout = c.new_rollout(customer_id, body.pack_id, body.version, body.stages, body.force, _user(request))
+        return {"rollout": (await _advance(rollout, request, customer_id)).public()}
+    except c.ContentError as e:
+        _content_error(e)
+
+
+@router.get("/rollouts")
+async def list_rollouts(customer_id: str = MiddlewareTenant) -> Dict[str, Any]:
+    return {"rollouts": [r.public() for r in await asyncio.to_thread(_content().rollouts, customer_id)]}
+
+
+@router.post("/rollouts/{rollout_id}/{action}")
+async def rollout_action(rollout_id: str, action: str, request: Request,
+                         customer_id: str = MiddlewareTenant) -> Dict[str, Any]:
+    from msp import content as c
+
+    store = _content()
+    rollout = await asyncio.to_thread(store.rollout, customer_id, rollout_id)
+    if rollout is None:
+        raise HTTPException(404, "No such rollout")
+    try:
+        if action == "advance":
+            rollout = await _advance(rollout, request, customer_id)
+        elif action in ("pause", "resume"):
+            if rollout.status == "done":
+                raise c.ContentError("this rollout is done", 409)
+            rollout.status = "paused" if action == "pause" else "running"
+            await asyncio.to_thread(store.save_rollout, rollout)
+        else:
+            raise HTTPException(404, "Not found")
+    except c.ContentError as e:
+        _content_error(e)
+    return {"rollout": rollout.public()}
+
+
+@router.put("/pins")
+async def pin(body: PinBody, request: Request, customer_id: str = MiddlewareTenant) -> Dict[str, Any]:
+    """Pin one of the provider's packs to a version in this tenant (empty version: follow rollouts)."""
+    store = _content()
+    await asyncio.to_thread(store.pin, customer_id, body.pack_id, body.version, _user(request))
+    return {"pins": await asyncio.to_thread(store.pins, customer_id)}
