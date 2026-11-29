@@ -19,6 +19,12 @@ TTL. An indicator expires TTL days after the feed last listed it.
 | abuse.ch URLhaus (malware URLs) | `urlhaus` | `ABUSECH_AUTH_KEY` |
 | abuse.ch ThreatFox (IOCs) | `threatfox` | `ABUSECH_AUTH_KEY` |
 | AlienVault OTX (subscribed pulses) | `otx` | `OTX_API_KEY` |
+| MISP (your server) | `misp_sync` | `MISP_API_KEY` |
+| OpenCTI (your platform) | `opencti` | `OPENCTI_TOKEN` |
+| TAXII 2.1 collection (a commercial feed, or MISP or OpenCTI's own TAXII) | `taxii` | `TAXII_BASIC_AUTH` |
+
+The last three read your server, so creating one from its template needs the
+server's `url`.
 
 Custom feeds can use any of these formats:
 
@@ -29,6 +35,34 @@ Custom feeds can use any of these formats:
 - `urlhaus`, `threatfox`, `otx`, `feodo_json`.
 
 Feeds must use HTTPS.
+
+### TAXII, OpenCTI and MISP
+
+These three are read incrementally: each run asks only for what is new
+since the last run. The run's cursor is kept in the feed's options
+(`options.cursor`) and saved with the run.
+
+- **`taxii`**: the objects endpoint of a TAXII 2.1 collection
+  (`https://server/api-root/collections/<id>/objects/`). Pages are read
+  with `limit` and `next` for as long as the server says `more`. Only
+  indicators are asked for, and the cursor is `added_after`.
+- **`opencti`**: the platform's GraphQL API (`https://host/graphql`). It
+  reads STIX indicators updated since the cursor, oldest first, 500 at a
+  time, keeping OpenCTI's score as the confidence, its labels as tags, and
+  `valid_until` as the expiry.
+- **`misp_sync`**: `/attributes/restSearch`. It reads IDS attributes
+  changed since the cursor, page by page, with event tags merged into each
+  attribute's tags. Attributes on MISP warning lists are skipped.
+
+A run reads at most 50 pages. If a source has more, the cursor stays where
+it was, and the next run carries on from there. Each cursor starts 5
+minutes early, so nothing added during a run is missed; repeats are
+merged.
+
+Some servers want a scheme before the key: OpenCTI wants
+`Authorization: Bearer <token>`, and TAXII servers often want
+`Basic <base64 user:password>`. Set the scheme as `options.auth_prefix`
+(`"Bearer "`, `"Basic "`); the templates already do.
 
 **API keys are never stored in Logforge.** A feed names an environment
 variable (`secret_env`), and its value is sent in the header the feed names
@@ -140,5 +174,6 @@ what an event costs end to end on the reference stack (see
 - Matching is in memory, per API process. There is no ClickHouse
   dictionary yet, so very large indicator sets (tens of millions) need
   memory sizing.
-- MISP and TAXII are read as exported documents (MISP attribute JSON, a STIX
-  bundle URL). There is no live MISP API or TAXII collection paging yet.
+- TAXII, OpenCTI and MISP paging is tested against fake servers written
+  from the TAXII 2.1 specification, OpenCTI's GraphQL schema and MISP's
+  restSearch API. It has not yet been run against live instances.

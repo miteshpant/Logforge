@@ -90,7 +90,8 @@ async def list_feeds(customer_id: str = Header(..., alias="X-Customer-ID"),
         feeds = [f.to_public() for _, f in await _dao().list_feeds(customer_id)]
     except Exception as e:
         raise internal_error(e, "Failed to list feeds")
-    templates = [FeedConfig.from_dict(t).to_public() | {"id": None} for t in BUILTIN_FEEDS]
+    templates = [FeedConfig.from_dict({k: v for k, v in t.items() if k != "url_required"}).to_public()
+                 | {"id": None, "url_required": bool(t.get("url_required"))} for t in BUILTIN_FEEDS]
     return {"feeds": feeds, "templates": templates}
 
 
@@ -102,7 +103,9 @@ async def create_feed(body: FeedCreate, customer_id: str = Header(..., alias="X-
         template = next((t for t in BUILTIN_FEEDS if t["name"] == body.template), None)
         if template is None:
             raise HTTPException(status_code=400, detail=f"Unknown template {body.template!r}")
-        data.update(template)
+        if template.get("url_required") and not body.url:
+            raise HTTPException(status_code=400, detail=f"{body.template} reads your own server: give its url")
+        data.update({k: v for k, v in template.items() if k != "url_required"})
     data.update({k: v for k, v in body.model_dump(exclude={"template"}).items() if v is not None})
     try:
         feed = FeedConfig.from_dict({**data, "created_at": datetime.now(timezone.utc)})

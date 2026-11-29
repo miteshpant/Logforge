@@ -53,6 +53,17 @@ BUILTIN_FEEDS: List[Dict[str, Any]] = [
     {"name": "AlienVault OTX (subscribed pulses)", "kind": "otx",
      "url": "https://otx.alienvault.com/api/v1/pulses/subscribed?limit=50", "auth_header": "X-OTX-API-KEY",
      "secret_env": "OTX_API_KEY", "interval_minutes": 120, "confidence": 60, "ttl_days": 30},
+    # Your own servers: the URL is yours (url_required), the key is set in the named variable.
+    {"name": "MISP (attributes, incremental)", "kind": "misp_sync", "method": "POST", "url_required": True,
+     "url": "https://misp.example.com/attributes/restSearch", "auth_header": "Authorization",
+     "secret_env": "MISP_API_KEY", "interval_minutes": 30, "confidence": 75, "ttl_days": 30},
+    {"name": "OpenCTI (indicators, incremental)", "kind": "opencti", "method": "POST", "url_required": True,
+     "url": "https://opencti.example.com/graphql", "auth_header": "Authorization", "secret_env": "OPENCTI_TOKEN",
+     "options": {"auth_prefix": "Bearer "}, "interval_minutes": 30, "confidence": 70, "ttl_days": 30},
+    {"name": "TAXII 2.1 collection", "kind": "taxii", "url_required": True,
+     "url": "https://taxii.example.com/api-root/collections/COLLECTION-ID/objects/", "auth_header": "Authorization",
+     "secret_env": "TAXII_BASIC_AUTH", "options": {"auth_prefix": "Basic "}, "interval_minutes": 60,
+     "confidence": 70, "ttl_days": 30},
 ]
 
 
@@ -122,6 +133,9 @@ class FeedConfig:
             raise ValueError("method must be GET or POST")
         if self.secret_env and not _ENV_NAME.match(self.secret_env):
             raise ValueError("secret_env must be an environment variable name (A-Z, 0-9, _)")
+        prefix = str((self.options or {}).get("auth_prefix") or "")
+        if prefix and not re.match(r"^[A-Za-z][A-Za-z0-9-]{0,19} $", prefix):
+            raise ValueError("options.auth_prefix is a scheme and a space, e.g. 'Bearer '")
         if self.auth_header and not _HEADER.match(self.auth_header):
             raise ValueError("auth_header must be an HTTP header name")
         if bool(self.auth_header) != bool(self.secret_env):
@@ -371,13 +385,19 @@ async def run_feed(tenant_id: str, feed: FeedConfig, store, fetch: Optional[Fetc
             secret = os.getenv(feed.secret_env)
             if not secret:
                 raise ValueError(f"{feed.secret_env} is not set (the feed's API key)")
-            headers[feed.auth_header] = secret
-        request = {"method": feed.method, "url": feed.url, "headers": headers, "json": feed.body}
-        status, payload = await (fetch or http_fetch)(request)
-        if status != 200:
-            raise ValueError(f"HTTP {status} from the feed")
-        indicators = parse_feed(feed.kind, payload, source=feed.name, confidence=feed.confidence,
-                                options=feed.options)[:MAX_INDICATORS_PER_FEED]
+            prefix = str((feed.options or {}).get("auth_prefix") or "")  # "Bearer " for OpenCTI, "Basic " ...
+            headers[feed.auth_header] = prefix + secret
+        from threat_feed_pagers import PAGED, collect
+
+        if feed.kind in PAGED:
+            indicators = (await collect(feed, headers, fetch or http_fetch, now))[:MAX_INDICATORS_PER_FEED]
+        else:
+            request = {"method": feed.method, "url": feed.url, "headers": headers, "json": feed.body}
+            status, payload = await (fetch or http_fetch)(request)
+            if status != 200:
+                raise ValueError(f"HTTP {status} from the feed")
+            indicators = parse_feed(feed.kind, payload, source=feed.name, confidence=feed.confidence,
+                                    options=feed.options)[:MAX_INDICATORS_PER_FEED]
         expiry = now + timedelta(days=feed.ttl_days)
         indicators = [Indicator(**{**i.__dict__, "expires_at": i.expires_at or expiry,
                                    "first_seen": i.first_seen or now, "last_seen": i.last_seen or now})
