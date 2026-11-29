@@ -141,8 +141,8 @@ def next_link(response: httpx.Response) -> Optional[str]:
     return None
 
 
-async def post_form(ctx: Context, url: str, data: Dict[str, str]) -> Any:
-    """POST a form (OAuth token endpoints), with get_json's URL check and errors."""
+async def _post(ctx: Context, url: str, **kwargs) -> httpx.Response:
+    """POST with get_json's URL check; 429 and 5xx raise with the retry hint."""
     import asyncio
 
     from integrations.actions import ActionError, check_url
@@ -152,11 +152,17 @@ async def post_form(ctx: Context, url: str, data: Dict[str, str]) -> Any:
     except ActionError as e:
         raise ConnectorError(str(e).replace("integrations", "connectors")) from None
     try:
-        response = await ctx.http.post(url, data=data, timeout=30)
+        response = await ctx.http.post(url, timeout=30, **kwargs)
     except httpx.HTTPError as e:
         raise ConnectorError(f"{type(e).__name__} reaching {httpx.URL(url).host}: {e}") from None
     if response.status_code == 429 or response.status_code >= 500:
         raise ConnectorError(f"HTTP {response.status_code} from {response.url.host}", _retry_after(response))
+    return response
+
+
+async def post_form(ctx: Context, url: str, data: Dict[str, str]) -> Any:
+    """POST a form (OAuth token endpoints), with get_json's URL check and errors."""
+    response = await _post(ctx, url, data=data)
     try:
         body = response.json()
     except ValueError:

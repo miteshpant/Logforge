@@ -193,8 +193,9 @@ def hash_item(item: Any) -> str:
 def _all() -> Dict[str, Connector]:
     from .aws import CloudTrail
     from .identity import EntraId, GoogleWorkspace
+    from .m365 import Microsoft365
 
-    return {c.kind: c for c in (OktaSystemLog(), EntraId(), GoogleWorkspace(), CloudTrail(), GitHubAudit(), HttpJson())}
+    return {c.kind: c for c in (OktaSystemLog(), EntraId(), GoogleWorkspace(), Microsoft365(), CloudTrail(), GitHubAudit(), HttpJson())}
 
 
 CONNECTORS: Dict[str, Connector] = _all()
