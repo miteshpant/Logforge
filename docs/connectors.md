@@ -10,6 +10,7 @@ the ingest meter). Settings → **Connectors**, or `/v1/connectors`.
 | Okta System Log (`okta`) | `/api/v1/logs`, following Okta's own cursor | the Okta domain; an API token that can read the System Log |
 | Microsoft Entra ID (`entra_id`) | Microsoft Graph `auditLogs/signIns` and `auditLogs/directoryAudits` | the directory (tenant) ID; an app registration's client ID and secret with `AuditLog.Read.All` and `Directory.Read.All` (application permissions); sign-ins need Entra ID P1 or P2 |
 | Google Workspace (`google_workspace`) | Admin SDK Reports API, per application (`login`, `admin` by default; also `token`, `drive`, `saml` …) | a service account key (JSON) with domain-wide delegation of `admin.reports.audit.readonly`, and a super admin it acts as |
+| AWS CloudTrail (`aws_cloudtrail`) | the S3 bucket the trail delivers to: every account (organization trails too) and region under `AWSLogs/` | the bucket (and its key prefix, if any); an access key with `s3:ListBucket` and `s3:GetObject` on it |
 | GitHub audit log (`github_audit`) | `/orgs/{org}/audit-log`, oldest first | GitHub Enterprise Cloud (or Server, with its API URL); a token with `read:audit_log` |
 | JSON API (`http_json`) | any HTTPS URL returning a JSON list of events and accepting a "newer than" parameter | the URL, the time field, the parameter name; optionally an `Authorization` header |
 
@@ -33,6 +34,12 @@ exactly that time come back with the next query; their ids are kept, so
 they aren't stored twice. Sign-ins and logins carry `outcome` (success or
 failure), the user, source IP and country; Entra directory audits and
 Google admin events carry the action.
+
+CloudTrail keeps its place per account and region: file names sort by
+time within one region's folder, not across regions, so a region whose
+files arrive late is still read. Events carry the API call
+(`attrs.event_name`), who made it, the source IP when it's an address,
+`outcome` (failure when CloudTrail recorded an error code) and the region.
 
 ## Failures and health
 

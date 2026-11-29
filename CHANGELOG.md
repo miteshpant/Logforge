@@ -32,7 +32,7 @@ upgrade.
   ingest key.
 - **Pull connectors** (migration 045, `/v1/connectors`, Settings →
   Connectors): Okta System Log, Microsoft Entra ID (sign-ins, directory
-  audits), Google Workspace (login, admin …), GitHub audit log and any JSON
+  audits), Google Workspace (login, admin …), AWS CloudTrail (S3), GitHub audit log and any JSON
   API, polled
   on a schedule with checkpoints, back-off and health; secrets sealed and
   write-only; private addresses refused.
