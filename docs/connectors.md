@@ -8,6 +8,8 @@ the ingest meter). Settings → **Connectors**, or `/v1/connectors`.
 | Connector | Polls | Needs |
 |---|---|---|
 | Okta System Log (`okta`) | `/api/v1/logs`, following Okta's own cursor | the Okta domain; an API token that can read the System Log |
+| Microsoft Entra ID (`entra_id`) | Microsoft Graph `auditLogs/signIns` and `auditLogs/directoryAudits` | the directory (tenant) ID; an app registration's client ID and secret with `AuditLog.Read.All` and `Directory.Read.All` (application permissions); sign-ins need Entra ID P1 or P2 |
+| Google Workspace (`google_workspace`) | Admin SDK Reports API, per application (`login`, `admin` by default; also `token`, `drive`, `saml` …) | a service account key (JSON) with domain-wide delegation of `admin.reports.audit.readonly`, and a super admin it acts as |
 | GitHub audit log (`github_audit`) | `/orgs/{org}/audit-log`, oldest first | GitHub Enterprise Cloud (or Server, with its API URL); a token with `read:audit_log` |
 | JSON API (`http_json`) | any HTTPS URL returning a JSON list of events and accepting a "newer than" parameter | the URL, the time field, the parameter name; optionally an `Authorization` header |
 
@@ -23,6 +25,14 @@ the ingest meter). Settings → **Connectors**, or `/v1/connectors`.
   choose) with the user, source IP, outcome and country in their usual
   fields, and the source's whole event under `attrs`.
 - Pulled events count towards ingest volume like any other.
+
+Entra ID and Google Workspace read several streams, each with its own
+place: a stream reads from the newest event it stored, follows the
+source's page links, and moves on only once all pages are read. Events at
+exactly that time come back with the next query; their ids are kept, so
+they aren't stored twice. Sign-ins and logins carry `outcome` (success or
+failure), the user, source IP and country; Entra directory audits and
+Google admin events carry the action.
 
 ## Failures and health
 

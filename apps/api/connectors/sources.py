@@ -7,21 +7,13 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
-from .base import Connector, ConnectorError, Context, Field_, Page, get_json, next_link
+from .base import Connector, ConnectorError, Context, Field_, Page, _get, get_json, next_link
 
 PAGE_LIMIT = 1000
 
 
 def _iso(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
-
-
-def _get(obj: Any, path: str) -> Any:
-    for part in [p for p in (path or "").split(".") if p]:
-        if not isinstance(obj, dict):
-            return None
-        obj = obj.get(part)
-    return obj
 
 
 def _https_base(value: str, what: str) -> str:
@@ -192,7 +184,13 @@ def hash_item(item: Any) -> str:
     return hashlib.sha256(json.dumps(item, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
-CONNECTORS: Dict[str, Connector] = {c.kind: c for c in (OktaSystemLog(), GitHubAudit(), HttpJson())}
+def _all() -> Dict[str, Connector]:
+    from .identity import EntraId, GoogleWorkspace
+
+    return {c.kind: c for c in (OktaSystemLog(), EntraId(), GoogleWorkspace(), GitHubAudit(), HttpJson())}
+
+
+CONNECTORS: Dict[str, Connector] = _all()
 
 
 def get(kind: str) -> Optional[Connector]:

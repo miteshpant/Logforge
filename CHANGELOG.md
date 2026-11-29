@@ -28,7 +28,9 @@ upgrade.
   upgrade under traffic with no acknowledged event lost; workers restart
   when their Kafka consumer stalls (`/health/consumers`).
 - **Pull connectors** (migration 045, `/v1/connectors`, Settings →
-  Connectors): Okta System Log, GitHub audit log and any JSON API, polled
+  Connectors): Okta System Log, Microsoft Entra ID (sign-ins, directory
+  audits), Google Workspace (login, admin …), GitHub audit log and any JSON
+  API, polled
   on a schedule with checkpoints, back-off and health; secrets sealed and
   write-only; private addresses refused.
 

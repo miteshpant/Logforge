@@ -138,7 +138,7 @@ def test_connectors_may_not_reach_internal_addresses(url, monkeypatch):
 
 def test_kinds_describe_their_fields_and_secrets():
     kinds = {k: c.describe() for k, c in CONNECTORS.items()}
-    assert set(kinds) == {"okta", "github_audit", "http_json"}
+    assert set(kinds) == {"okta", "entra_id", "google_workspace", "github_audit", "http_json"}
     okta = {f["name"]: f for f in kinds["okta"]["fields"]}
     assert okta["api_token"]["secret"] and not okta["domain"]["secret"]
     with pytest.raises(ValueError, match="API token"):

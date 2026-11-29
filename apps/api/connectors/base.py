@@ -77,6 +77,14 @@ class Connector:
                             "default": f.default, "help": f.help} for f in self.fields]}
 
 
+def _get(obj: Any, path: str) -> Any:
+    for part in [p for p in (path or "").split(".") if p]:
+        if not isinstance(obj, dict):
+            return None
+        obj = obj.get(part)
+    return obj
+
+
 def _retry_after(response: httpx.Response) -> Optional[float]:
     value = response.headers.get("Retry-After")
     if value:
@@ -131,3 +139,29 @@ def next_link(response: httpx.Response) -> Optional[str]:
         if match:
             return match.group(1)
     return None
+
+
+async def post_form(ctx: Context, url: str, data: Dict[str, str]) -> Any:
+    """POST a form (OAuth token endpoints), with get_json's URL check and errors."""
+    import asyncio
+
+    from integrations.actions import ActionError, check_url
+
+    try:
+        await asyncio.to_thread(check_url, url)
+    except ActionError as e:
+        raise ConnectorError(str(e).replace("integrations", "connectors")) from None
+    try:
+        response = await ctx.http.post(url, data=data, timeout=30)
+    except httpx.HTTPError as e:
+        raise ConnectorError(f"{type(e).__name__} reaching {httpx.URL(url).host}: {e}") from None
+    if response.status_code == 429 or response.status_code >= 500:
+        raise ConnectorError(f"HTTP {response.status_code} from {response.url.host}", _retry_after(response))
+    try:
+        body = response.json()
+    except ValueError:
+        body = {}
+    if response.status_code >= 400:
+        reason = body.get("error_description") or body.get("error") or response.text[:200]
+        raise ConnectorError(f"sign-in to {response.url.host} refused (HTTP {response.status_code}): {reason}")
+    return body
