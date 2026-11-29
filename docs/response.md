@@ -67,6 +67,20 @@ several devices is refused rather than guessed: give the device id instead.
 Collecting artefacts with Velociraptor is part of the endpoint work
 ([enterprise plan](ENTERPRISE_PLAN.md) Phase 8), not yet here.
 
+### Network
+
+| Provider | Operation | Undo |
+|---|---|---|
+| Palo Alto Networks PAN-OS (`panos`: firewall URL, API key) | `block_ip`: tags the address (`block_tag`, default `logforge-block`) through the User-ID API; your deny rule uses a Dynamic Address Group matching the tag, and no commit is needed | `unblock_ip` |
+| Fortinet FortiGate (`fortinet`: URL, REST API token, optional VDOM) | `block_ip`: bans the address (`params.seconds` for a timed ban) | `unblock_ip` |
+| Zscaler Internet Access (`zscaler`: cloud URL, admin, API key, password) | `block_url`: adds a URL or domain to the advanced blocklist and activates the change | `unblock_url` |
+| Cloudflare (`cloudflare`: API token, zone or account id) | `block_ip`: an IP access rule in block mode (an address or a network) | `unblock_ip` deletes exactly that rule |
+
+Targets are checked before any call. A `block_ip` target must be an IP
+address, or a network for Cloudflare; a `block_url` target must be a host
+name or URL. Nothing else reaches the device's API: on PAN-OS the address
+goes into XML.
+
 Your own automation (`containment_webhook`) goes through the same
 guardrails and audit. What it does is up to you, so Logforge treats it as
 irreversible.
