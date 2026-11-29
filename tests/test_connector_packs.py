@@ -17,8 +17,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "apps", "api"))
 
 import pack_ci  # noqa: E402
 from connectors.aws import CloudTrail  # noqa: E402
-from connectors.identity import GoogleWorkspace  # noqa: E402
-from connectors.sources import OktaSystemLog  # noqa: E402
+from connectors.identity import EntraId, GoogleWorkspace  # noqa: E402
+from connectors.sources import GitHubAudit, OktaSystemLog  # noqa: E402
 from source_packs import load_pack  # noqa: E402
 
 PACKS = Path(__file__).resolve().parents[1] / "packages" / "packs"
@@ -37,7 +37,16 @@ def via_cloudtrail(raw):
     return CloudTrail.event(raw)
 
 
-CONVERT = {"okta": via_okta, "gworkspace": via_google, "cloudtrail": via_cloudtrail, "aws-cloudtrail": via_cloudtrail}
+def via_entra(raw):
+    return EntraId.sign_in(raw) if "createdDateTime" in raw else EntraId.audit(raw)
+
+
+def via_github(raw):
+    return GitHubAudit.event(raw)
+
+
+CONVERT = {"okta": via_okta, "gworkspace": via_google, "cloudtrail": via_cloudtrail, "aws-cloudtrail": via_cloudtrail,
+           "entra_id": via_entra, "github": via_github}
 
 
 def run_with_connector_events(pack_id, monkeypatch):
@@ -48,7 +57,7 @@ def run_with_connector_events(pack_id, monkeypatch):
         if convert is None:  # a source with no connector (e.g. VPC flow): as shipped
             return original(line, service, now)
         event = convert(json.loads(line))
-        assert event["service"] in ("okta", "gworkspace", "cloudtrail")
+        assert event["service"] in ("okta", "gworkspace", "cloudtrail", "entra_id", "github")
         return {**event, "ts": event.get("ts") or now.isoformat(), "attrs": dict(event.get("attrs") or {})}
 
     original = pack_ci.sample_event
@@ -56,7 +65,7 @@ def run_with_connector_events(pack_id, monkeypatch):
     return pack, pack_ci.check_pack(pack, NOW)
 
 
-@pytest.mark.parametrize("pack_id", ["identity", "aws"])
+@pytest.mark.parametrize("pack_id", ["identity", "aws", "entra", "github"])
 def test_the_pack_handles_what_the_connector_pulls(pack_id, monkeypatch):
     pack, report = run_with_connector_events(pack_id, monkeypatch)
     covered = [s for s in pack.samples if s.service in CONVERT]

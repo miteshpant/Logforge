@@ -1,0 +1,74 @@
+title: GitHub two-factor requirement disabled
+id: github-2fa-requirement-disabled
+status: stable
+description: The organization stopped requiring two-factor authentication for its members.
+author: Logforge
+tags: [attack.defense_evasion, attack.t1556]
+logsource: {product: github, service: audit}
+detection:
+  selection: {service: github, action: org.disable_two_factor_requirement}
+  condition: selection
+fixtures:
+  true_positive: {service: github, action: org.disable_two_factor_requirement, org: acme}
+  true_negative: {service: github, action: org.enable_two_factor_requirement, org: acme}
+level: high
+---
+title: GitHub branch protection removed
+id: github-branch-protection-removed
+status: stable
+description: A branch protection rule was deleted, so the branch can take pushes without review.
+author: Logforge
+tags: [attack.defense_evasion, attack.t1562]
+logsource: {product: github, service: audit}
+detection:
+  selection: {service: github, action: protected_branch.destroy}
+  condition: selection
+fixtures:
+  true_positive: {service: github, action: protected_branch.destroy, repo: acme/api}
+  true_negative: {service: github, action: protected_branch.create, repo: acme/api}
+level: medium
+---
+title: GitHub repository made public
+id: github-repo-made-public
+status: stable
+description: A repository's visibility changed to public; its code and history are now readable by anyone.
+author: Logforge
+tags: [attack.exfiltration, attack.t1567.001]
+logsource: {product: github, service: audit}
+detection:
+  selection: {service: github, action: repo.access, visibility: public}
+  condition: selection
+fixtures:
+  true_positive: {service: github, action: repo.access, visibility: public, repo: acme/payroll}
+  true_negative: {service: github, action: repo.access, visibility: private, repo: acme/payroll}
+level: high
+---
+title: GitHub organization owner granted
+id: github-owner-granted
+status: stable
+description: A member was made an organization owner (admin).
+author: Logforge
+tags: [attack.privilege_escalation, attack.t1098]
+logsource: {product: github, service: audit}
+detection:
+  selection: {service: github, action: org.update_member, permission: admin}
+  condition: selection
+fixtures:
+  true_positive: {service: github, action: org.update_member, permission: admin, target_user: eve}
+  true_negative: {service: github, action: org.update_member, permission: read, target_user: eve}
+level: high
+---
+title: GitHub repository deleted
+id: github-repo-deleted
+status: stable
+description: A repository was deleted.
+author: Logforge
+tags: [attack.impact, attack.t1485]
+logsource: {product: github, service: audit}
+detection:
+  selection: {service: github, action: repo.destroy}
+  condition: selection
+fixtures:
+  true_positive: {service: github, action: repo.destroy, repo: acme/old-tools}
+  true_negative: {service: github, action: repo.archived, repo: acme/old-tools}
+level: medium

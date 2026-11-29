@@ -1,0 +1,3 @@
+name: GitHub security setting changes
+description: Changes to two-factor requirements, branch protection, visibility and owners, newest first.
+query: '| where service = "github" and attrs.action in ["org.disable_two_factor_requirement", "org.enable_two_factor_requirement", "protected_branch.destroy", "protected_branch.update", "repo.access", "org.update_member", "repo.destroy"] | fields ts, user_id, attrs.action, attrs.repo, attrs.target_user, attrs.visibility, src_ip | sort -ts'

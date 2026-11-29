@@ -101,12 +101,12 @@ def test_entra_reads_both_streams_and_pages():
     assert p1.more and len(p1.events) == 2
     signin, audit = p1.events
     assert (signin["user_id"], signin["attrs"]["outcome"], signin["attrs"]["country"]) == ("dana@acme.example", "success", "DE")
-    assert audit["msg"] == "Add member to role by admin@acme.example on eve@acme.example"
+    assert audit["attrs"]["summary"] == "Add member to role by admin@acme.example on eve@acme.example"
     assert p1.checkpoint["signIns"]["next"].endswith("$skiptoken=x")
     p2 = run(EntraId().fetch(c, p1.checkpoint))
     failed = [e for e in p2.events if e["attrs"]["event_type"] == "signIn"]
     assert len(failed) == 1 and failed[0]["attrs"]["outcome"] == "failure" and failed[0]["level"] == "warn"
-    assert "Invalid username or password" in failed[0]["msg"]
+    assert "Invalid username or password" in failed[0]["attrs"]["summary"]
     assert "next" not in p2.checkpoint["signIns"]
     # The audit stream already had its one event: not again.
     assert [e for e in p2.events if e["attrs"]["event_type"] == "directoryAudit"] == []

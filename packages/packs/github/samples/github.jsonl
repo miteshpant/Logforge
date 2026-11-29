@@ -1,0 +1,7 @@
+{"@timestamp":1763542800000,"_document_id":"g1","action":"org.disable_two_factor_requirement","actor":"mallory","actor_ip":"203.0.113.90","org":"acme","actor_location":{"country_code":"RO"}}
+{"@timestamp":1763542801000,"_document_id":"g2","action":"protected_branch.destroy","actor":"mallory","actor_ip":"203.0.113.90","org":"acme","repo":"acme/api","branch":"main"}
+{"@timestamp":1763542802000,"_document_id":"g3","action":"repo.access","actor":"mallory","actor_ip":"203.0.113.90","org":"acme","repo":"acme/payroll","visibility":"public","previous_visibility":"private"}
+{"@timestamp":1763542803000,"_document_id":"g4","action":"org.update_member","actor":"mallory","actor_ip":"203.0.113.90","org":"acme","user":"eve","permission":"admin","old_permission":"read"}
+{"@timestamp":1763542804000,"_document_id":"g5","action":"repo.destroy","actor":"mallory","actor_ip":"203.0.113.90","org":"acme","repo":"acme/old-tools"}
+{"@timestamp":1763542805000,"_document_id":"g6","action":"repo.create","actor":"dana","actor_ip":"198.51.100.4","org":"acme","repo":"acme/new-service","visibility":"private"}
+{"@timestamp":1763542806000,"_document_id":"g7","action":"repo.access","actor":"dana","actor_ip":"198.51.100.4","org":"acme","repo":"acme/docs","visibility":"private","previous_visibility":"public"}

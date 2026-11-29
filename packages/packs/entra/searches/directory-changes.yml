@@ -1,0 +1,3 @@
+name: Entra ID directory changes
+description: Every directory audit event in the window, newest first.
+query: '| where service = "entra_id" and attrs.ocsf.class_uid = 3001 | fields ts, user_id, attrs.event_type, attrs.target_user, attrs.outcome | sort -ts'

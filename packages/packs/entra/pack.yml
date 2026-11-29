@@ -1,0 +1,29 @@
+id: entra
+name: Microsoft Entra ID
+version: 1.0.0
+description: >
+  Microsoft Entra ID (Azure AD) sign-ins and directory audit events, as the
+  Entra ID connector pulls them from Microsoft Graph (one event per line),
+  mapped to OCSF Authentication and Account Change with flat fields:
+  event_type, outcome, login_failure, target_user. Rules for directory role
+  grants, new credentials on applications, consent to applications, risky
+  sign-ins and legacy-authentication sign-ins.
+sources:
+  - name: Microsoft Entra ID sign-ins and directory audits (Settings → Connectors → Microsoft Entra ID)
+    service: entra_id
+samples:
+  - file: samples/entra.jsonl
+    service: entra_id
+    pipeline: entra-graph
+    expect:
+      - contains: signIn
+        fields: {attrs.event_type: signIn, attrs.outcome: FAILURE, attrs.login_failure: "yes", user_id: dana@acme.example,
+                 src_ip: 203.0.113.60, attrs.ocsf.class_uid: 3002, level: warn}
+        min: 2
+      - contains: Add member to role
+        fields: {attrs.event_type: Add member to role, attrs.target_user: eve@acme.example, user_id: admin@acme.example,
+                 attrs.ocsf.class_uid: 3001, attrs.admin_role: Global Administrator}
+      - contains: Add service principal credentials
+        fields: {attrs.target_user: Payroll Sync, attrs.ocsf.class_uid: 3001}
+    rules: [entra-admin-role-granted, entra-app-credentials-added, entra-consent-to-app, entra-risky-sign-in,
+            entra-legacy-auth-sign-in]

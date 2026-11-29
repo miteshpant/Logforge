@@ -8,12 +8,18 @@ checked in CI on every change.
 
 ## The catalogue
 
+The [pull connectors](connectors.md) for Okta, Google Workspace, Entra ID,
+GitHub and CloudTrail send exactly what these packs take: install the pack
+and the connector's events are mapped and detected on.
+
 | Pack | Covers | Send logs with service | Pipelines | Rules | Searches | Dashboards |
 |---|---|---|---|---|---|---|
 | `linux` | Linux auth.log/secure, auditd, syslog | `auth`, `auditd`, `syslog` | 3 | 4 | 2 | 1 |
 | `web` | nginx and Apache access logs, nginx error log | `nginx`, `nginx-error`, `apache` | 2 | 3 | 2 | 1 |
 | `aws` | AWS CloudTrail and VPC Flow Logs (v2) | `cloudtrail`, `vpcflow` | 2 | 5 | 2 | 1 |
 | `identity` | Okta System Log and Google Workspace audit | `okta`, `gworkspace` | 2 | 5 | 2 | 1 |
+| `entra` | Microsoft Entra ID sign-ins and directory audits | `entra_id` | 1 | 5 | 2 | 1 |
+| `github` | GitHub organization audit log | `github` | 1 | 5 | 1 | 1 |
 | `windows` | Windows Security log and Sysmon (NXLog or Winlogbeat JSON) | `windows` | 1 | 5 | 2 | 1 |
 | `kubernetes` | Kubernetes audit log and CRI container logs | `k8s-audit`, `k8s-containers` | 2 | 5 | 2 | 1 |
 

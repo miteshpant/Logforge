@@ -27,6 +27,9 @@ upgrade.
 - **Helm on kind in CI**: install, ingest and query back, then a rolling
   upgrade under traffic with no acknowledged event lost; workers restart
   when their Kafka consumer stalls (`/health/consumers`).
+- **Content packs** `entra` (Microsoft Entra ID: role grants, app credentials,
+  consent, risky and legacy-auth sign-ins) and `github` (2FA requirement off,
+  branch protection removed, repos made public or deleted, owners granted).
 - **Syslog receiver** (`python -m syslog_receiver`, compose profile `syslog`,
   Helm `syslog.enabled`): RFC 3164/5424 over UDP, TCP and TLS, posted with an
   ingest key.

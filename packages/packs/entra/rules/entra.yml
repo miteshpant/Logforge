@@ -1,0 +1,88 @@
+title: Entra ID directory role granted
+id: entra-admin-role-granted
+status: stable
+description: A user, group or service principal was added to an Entra ID directory role (Global Administrator, Privileged Role Administrator ...).
+author: Logforge
+tags: [attack.privilege_escalation, attack.t1098.003]
+logsource: {product: entra_id, service: audit}
+detection:
+  selection:
+    service: entra_id
+    event_type: [Add member to role, Add eligible member to role]
+    outcome: SUCCESS
+  condition: selection
+fixtures:
+  true_positive: {service: entra_id, event_type: Add member to role, outcome: SUCCESS, target_user: eve@acme.example}
+  true_negative: {service: entra_id, event_type: Remove member from role, outcome: SUCCESS, target_user: eve@acme.example}
+level: high
+---
+title: Entra ID credentials added to an application
+id: entra-app-credentials-added
+status: stable
+description: A secret or certificate was added to an application or service principal, which lets whoever holds it sign in as that application.
+author: Logforge
+tags: [attack.persistence, attack.t1098.001]
+logsource: {product: entra_id, service: audit}
+detection:
+  selection:
+    service: entra_id
+    event_type: [Add service principal credentials, Update application – Certificates and secrets management]
+    outcome: SUCCESS
+  condition: selection
+fixtures:
+  true_positive: {service: entra_id, event_type: Add service principal credentials, outcome: SUCCESS}
+  true_negative: {service: entra_id, event_type: Remove service principal credentials, outcome: SUCCESS}
+level: medium
+---
+title: Entra ID consent to an application
+id: entra-consent-to-app
+status: stable
+description: A user or admin consented to an application's permissions; a common step in illicit-consent phishing.
+author: Logforge
+tags: [attack.credential_access, attack.t1528]
+logsource: {product: entra_id, service: audit}
+detection:
+  selection: {service: entra_id, event_type: Consent to application, outcome: SUCCESS}
+  condition: selection
+fixtures:
+  true_positive: {service: entra_id, event_type: Consent to application, outcome: SUCCESS}
+  true_negative: {service: entra_id, event_type: Revoke consent, outcome: SUCCESS}
+level: medium
+---
+title: Entra ID risky sign-in succeeded
+id: entra-risky-sign-in
+status: stable
+description: A sign-in Entra ID Protection rated medium or high risk succeeded.
+author: Logforge
+tags: [attack.initial_access, attack.t1078.004]
+logsource: {product: entra_id, service: signin}
+detection:
+  selection:
+    service: entra_id
+    event_type: signIn
+    outcome: SUCCESS
+    risk_level: [medium, high]
+  condition: selection
+fixtures:
+  true_positive: {service: entra_id, event_type: signIn, outcome: SUCCESS, risk_level: high}
+  true_negative: {service: entra_id, event_type: signIn, outcome: SUCCESS, risk_level: none}
+level: high
+---
+title: Entra ID sign-in with legacy authentication
+id: entra-legacy-auth-sign-in
+status: stable
+description: A successful sign-in through a legacy protocol (IMAP, POP, SMTP, Exchange ActiveSync, other clients), which can't enforce MFA.
+author: Logforge
+tags: [attack.defense_evasion, attack.t1078.004]
+logsource: {product: entra_id, service: signin}
+detection:
+  selection:
+    service: entra_id
+    event_type: signIn
+    outcome: SUCCESS
+    client_app: [IMAP4, POP3, Authenticated SMTP, Exchange ActiveSync, Other clients, Exchange Web Services, MAPI Over HTTP]
+  condition: selection
+fixtures:
+  true_positive: {service: entra_id, event_type: signIn, outcome: SUCCESS, client_app: IMAP4}
+  true_negative: {service: entra_id, event_type: signIn, outcome: SUCCESS, client_app: Browser}
+level: medium

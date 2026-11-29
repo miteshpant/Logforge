@@ -121,10 +121,12 @@ class GitHubAudit(Connector):
         ts = datetime.fromtimestamp(int(e.get("@timestamp") or 0) / 1000, tz=timezone.utc).isoformat()
         return {
             "ts": ts, "service": "github", "host": "github", "level": "info",
-            "msg": f"{e.get('action', 'audit')} by {e.get('actor', 'unknown')}" + (f" on {e['repo']}" if e.get("repo") else ""),
+            "msg": json.dumps(e, separators=(",", ":"), default=str),  # for the github pack
             "user_id": e.get("actor") or "", "src_ip": e.get("actor_ip") or "",
             "attrs": {"source": "github_audit", "action": e.get("action"), "org": e.get("org"),
-                      "repo": e.get("repo"), "country": _get(e, "actor_location.country_code"), "github": e},
+                      "repo": e.get("repo"), "country": _get(e, "actor_location.country_code"),
+                      "summary": f"{e.get('action', 'audit')} by {e.get('actor', 'unknown')}"
+                                 + (f" on {e['repo']}" if e.get("repo") else "")},
         }
 
 

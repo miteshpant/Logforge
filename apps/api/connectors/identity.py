@@ -84,14 +84,15 @@ class EntraId(Connector):
         return {
             "ts": e.get("createdDateTime"), "service": "entra_id", "host": "entra_id",
             "level": "info" if ok else "warn",
-            "msg": f"Sign-in {'succeeded' if ok else 'failed'} for {user} to {e.get('appDisplayName') or 'an app'}"
-                   + ("" if ok else f": {_get(e, 'status.failureReason') or code}"),
+            "msg": json.dumps(e, separators=(",", ":"), default=str),  # for the entra pack
             "user_id": user, "src_ip": e.get("ipAddress") or "",
             "attrs": {"source": "entra_id", "event_type": "signIn", "outcome": "success" if ok else "failure",
                       "outcome_reason": _get(e, "status.failureReason"), "error_code": code,
                       "country": _get(e, "location.countryOrRegion"), "app": e.get("appDisplayName"),
                       "client_app": e.get("clientAppUsed"), "risk_level": e.get("riskLevelDuringSignIn"),
-                      "conditional_access": e.get("conditionalAccessStatus"), "entra": e},
+                      "conditional_access": e.get("conditionalAccessStatus"),
+                      "summary": f"Sign-in {'succeeded' if ok else 'failed'} for {user} to {e.get('appDisplayName') or 'an app'}"
+                                 + ("" if ok else f": {_get(e, 'status.failureReason') or code}")},
         }
 
     @staticmethod
@@ -102,12 +103,13 @@ class EntraId(Connector):
         return {
             "ts": e.get("activityDateTime"), "service": "entra_id", "host": "entra_id",
             "level": "info" if ok else "warn",
-            "msg": f"{e.get('activityDisplayName') or 'Directory change'} by {actor}"
-                   + (f" on {', '.join(t for t in targets if t)}" if any(targets) else ""),
+            "msg": json.dumps(e, separators=(",", ":"), default=str),  # for the entra pack
             "user_id": actor if "@" in actor else "", "src_ip": _get(e, "initiatedBy.user.ipAddress") or "",
             "attrs": {"source": "entra_id", "event_type": "directoryAudit", "action": e.get("activityDisplayName"),
                       "category": e.get("category"), "outcome": "success" if ok else "failure",
-                      "outcome_reason": e.get("resultReason"), "entra": e},
+                      "outcome_reason": e.get("resultReason"),
+                      "summary": f"{e.get('activityDisplayName') or 'Directory change'} by {actor}"
+                                 + (f" on {', '.join(t for t in targets if t)}" if any(targets) else "")},
         }
 
 

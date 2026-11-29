@@ -23,13 +23,13 @@ the ingest meter). Settings → **Connectors**, or `/v1/connectors`.
   only once the broker holds the page: a crash in between re-reads that
   page instead of skipping it (at least once).
 - Events carry the user, source IP, outcome and country in their usual
-  fields. Where a [content pack](packs.md) covers the source, the connector
-  sends what the pack's pipeline expects: the raw event in `msg` under the
-  pack's service (`okta` and `gworkspace` for the *identity* pack,
-  `cloudtrail` for *aws*), and the pack maps it to OCSF and runs its rules.
-  `tests/test_connector_packs.py` runs each pack's own checks on connector
-  output. Entra ID and GitHub events (no pack yet) keep a readable `msg` and
-  the whole event under `attrs`.
+  fields. Each connector sends what its [content pack](packs.md)'s pipeline
+  expects: the raw event in `msg`, under the pack's service (`okta` and
+  `gworkspace` for the *identity* pack, `cloudtrail` for *aws*, `entra_id`
+  for *entra*, `github` for *github*). Install the pack and it maps events to
+  OCSF and runs its rules; `tests/test_connector_packs.py` runs each pack's
+  own checks on connector output. Until a pack rewrites `msg`, a readable
+  one-line summary is in `attrs.summary`.
 - Pulled events count towards ingest volume like any other.
 
 Entra ID and Google Workspace read several streams, each with its own

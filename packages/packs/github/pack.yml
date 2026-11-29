@@ -1,0 +1,27 @@
+id: github
+name: GitHub organization audit log
+version: 1.0.0
+description: >
+  GitHub organization audit log events (as the GitHub audit connector pulls
+  them, or GitHub's audit log streaming, one event per line) mapped to OCSF
+  API Activity and Account Change with flat fields: action, repo, org,
+  target_user, visibility. Rules for two-factor requirement turned off,
+  branch protection removed, repositories made public or deleted, owner role
+  granted, and audit log streaming removed.
+sources:
+  - name: GitHub organization audit log (Settings → Connectors → GitHub audit log)
+    service: github
+samples:
+  - file: samples/github.jsonl
+    service: github
+    pipeline: github-audit
+    expect:
+      - contains: org.disable_two_factor_requirement
+        fields: {attrs.action: org.disable_two_factor_requirement, user_id: mallory, attrs.org: acme,
+                 attrs.ocsf.class_uid: 6003, level: warn}
+      - contains: repo.access
+        fields: {attrs.action: repo.access, attrs.repo: acme/payroll, attrs.visibility: public}
+      - contains: org.update_member
+        fields: {attrs.target_user: eve, attrs.permission: admin, attrs.ocsf.class_uid: 3001}
+    rules: [github-2fa-requirement-disabled, github-branch-protection-removed, github-repo-made-public,
+            github-owner-granted, github-repo-deleted]
