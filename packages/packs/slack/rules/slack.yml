@@ -1,0 +1,160 @@
+title: Slack anomalous session
+id: slack-anomaly
+status: stable
+description: Slack's anomaly detection flagged a session (Tor exit node, unexpected client, unexpected ASN or address, scraping). The account may be in someone else's hands.
+author: Logforge
+tags: [attack.initial_access, attack.t1078.004]
+falsepositives:
+  - Users on a new VPN or travelling (reason ip_address or asn); tor and unexpected_scraping rarely are
+logsource: {product: slack, service: audit}
+detection:
+  selection:
+    service: slack
+    action: anomaly
+  condition: selection
+fixtures:
+  true_positive: {service: slack, action: anomaly, anomaly_reason: tor, actor_email: henry.ward@example.com}
+  true_negative: {service: slack, action: user_login, actor_email: henry.ward@example.com}
+level: high
+---
+title: Slack file shared through a public link
+id: slack-public-link-created
+status: stable
+description: A public link was created for a file, so anyone with the URL can download it without signing in to Slack.
+author: Logforge
+tags: [attack.exfiltration, attack.t1567]
+falsepositives:
+  - Marketing material shared on purpose; restrict public links in the admin settings if the business allows
+logsource: {product: slack, service: audit}
+detection:
+  selection:
+    service: slack
+    action: file_public_link_created
+  condition: selection
+fixtures:
+  true_positive: {service: slack, action: file_public_link_created, file_name: payroll-2026-11.xlsx}
+  true_negative: {service: slack, action: file_public_link_revoked, file_name: payroll-2026-11.xlsx}
+level: medium
+---
+title: Slack app installed without directory approval
+id: slack-app-installed
+status: stable
+description: An app that isn't approved in the org's app directory was installed or given more scopes. Its token reads whatever the scopes allow (files, history, emails).
+author: Logforge
+tags: [attack.credential_access, attack.t1528]
+falsepositives:
+  - Admins installing an app they are about to approve
+logsource: {product: slack, service: audit}
+detection:
+  selection:
+    service: slack
+    action: [app_installed, app_scopes_expanded, app_resources_added]
+    app_approved: "false"
+  condition: selection
+fixtures:
+  true_positive: {service: slack, action: app_installed, app_name: Drive Sync Helper, app_approved: "false"}
+  true_negative: {service: slack, action: app_installed, app_name: Drive Sync Helper, app_approved: "true"}
+level: medium
+---
+title: Slack admin or owner role granted
+id: slack-admin-role-granted
+status: stable
+description: A user was made a workspace or org admin or owner.
+author: Logforge
+tags: [attack.privilege_escalation, attack.t1098.003]
+falsepositives:
+  - Planned changes to the admin team
+logsource: {product: slack, service: audit}
+detection:
+  selection:
+    service: slack
+    action: [role_change_to_admin, role_change_to_owner]
+  condition: selection
+fixtures:
+  true_positive: {service: slack, action: role_change_to_admin, target_user: isla.hughes@example.com}
+  true_negative: {service: slack, action: role_change_to_user, target_user: isla.hughes@example.com}
+level: high
+---
+title: Slack sign-in failed
+id: slack-login-failed
+name: slack_login_failed
+generate: false
+status: stable
+description: Building block for the brute-force correlation. A Slack sign-in failed.
+author: Logforge
+tags: [attack.credential_access, attack.t1110]
+falsepositives:
+  - Mistyped passwords; on its own this is context only
+logsource: {product: slack, service: audit}
+detection:
+  selection:
+    service: slack
+    action: user_login_failed
+  condition: selection
+fixtures:
+  true_positive: {service: slack, action: user_login_failed, actor_email: henry.ward@example.com, src_ip: 203.0.113.150}
+  true_negative: {service: slack, action: user_login, actor_email: henry.ward@example.com, src_ip: 203.0.113.150}
+level: low
+---
+title: Slack sign-in brute force
+id: slack-login-brute-force
+status: stable
+description: Five or more failed Slack sign-ins from one address within 10 minutes.
+author: Logforge
+tags: [attack.credential_access, attack.t1110]
+falsepositives:
+  - A misconfigured client retrying old credentials
+correlation:
+  type: event_count
+  rules: [slack_login_failed]
+  group-by: [src_ip]
+  timespan: 10m
+  condition: {gte: 5}
+fixtures:
+  true_positive_batch:
+    - {repeat: 5, every: 10s, event: {service: slack, action: user_login_failed, actor_email: henry.ward@example.com, src_ip: 203.0.113.150}}
+  true_negative_batch:
+    - {repeat: 4, every: 10s, event: {service: slack, action: user_login_failed, actor_email: henry.ward@example.com, src_ip: 203.0.113.150}}
+level: medium
+---
+title: Slack file downloaded
+id: slack-file-downloaded
+name: slack_file_downloaded
+generate: false
+status: stable
+description: Building block for the bulk-download correlation. A file was downloaded from Slack.
+author: Logforge
+tags: [attack.collection, attack.t1213]
+falsepositives:
+  - Everyday work; on its own this is context only
+logsource: {product: slack, service: audit}
+detection:
+  selection:
+    service: slack
+    action: file_downloaded
+  condition: selection
+fixtures:
+  true_positive: {service: slack, action: file_downloaded, file_name: Q4-board-deck.pdf, actor_email: henry.ward@example.com}
+  true_negative: {service: slack, action: file_uploaded, file_name: Q4-board-deck.pdf, actor_email: henry.ward@example.com}
+level: low
+---
+title: Slack bulk file download
+id: slack-bulk-file-download
+status: stable
+description: Twenty-five or more files downloaded by one user within 10 minutes, as a scraping tool or someone collecting data before leaving does.
+author: Logforge
+tags: [attack.collection, attack.t1213]
+falsepositives:
+  - Exports for audits or migrations
+correlation:
+  type: event_count
+  rules: [slack_file_downloaded]
+  group-by: [user_id]
+  timespan: 10m
+  condition: {gte: 25}
+fixtures:
+  true_positive_batch:
+    - {repeat: 25, every: 5s, event: {service: slack, action: file_downloaded, file_name: Q4-board-deck.pdf, user_id: henry.ward@example.com}}
+  true_negative_batch:
+    - {repeat: 10, every: 5s, event: {service: slack, action: file_downloaded, file_name: Q4-board-deck.pdf, user_id: henry.ward@example.com}}
+level: medium

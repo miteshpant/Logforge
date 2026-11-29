@@ -42,3 +42,14 @@ def test_the_recorded_model_meets_its_floor():
     floor = BASELINE.get("model") or {}
     if floor:
         assert result["parse_rate"] >= floor["parse_rate"] and result["value_recall"] >= floor["value_recall"]
+
+
+def test_json_held_in_a_string_field_is_parsed_too():
+    from ai.pipeline_draft import heuristic
+
+    lines = ['{"action": "user_update", "username": "ops", "description": "{\\"role\\": \\"Owner\\", \\"ip\\": \\"198.51.100.4\\"}"}',
+             '{"action": "bypass_create", "username": "ops", "description": "{\\"user\\": \\"dana\\", \\"count\\": 1}"}']
+    draft = heuristic(lines, "duo")
+    assert {"json": {"field": "attrs.description", "target": "attrs.description_json"}, "ignore_failure": True} \
+        in draft.pipeline["processors"]
+    assert draft.report["fields"]["attrs.description_json.role"] == "Owner"

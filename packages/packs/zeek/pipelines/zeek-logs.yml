@@ -1,0 +1,133 @@
+# Zeek logs as JSON (LogAscii::use_json=T), one object per line: conn, dns,
+# http, notice and ssl. The log is taken from `_path` when the shipper or the
+# json-streaming-logs package adds it, else from the fields the line has.
+# The connection keys contain dots ("id.orig_h"), which no field path
+# reaches, so they are read from the raw line by regex; attrs.z is the
+# parsed line.
+name: zeek-logs
+description: Zeek conn, dns, http, notice and ssl logs (JSON)
+routing: {services: [zeek, bro, zeek_conn, zeek_dns, zeek_http, zeek_notice, zeek_ssl]}
+processors:
+  - regex: {field: msg, pattern: '"id\.orig_h": ?"(?P<orig_h>[^"]*)"'}
+    ignore_failure: true
+  - regex: {field: msg, pattern: '"id\.orig_p": ?(?P<orig_p>\d+)'}
+    ignore_failure: true
+  - regex: {field: msg, pattern: '"id\.resp_h": ?"(?P<resp_h>[^"]*)"'}
+    ignore_failure: true
+  - regex: {field: msg, pattern: '"id\.resp_p": ?(?P<resp_p>\d+)'}
+    ignore_failure: true
+  - json: {field: msg, target: attrs.z}
+  - date: {field: attrs.z.ts, formats: [UNIX, ISO8601]}
+    ignore_failure: true
+  - script:
+      source: |
+        attrs.log_type = attrs.z._path or ('notice' if exists('attrs.z.note') else ('dns' if exists('attrs.z.qtype_name') or exists('attrs.z.rcode_name') else ('http' if exists('attrs.z.method') or exists('attrs.z.status_code') else ('ssl' if exists('attrs.z.cipher') or exists('attrs.z.validation_status') else ('conn' if exists('attrs.z.conn_state') else None)))))
+        attrs.uid = attrs.z.uid
+        src_ip = attrs.orig_h or attrs.z.src
+        attrs.src_port = int(attrs.orig_p) if attrs.orig_p else None
+        attrs.dst_ip = attrs.resp_h or attrs.z.dst
+        attrs.dst_port = int(attrs.resp_p) if attrs.resp_p else attrs.z.p
+        attrs.protocol = attrs.z.proto or ('tcp' if attrs.log_type in ['http', 'ssl'] else None)
+        attrs.sensor = attrs.z.peer_descr
+        service = 'zeek'
+        attrs.ocsf.metadata.product.name = 'Zeek'
+        attrs.ocsf.metadata.uid = attrs.z.uid
+        attrs.ocsf.src_endpoint.ip = src_ip
+        attrs.ocsf.src_endpoint.port = attrs.src_port
+        attrs.ocsf.dst_endpoint.ip = attrs.dst_ip
+        attrs.ocsf.dst_endpoint.port = attrs.dst_port
+  - if: "attrs.log_type in ['conn', 'ssl']"
+    script:
+      source: |
+        attrs.zeek_service = attrs.z.service
+        attrs.duration = attrs.z.duration
+        attrs.bytes_out = attrs.z.orig_bytes
+        attrs.bytes_in = attrs.z.resp_bytes
+        attrs.bytes = (attrs.z.orig_bytes or 0) + (attrs.z.resp_bytes or 0) if attrs.log_type == 'conn' else None
+        attrs.conn_state = attrs.z.conn_state
+        attrs.local_orig = attrs.z.local_orig
+        attrs.local_resp = attrs.z.local_resp
+        attrs.direction = None if attrs.log_type != 'conn' else ('outbound' if attrs.local_orig and not attrs.local_resp else ('inbound' if attrs.local_resp and not attrs.local_orig else ('internal' if attrs.local_orig else 'external')))
+        attrs.tls_version = attrs.z.version if attrs.log_type == 'ssl' else None
+        attrs.cipher = attrs.z.cipher
+        attrs.server_name = attrs.z.server_name
+        attrs.validation_status = attrs.z.validation_status
+        msg = attrs.log_type + ' ' + str(src_ip) + ':' + str(attrs.src_port) + ' -> ' + str(attrs.dst_ip) + ':' + str(attrs.dst_port) + '/' + str(attrs.protocol) + (' ' + attrs.zeek_service if attrs.zeek_service else '') + (' ' + attrs.conn_state if attrs.conn_state else '') + (' ' + attrs.tls_version + ' ' + str(attrs.server_name) + ' (' + str(attrs.validation_status) + ')' if attrs.tls_version else '')
+        attrs.ocsf.class_uid = 4001
+        attrs.ocsf.class_name = 'Network Activity'
+        attrs.ocsf.category_uid = 4
+        attrs.ocsf.activity_id = 6
+        attrs.ocsf.connection_info.protocol_name = attrs.protocol
+        attrs.ocsf.connection_info.direction = attrs.direction
+        attrs.ocsf.traffic.bytes_out = attrs.bytes_out
+        attrs.ocsf.traffic.bytes_in = attrs.bytes_in
+        attrs.ocsf.traffic.bytes = attrs.bytes
+        attrs.ocsf.duration = int(attrs.duration * 1000) if attrs.duration else None
+        attrs.ocsf.tls.version = attrs.tls_version
+        attrs.ocsf.tls.sni = attrs.server_name
+  - if: "attrs.log_type == 'dns'"
+    script:
+      source: |
+        attrs.query = attrs.z.query
+        attrs.qtype = attrs.z.qtype_name
+        attrs.rcode = attrs.z.rcode_name
+        attrs.answers = attrs.z.answers
+        level = 'info'
+        msg = 'dns ' + str(src_ip) + ' ' + str(attrs.qtype) + ' ' + str(attrs.query) + ' ' + (attrs.rcode or 'no response')
+        attrs.ocsf.class_uid = 4003
+        attrs.ocsf.class_name = 'DNS Activity'
+        attrs.ocsf.category_uid = 4
+        attrs.ocsf.activity_id = 6
+        attrs.ocsf.query.hostname = attrs.query
+        attrs.ocsf.query.type = attrs.qtype
+        attrs.ocsf.rcode = attrs.rcode
+        attrs.ocsf.rcode_id = attrs.z.rcode
+        attrs.ocsf.connection_info.protocol_name = attrs.protocol
+  - regex:
+      field: attrs.z.uri
+      patterns: ['^(?P<url_path>[^?#]*)']
+    if: "attrs.log_type == 'http' and exists('attrs.z.uri')"
+    ignore_failure: true
+  - if: "attrs.log_type == 'http'"
+    script:
+      source: |
+        attrs.method = attrs.z.method
+        attrs.http_host = attrs.z.host
+        attrs.uri = attrs.z.uri
+        attrs.url_path = attrs.url_path or '/'
+        attrs.status_code = attrs.z.status_code
+        attrs.user_agent = attrs.z.user_agent
+        attrs.request_bytes = attrs.z.request_body_len
+        attrs.response_bytes = attrs.z.response_body_len
+        attrs.mime_types = attrs.z.resp_mime_types
+        msg = 'http ' + str(src_ip) + ' ' + str(attrs.method) + ' ' + str(attrs.http_host) + str(attrs.uri) + ' ' + str(attrs.status_code)
+        attrs.ocsf.class_uid = 4002
+        attrs.ocsf.class_name = 'HTTP Activity'
+        attrs.ocsf.category_uid = 4
+        attrs.ocsf.activity_id = 3 if attrs.method == 'GET' else (6 if attrs.method == 'POST' else (7 if attrs.method == 'PUT' else 99))
+        attrs.ocsf.http_request.http_method = attrs.method
+        attrs.ocsf.http_request.url.hostname = attrs.http_host
+        attrs.ocsf.http_request.url.path = attrs.url_path
+        attrs.ocsf.http_request.url.url_string = str(attrs.http_host) + str(attrs.uri)
+        attrs.ocsf.http_request.user_agent = attrs.user_agent
+        attrs.ocsf.http_response.code = attrs.status_code
+  - if: "attrs.log_type == 'notice'"
+    script:
+      source: |
+        attrs.note = attrs.z.note
+        attrs.notice_msg = attrs.z.msg
+        attrs.sub = attrs.z.sub
+        attrs.actions = attrs.z.actions
+        level = 'warn'
+        msg = 'notice ' + str(attrs.note) + ': ' + str(attrs.notice_msg)
+        attrs.ocsf.class_uid = 2004
+        attrs.ocsf.class_name = 'Detection Finding'
+        attrs.ocsf.category_uid = 2
+        attrs.ocsf.activity_id = 1
+        attrs.ocsf.finding_info.uid = str(attrs.note) + '@' + str(attrs.z.ts) + ('/' + attrs.z.uid if attrs.z.uid else '')
+        attrs.ocsf.finding_info.title = attrs.note
+        attrs.ocsf.finding_info.desc = attrs.notice_msg
+        attrs.ocsf.finding_info.types = ['Zeek notice']
+        attrs.ocsf.severity_id = 4 if attrs.note in ['SSH::Password_Guessing', 'Scan::Port_Scan', 'Scan::Address_Scan'] else 2
+  - remove: {field: [attrs.z, attrs.orig_h, attrs.orig_p, attrs.resp_h, attrs.resp_p], ignore_missing: true}
+  - compact: {field: attrs}

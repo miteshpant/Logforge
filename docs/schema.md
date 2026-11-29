@@ -220,10 +220,15 @@ left out.
 | 2004 Detection Finding | time, finding_info.uid, finding_info.title, severity_id |
 | 3001 Account Change | time, actor.user.name, user.name, status, activity_name |
 | 3002 Authentication | time, user.name (who signed in), status, status_id, activity_id (1 Logon, 2 Logoff), src_endpoint.ip |
+| 3004 Entity Management | time, actor.user.name, entity.name, entity.type, activity_name |
 | 3006 Group Management | time, actor.user.name, user.name, activity_name |
 | 4001 Network Activity | time, src_endpoint.ip, dst_endpoint.ip, dst_endpoint.port, connection_info.protocol_name |
 | 4002 HTTP Activity | time, src_endpoint.ip, http_request.http_method, http_request.url.path, http_response.code |
+| 4003 DNS Activity | time, src_endpoint.ip, dst_endpoint.ip, query.hostname, query.type |
+| 4009 Email Activity | time, email.from, email.to, email.subject, email.message_uid, src_endpoint.ip |
+| 4012 Email URL Activity | time, email_uid, url.url_string, disposition |
 | 6003 API Activity | time, actor.user.name, api.operation, src_endpoint.ip, status |
+| 6006 File Hosting Activity | time, actor.user.name, file.name, src_endpoint.ip, activity_name |
 
 Results on the shipped packs' samples (2026-11-29):
 
@@ -238,6 +243,10 @@ Results on the shipped packs' samples (2026-11-29):
 | linux | Authentication, Process, File System Activity (syslog: none) | 98.4%: one file read by a system process has no login user |
 | m365 | Authentication, API Activity | 100% |
 | web | HTTP Activity (error log: none) | 100% |
+| zeek, suricata, fortinet | Network, DNS, HTTP Activity, Detection Finding, Authentication | 100% |
+| cisco-asa | Network Activity, Authentication, Detection Finding | 97%: AAA success (113004) carries no client address; ICMP has no port |
+| duo, proofpoint, slack | Authentication, Account Change, Email and Email URL Activity, API and File Hosting Activity, Group Management | 100% |
+| pingone | Authentication, Account Change, Entity Management | 98.5%: admin-console access checks carry no client address |
 | windows | Authentication, Group Management, Process, Network, Event Log Activity | 100% |
 
 The first measurement found 63% to 91% on six packs. The fixes:

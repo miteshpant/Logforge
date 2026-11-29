@@ -1,0 +1,3 @@
+name: Suricata DNS queries by name
+description: The names local clients asked for, with how many clients asked and the answers' response codes.
+query: '| where service = "suricata" and attrs.event_type = "dns" | stats count() as records, dc(src_ip) as clients, values(attrs.rcode) as rcodes by attrs.query, attrs.qtype | sort -records'

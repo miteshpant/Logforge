@@ -1,0 +1,123 @@
+title: Suricata malware or command-and-control alert
+id: suricata-malware-c2-alert
+status: stable
+description: A Suricata signature for malware or command-and-control traffic fired (ET MALWARE, ET CNC, or the trojan and C2 classifications), whether the sensor blocked it or not.
+author: Logforge
+tags: [attack.command_and_control, attack.t1071]
+logsource: {product: suricata, service: alert}
+detection:
+  selection:
+    service: suricata
+    event_type: alert
+  category:
+    alert_category: [A Network Trojan was detected, Malware Command and Control Activity Detected]
+  signature:
+    signature|startswith: [ET MALWARE, ET CNC, ETPRO MALWARE]
+  condition: selection and (category or signature)
+fixtures:
+  true_positive: {service: suricata, event_type: alert, signature: ET MALWARE Cobalt Strike Beacon Observed,
+                  alert_category: A Network Trojan was detected}
+  true_negative: {service: suricata, event_type: alert, signature: ET SCAN Potential SSH Scan,
+                  alert_category: Attempted Information Leak}
+level: high
+---
+title: Suricata exploit attempt not blocked
+id: suricata-exploit-not-blocked
+status: stable
+description: A Suricata exploit signature (ET EXPLOIT, or a privilege-gain classification) fired and the sensor only alerted, so the request reached its target.
+author: Logforge
+tags: [attack.initial_access, attack.t1190]
+logsource: {product: suricata, service: alert}
+detection:
+  selection:
+    service: suricata
+    event_type: alert
+    alert_action: allowed
+  category:
+    alert_category: [Attempted Administrator Privilege Gain, Attempted User Privilege Gain, Web Application Attack]
+  signature:
+    signature|startswith: ET EXPLOIT
+  condition: selection and (category or signature)
+fixtures:
+  true_positive: {service: suricata, event_type: alert, alert_action: allowed,
+                  signature: ET EXPLOIT Apache log4j RCE Attempt (http ldap) (CVE-2021-44228),
+                  alert_category: Attempted Administrator Privilege Gain}
+  true_negative: {service: suricata, event_type: alert, alert_action: blocked,
+                  signature: ET EXPLOIT Apache log4j RCE Attempt (http ldap) (CVE-2021-44228),
+                  alert_category: Attempted Administrator Privilege Gain}
+level: high
+---
+title: Suricata network scan detected
+id: suricata-scan-detected
+status: stable
+description: A Suricata scan signature (ET SCAN) fired for a host probing services, such as an SSH, SMB or port scan.
+author: Logforge
+tags: [attack.discovery, attack.t1046]
+logsource: {product: suricata, service: alert}
+detection:
+  selection:
+    service: suricata
+    event_type: alert
+    signature|startswith: [ET SCAN, GPL SCAN]
+  condition: selection
+fixtures:
+  true_positive: {service: suricata, event_type: alert, signature: ET SCAN Potential SSH Scan}
+  true_negative: {service: suricata, event_type: alert, signature: ET INFO Executable Download from dotted-quad Host}
+level: medium
+---
+title: Suricata executable downloaded from a bare IP address
+id: suricata-exe-download-from-ip
+status: stable
+description: An HTTP transaction fetched an executable or script (.exe, .dll, .ps1, .hta, .scr, .bat) from a server named only by IP address, typical of a stager fetching its payload.
+author: Logforge
+tags: [attack.command_and_control, attack.t1105]
+logsource: {product: suricata, service: http}
+detection:
+  selection:
+    service: suricata
+    event_type: http
+    http_host|re: '^\d{1,3}(\.\d{1,3}){3}(:\d+)?$'
+    url_path|endswith: [.exe, .dll, .ps1, .hta, .scr, .bat]
+  condition: selection
+fixtures:
+  true_positive: {service: suricata, event_type: http, http_host: 203.0.113.80, url_path: /dl/update.exe}
+  true_negative: {service: suricata, event_type: http, http_host: www.example.com, url_path: /index.html}
+level: high
+---
+title: Suricata DNS query with a long encoded label
+id: suricata-dns-long-label
+status: stable
+description: A DNS query whose first label is 40 or more letters and digits, the shape of data encoded into names by DNS tunnelling tools (iodine, dnscat2, Cobalt Strike DNS beacons).
+author: Logforge
+tags: [attack.command_and_control, attack.t1071.004]
+logsource: {product: suricata, service: dns}
+detection:
+  selection:
+    service: suricata
+    event_type: dns
+    dns_type: query
+    query|re: '^[a-z0-9]{40,}\.'
+  condition: selection
+fixtures:
+  true_positive: {service: suricata, event_type: dns, dns_type: query,
+                  query: mzxw6ytboi4dsnzqgaztkmrqgu3donbvgyzdsnzzhe2tmnrz.t.exfil.example.net}
+  true_negative: {service: suricata, event_type: dns, dns_type: query, query: www.example.com}
+level: medium
+---
+title: Suricata TLS to a server with a self-signed certificate
+id: suricata-tls-self-signed
+status: stable
+description: A TLS session to a server whose certificate names itself as issuer (subject equals issuer), common for command-and-control servers and rare for public services.
+author: Logforge
+tags: [attack.command_and_control, attack.t1573.002]
+logsource: {product: suricata, service: tls}
+detection:
+  selection:
+    service: suricata
+    event_type: tls
+    tls_self_signed: true
+  condition: selection
+fixtures:
+  true_positive: {service: suricata, event_type: tls, tls_self_signed: true, server_name: update.example.net}
+  true_negative: {service: suricata, event_type: tls, tls_self_signed: false, server_name: www.example.com}
+level: medium

@@ -1,0 +1,24 @@
+name: FortiGate firewalls
+description: Traffic, UTM detections and VPN and admin logins from FortiGate firewalls (fortinet pack)
+panels:
+  - name: Sessions
+    type: metric
+    query: '| where service = "fortinet" and attrs.log_type = "traffic" | stats count() as sessions'
+  - name: UTM detections
+    type: metric
+    query: '| where service = "fortinet" and attrs.log_type = "utm" | stats count() as detections'
+  - name: Failed logins
+    type: metric
+    query: '| where service = "fortinet" and attrs.log_type = "event" and attrs.outcome = "failure" | stats count() as failures'
+  - name: Traffic by action
+    type: bar_chart
+    query: '| where service = "fortinet" and attrs.log_type = "traffic" | stats count() as sessions by attrs.action | sort -sessions'
+  - name: UTM detections over time by type
+    type: line_chart
+    query: '| where service = "fortinet" and attrs.log_type = "utm" | timechart count() by attrs.subtype'
+  - name: Top UTM detections
+    type: table
+    query: '| where service = "fortinet" and attrs.log_type = "utm" | stats count() as hits, values(attrs.action) as actions by attrs.subtype, attrs.attack, attrs.virus, attrs.url_category | sort -hits | head 15'
+  - name: VPN and admin logins
+    type: table
+    query: '| where service = "fortinet" and attrs.log_type = "event" | stats count() as logins by user_id, src_ip, attrs.subtype, attrs.outcome | sort -logins'

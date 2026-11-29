@@ -22,6 +22,7 @@ records the error in attrs.parse_error instead of dead-lettering the event.
 from __future__ import annotations
 
 import copy
+import json
 import csv
 import io
 import re
@@ -254,10 +255,31 @@ def _with_date(processors: list[dict[str, Any]], report: dict[str, Any]) -> list
     return processors + [{"date": {"field": best[0], "formats": [best[1]]}, "ignore_failure": True}]
 
 
+def _with_nested_json(processors: list[dict[str, Any]], report: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """Fields whose value is itself a JSON object in a string (Duo's `description`, many webhooks'
+    `payload`), parsed beside the string: their values are otherwise out of reach of a query."""
+    nested = []
+    for name, value in report["fields"].items():
+        if isinstance(value, str) and value.startswith("{") and value.endswith("}") and name.startswith("attrs."):
+            try:
+                if isinstance(json.loads(value), dict):
+                    nested.append(name)
+            except ValueError:
+                continue
+    if not nested:
+        return None
+    return processors + [{"json": {"field": name, "target": f"{name}_json"}, "ignore_failure": True}
+                         for name in nested[:10]]
+
+
 def _finish(label: str, processors: list[dict[str, Any]], samples: list[str], service: str) -> Draft:
     definition = {"name": "draft", "description": f"Parses {label}", "processors": processors,
                   "on_failure": copy.deepcopy(KEEP_ON_FAILURE)}
     report = validate(definition, samples, service)
+    nested = _with_nested_json(processors, report)
+    if nested:
+        processors = definition["processors"] = nested
+        report = validate(definition, samples, service)
     dated = _with_date(processors, report)
     if dated:
         definition["processors"] = dated

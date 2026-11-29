@@ -1,0 +1,14 @@
+name: Slack bulk file downloads
+description: >
+  Alert template. Twenty-five or more Slack file downloads by one user in
+  15 minutes; people reading files rarely reach that, scrapers and
+  departing employees do. Raise it if exports for audits trip it. Enable
+  it and add a channel.
+query: '| where service = "slack" and attrs.action = "file_downloaded" | stats count() as downloads, dc(attrs.file_id) as files, dc(src_ip) as sources by user_id | where downloads >= 25'
+every: 5m
+window: 15m
+enabled: false
+alert:
+  condition: {kind: rows, op: gt, value: 0}
+  severity: medium
+  throttle_minutes: 60

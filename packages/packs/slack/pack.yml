@@ -1,0 +1,46 @@
+id: slack
+name: Slack Enterprise Grid
+version: 1.0.0
+description: >
+  Slack Enterprise Grid audit log entries (Audit Logs API) as JSON, one per
+  line, mapped to OCSF Authentication (sign-ins and sign-outs), File
+  Hosting Activity (file downloads, uploads and shares), Account Change
+  (role changes, users created or deactivated), Group Management (channel
+  joins and leaves) and API Activity (everything else: apps, settings,
+  anomalies). Flat fields: action, event_type, entry_id, actor_type,
+  actor_name, actor_email, entity_type, entity_name, target_user,
+  file_name, file_type, file_id, channel, channel_privacy, app_name,
+  app_approved, anomaly_reason, anomaly_reasons, location_type, workspace,
+  workspace_domain, user_agent, session_id, outcome, login_failure. Rules
+  for Slack anomaly detections, public file links, unapproved apps,
+  admin and owner grants, sign-in brute force and bulk file downloads.
+sources:
+  - name: >-
+      Slack Audit Logs API (GET https://api.slack.com/audit/v1/logs with an
+      org-level user token holding auditlogs:read; `oldest` is a Unix time,
+      so a collector polls it rather than the generic JSON API connector)
+      posting each entry as msg to POST /v1/ingest/logs/batch
+    service: slack
+samples:
+  - file: samples/audit.jsonl
+    service: slack
+    pipeline: slack-audit
+    expect:
+      - contains: user_login_failed
+        fields: {attrs.action: user_login_failed, attrs.login_failure: "yes", user_id: henry.ward@example.com,
+                 src_ip: 203.0.113.150, attrs.user_agent: python-requests/2.31.0, attrs.ocsf.class_uid: 3002,
+                 attrs.ocsf.status_id: 2, level: warn}
+        min: 2
+      - contains: file_public_link_created
+        fields: {attrs.file_name: payroll-2026-11.xlsx, attrs.file_type: xlsx, attrs.workspace: Acme Engineering,
+                 attrs.ocsf.class_uid: 6006, attrs.ocsf.activity_id: 12}
+      - contains: anomaly
+        fields: {attrs.anomaly_reason: tor, attrs.ocsf.class_uid: 6003, level: warn}
+      - contains: app_installed
+        fields: {attrs.app_name: Drive Sync Helper, attrs.app_approved: "false", user_id: grace.kim@example.com}
+      - contains: role_change_to_admin
+        fields: {attrs.target_user: isla.hughes@example.com, attrs.ocsf.class_uid: 3001}
+      - contains: user_channel_join
+        fields: {attrs.channel: finance-leadership, attrs.channel_privacy: private, attrs.ocsf.class_uid: 3006}
+    rules: [slack-anomaly, slack-public-link-created, slack-app-installed, slack-admin-role-granted,
+            slack-login-failed, slack-file-downloaded]

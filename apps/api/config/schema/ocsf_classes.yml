@@ -36,6 +36,9 @@ classes:
   3002:
     name: Authentication
     fields: [time, user.name, status, status_id, activity_id, src_endpoint.ip]  # the schema rules match on activity_id and status_id
+  3004:
+    name: Entity Management
+    fields: [time, actor.user.name, entity.name, entity.type, activity_name]  # IdP settings and policies (PingOne): no client address
   3006:
     name: Group Management
     fields: [time, actor.user.name, user.name, activity_name]
@@ -45,6 +48,18 @@ classes:
   4002:
     name: HTTP Activity
     fields: [time, src_endpoint.ip, http_request.http_method, http_request.url.path, http_response.code]
+  4003:
+    name: DNS Activity
+    fields: [time, src_endpoint.ip, dst_endpoint.ip, query.hostname, query.type]  # rcode only on answers (a Suricata query record has none)
+  4009:
+    name: Email Activity
+    fields: [time, email.from, email.to, email.subject, email.message_uid, src_endpoint.ip]  # src_endpoint: the sending server
+  4012:
+    name: Email URL Activity
+    fields: [time, email_uid, url.url_string, disposition]  # a click on a rewritten link (Proofpoint TAP)
   6003:
     name: API Activity
     fields: [time, actor.user.name, api.operation, src_endpoint.ip, status]
+  6006:
+    name: File Hosting Activity
+    fields: [time, actor.user.name, file.name, src_endpoint.ip, activity_name]  # files in SaaS apps (Slack)

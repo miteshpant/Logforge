@@ -1,0 +1,62 @@
+id: proofpoint
+name: Proofpoint TAP
+version: 1.0.0
+description: >
+  Proofpoint Targeted Attack Protection (TAP) SIEM API records as JSON, one
+  per line: messages delivered and blocked, mapped to OCSF Email Activity,
+  and clicks permitted and blocked, mapped to Email URL Activity. Flat
+  fields: record_type (message or click), tap_list, disposition (delivered,
+  blocked or permitted), sender, sender_ip, message_id, guid, recipient,
+  classification, threat_status, threat_id, campaign_id; for messages
+  recipient_count, from_address, header_from, subject, threat_type, threat,
+  threat_count, malware_score, phish_score, spam_score, impostor_score,
+  quarantine_folder, quarantine_rule, size; for clicks url, click_ip,
+  user_agent, click_id. Rules for permitted and blocked clicks on malicious
+  links, malware and phishing delivered to mailboxes, and impostor (BEC)
+  messages delivered.
+sources:
+  - name: >-
+      Proofpoint TAP SIEM API (/v2/siem/messages/delivered,
+      /messages/blocked, /clicks/permitted, /clicks/blocked; Basic auth with a
+      TAP service principal and secret, sinceTime in ISO 8601). A collector
+      posts each record as msg to POST /v1/ingest/logs/batch with the
+      service named after its list (proofpoint_tap_messages_delivered,
+      proofpoint_tap_messages_blocked, proofpoint_tap_clicks_permitted,
+      proofpoint_tap_clicks_blocked), or all of /v2/siem/all as
+      proofpoint_tap
+    service: proofpoint_tap
+samples:
+  - file: samples/messages.jsonl
+    service: proofpoint_tap
+    pipeline: proofpoint-tap
+    expect:
+      - contains: Remittance advice 88213
+        fields: {attrs.record_type: message, attrs.disposition: delivered, attrs.classification: MALWARE,
+                 attrs.threat_status: active, attrs.threat_type: ATTACHMENT, user_id: ben.carter@example.com,
+                 src_ip: 203.0.113.31, attrs.malware_score: 100, attrs.ocsf.class_uid: 4009, level: warn}
+      - contains: Remittance advice 88214
+        fields: {attrs.disposition: blocked, attrs.quarantine_folder: Attachment Defense,
+                 attrs.quarantine_rule: module.sandbox.threat, attrs.recipient_count: 2, attrs.ocsf.disposition: Blocked}
+      - contains: wire transfer
+        fields: {attrs.classification: IMPOSTOR, attrs.impostor_score: 98, attrs.sender: ceo.office@acme-corp.example}
+      - contains: weekly deals
+        fields: {attrs.classification: SPAM, level: info}
+    rules: [proofpoint-malware-delivered, proofpoint-phish-delivered, proofpoint-impostor-delivered]
+  - file: samples/clicks-permitted.jsonl
+    service: proofpoint_tap_clicks_permitted
+    pipeline: proofpoint-tap
+    expect:
+      - contains: login-m365.example.net
+        fields: {attrs.record_type: click, attrs.disposition: permitted, attrs.classification: PHISH,
+                 user_id: ava.thompson@example.com, src_ip: 198.51.100.77,
+                 attrs.url: "https://login-m365.example.net/acme/signin", attrs.ocsf.class_uid: 4012, level: warn}
+      - contains: unsubscribe
+        fields: {attrs.threat_status: falsePositive, level: info}
+    rules: [proofpoint-malicious-click-permitted]
+  - file: samples/clicks-blocked.jsonl
+    service: proofpoint_tap_clicks_blocked
+    pipeline: proofpoint-tap
+    expect:
+      - fields: {attrs.disposition: blocked, user_id: dylan.moore@example.com, src_ip: 198.51.100.93,
+                 attrs.ocsf.disposition: Blocked}
+    rules: [proofpoint-malicious-click-blocked]

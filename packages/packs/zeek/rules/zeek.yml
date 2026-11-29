@@ -1,0 +1,109 @@
+title: Zeek port or address scan
+id: zeek-port-scan
+status: stable
+description: Zeek's scan detection (policy/misc/scan) raised a Port_Scan or Address_Scan notice for a host probing many ports or addresses.
+author: Logforge
+tags: [attack.discovery, attack.t1046]
+logsource: {product: zeek, service: notice}
+detection:
+  selection:
+    service: zeek
+    log_type: notice
+    note: [Scan::Port_Scan, Scan::Address_Scan]
+  condition: selection
+fixtures:
+  true_positive: {service: zeek, log_type: notice, note: Scan::Port_Scan, src_ip: 203.0.113.50}
+  true_negative: {service: zeek, log_type: notice, note: SSL::Certificate_Expires_Soon}
+level: medium
+---
+title: Zeek SSH password guessing
+id: zeek-ssh-password-guessing
+status: stable
+description: Zeek's SSH detection (policy/protocols/ssh/detect-bruteforcing) saw a host fail SSH logins on many connections.
+author: Logforge
+tags: [attack.credential_access, attack.t1110.001]
+logsource: {product: zeek, service: notice}
+detection:
+  selection:
+    service: zeek
+    log_type: notice
+    note: SSH::Password_Guessing
+  condition: selection
+fixtures:
+  true_positive: {service: zeek, log_type: notice, note: SSH::Password_Guessing}
+  true_negative: {service: zeek, log_type: notice, note: Scan::Port_Scan}
+level: high
+---
+title: Zeek DNS query with a long encoded label
+id: zeek-dns-long-label
+status: stable
+description: A DNS query whose first label is 40 or more letters and digits, the shape of data encoded into names by DNS tunnelling tools (iodine, dnscat2, Cobalt Strike DNS beacons).
+author: Logforge
+tags: [attack.command_and_control, attack.t1071.004]
+logsource: {product: zeek, service: dns}
+detection:
+  selection:
+    service: zeek
+    log_type: dns
+    query|re: '^[a-z0-9]{40,}\.'
+  condition: selection
+fixtures:
+  true_positive: {service: zeek, log_type: dns, query: mzxw6ytboi4dsnzqgaztkmrqgu3donbvgyzdsnzzhe2tmnrz.t.exfil.example.net}
+  true_negative: {service: zeek, log_type: dns, query: www.example.com}
+level: medium
+---
+title: Zeek executable downloaded from a bare IP address
+id: zeek-exe-download-from-ip
+status: stable
+description: An HTTP request for an executable or script (.exe, .dll, .ps1, .hta, .scr, .bat) to a server named only by IP address, typical of a stager fetching its payload.
+author: Logforge
+tags: [attack.command_and_control, attack.t1105]
+logsource: {product: zeek, service: http}
+detection:
+  selection:
+    service: zeek
+    log_type: http
+    http_host|re: '^\d{1,3}(\.\d{1,3}){3}(:\d+)?$'
+    url_path|endswith: [.exe, .dll, .ps1, .hta, .scr, .bat]
+  condition: selection
+fixtures:
+  true_positive: {service: zeek, log_type: http, http_host: 203.0.113.80, url_path: /dl/update.exe}
+  true_negative: {service: zeek, log_type: http, http_host: download.example.com, url_path: /dl/update.exe}
+level: high
+---
+title: Zeek TLS to a server with a self-signed certificate
+id: zeek-self-signed-certificate
+status: stable
+description: A TLS session to a server whose certificate Zeek could not validate because it is self-signed, common for command-and-control servers and rarely for public services.
+author: Logforge
+tags: [attack.command_and_control, attack.t1573.002]
+logsource: {product: zeek, service: ssl}
+detection:
+  selection:
+    service: zeek
+    log_type: ssl
+    validation_status|contains: self signed
+  condition: selection
+fixtures:
+  true_positive: {service: zeek, log_type: ssl, validation_status: self signed certificate}
+  true_negative: {service: zeek, log_type: ssl, validation_status: ok}
+level: medium
+---
+title: Zeek outbound SMB connection
+id: zeek-outbound-smb
+status: stable
+description: A local host opened (or tried to open) an SMB connection (port 445) to a host outside the local networks; often a worm, an NTLM hash leak or data theft.
+author: Logforge
+tags: [attack.exfiltration, attack.t1048]
+logsource: {product: zeek, service: conn}
+detection:
+  selection:
+    service: zeek
+    log_type: conn
+    direction: outbound
+    dst_port: 445
+  condition: selection
+fixtures:
+  true_positive: {service: zeek, log_type: conn, direction: outbound, dst_port: 445}
+  true_negative: {service: zeek, log_type: conn, direction: internal, dst_port: 445}
+level: medium

@@ -1,0 +1,56 @@
+id: duo
+name: Cisco Duo
+version: 1.0.0
+description: >
+  Cisco Duo Admin API logs as JSON, one record per line: authentication logs
+  (v2) mapped to OCSF Authentication, and administrator logs mapped to
+  Account Change (user, administrator and bypass-code changes) or
+  Authentication (Admin Panel sign-ins). Flat fields: log_type, event_type,
+  result, reason, factor, application, auth_device, auth_device_ip,
+  auth_device_country, country, os, browser, email, txid, login_failure;
+  for administrator records action, object, admin, target_user,
+  admin_role, user_status, admin_error, bypass_count, admin_ip. Rules for
+  pushes reported as fraud, push fatigue (a burst of denied pushes, and an
+  approval after one), sign-ins with bypass codes, bypass codes created,
+  users put in bypass status and new administrators.
+sources:
+  - name: >-
+      Duo authentication and administrator logs from the Admin API, written
+      by DuoLogSync (Duo's log collector; its requests are HMAC-signed, so
+      the generic JSON API connector can't poll Duo) as JSON lines, either
+      over TCP to the syslog receiver with LOGFORGE_SYSLOG_PIPELINE=duo-logs
+      or from its file by a shipper posting each line as msg to
+      POST /v1/ingest/logs/batch
+    service: duo
+samples:
+  - file: samples/authentication.jsonl
+    service: duo
+    pipeline: duo-logs
+    expect:
+      - contains: denied
+        fields: {attrs.result: denied, attrs.factor: duo_push, attrs.reason: no_response, user_id: dmitri.volkov,
+                 src_ip: 203.0.113.66, attrs.country: Romania, attrs.application: Corporate VPN,
+                 attrs.login_failure: "yes", attrs.ocsf.class_uid: 3002, attrs.ocsf.status_id: 2, level: warn}
+        min: 4
+      - contains: fraud
+        fields: {attrs.result: fraud, attrs.reason: user_marked_fraud, user_id: lena.fischer,
+                 attrs.auth_device: iPhone (+49 30 5550 1234), attrs.ocsf.status: Failure}
+      - contains: bypass_code
+        fields: {attrs.factor: bypass_code, attrs.result: success, user_id: tomas.reyes, src_ip: 198.51.100.40,
+                 attrs.login_failure: "no", attrs.ocsf.status_id: 1, level: info}
+    rules: [duo-fraud-reported, duo-push-denied, duo-push-approved, duo-bypass-code-used]
+  - file: samples/administrator.jsonl
+    service: duo
+    pipeline: duo-logs
+    expect:
+      - contains: bypass_create
+        fields: {attrs.action: bypass_create, attrs.target_user: tomas.reyes, user_id: Jane Admin,
+                 attrs.bypass_count: "1", attrs.ocsf.class_uid: 3001}
+      - contains: admin_login_error
+        fields: {attrs.login_failure: "yes", src_ip: 203.0.113.77, attrs.admin_error: Invalid password,
+                 attrs.ocsf.class_uid: 3002, level: warn}
+      - contains: admin_create
+        fields: {attrs.object: Eve Moreau, attrs.admin_role: Owner}
+      - contains: user_update
+        fields: {attrs.user_status: Bypass, attrs.target_user: kai.nakamura}
+    rules: [duo-bypass-code-created, duo-user-set-to-bypass, duo-admin-created]

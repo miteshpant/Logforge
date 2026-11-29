@@ -1,0 +1,42 @@
+id: pingone
+name: PingOne
+version: 1.0.0
+description: >
+  PingOne (Ping Identity) audit activities as JSON, one per line, mapped to
+  OCSF Authentication (password checks, sign-ins, sessions, access
+  decisions), Account Change (users, passwords, role assignments, devices),
+  Group Management and Entity Management (MFA settings, sign-on policies,
+  applications and other environment configuration). Flat fields:
+  event_type (action.type), event_description, outcome (result.status),
+  result_description, client, actor_type, resource_type, resource,
+  target_user, signin, login_failure, user_agent, correlation_id,
+  activity_uid. Rules for a password guessed after repeated failures, MFA
+  settings and sign-on policy changes, role assignments and password resets
+  from the admin console.
+sources:
+  - name: >-
+      PingOne audit activities: a PingOne webhook subscription (format
+      ACTIVITY) relayed to POST /v1/ingest/logs/batch with each activity as
+      msg, or a collector polling the Platform API's
+      /environments/{id}/activities (its SCIM filter on recordedAt doesn't
+      fit the generic JSON API connector's "newer than" parameter)
+    service: pingone
+samples:
+  - file: samples/activities.jsonl
+    service: pingone
+    pipeline: pingone-activities
+    expect:
+      - contains: PASSWORD.CHECK_FAILED
+        fields: {attrs.event_type: PASSWORD.CHECK_FAILED, attrs.outcome: FAILED, attrs.login_failure: "yes",
+                 user_id: noah.bennett@example.com, src_ip: 203.0.113.140, attrs.client: Acme Employee Portal,
+                 attrs.ocsf.class_uid: 3002, attrs.ocsf.status_id: 2, attrs.ocsf.activity_id: 1, level: warn}
+        min: 3
+      - contains: ROLE_ASSIGNMENT.CREATED
+        fields: {attrs.target_user: liam.chen@example.com, user_id: maria.lopez@example.com,
+                 attrs.ocsf.class_uid: 3001, attrs.ocsf.user.name: liam.chen@example.com}
+      - contains: MFA_SETTINGS.UPDATED
+        fields: {attrs.resource: Acme Production, attrs.resource_type: ENVIRONMENT, attrs.ocsf.class_uid: 3004}
+      - contains: USER.UPDATED
+        fields: {user_id: HR Provisioning Worker, attrs.actor_type: CLIENT, attrs.target_user: sofia.rossi@example.com}
+    rules: [pingone-password-check-failed, pingone-password-check-succeeded, pingone-mfa-settings-changed,
+            pingone-sign-on-policy-changed, pingone-role-assigned, pingone-admin-password-reset]

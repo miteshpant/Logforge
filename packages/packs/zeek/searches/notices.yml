@@ -1,0 +1,3 @@
+name: Zeek notices by type
+description: Every notice Zeek raised, with how many sources and destinations each touched.
+query: '| where service = "zeek" and attrs.log_type = "notice" | stats count() as notices, dc(src_ip) as sources, dc(attrs.dst_ip) as targets by attrs.note | sort -notices'

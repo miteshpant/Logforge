@@ -225,7 +225,7 @@ scores the recording once it is committed.
 |---|---|---|---|---|
 | Ask in plain English | execution accuracy on 242 / 214 / 205 question-query pairs (auth, http, dns) | ≥ 85% | 0.4% / 9.8% / 11.2% | not recorded |
 | Triage summary | 20 alerts and cases | 0 uncited claims | 0 uncited, 100% of required facts | not recorded (0 uncited by construction) |
-| Pipeline draft | 27 held-out pack sample files, 179 lines | fields correctly extracted | 100% of lines parsed, 93.9% of recoverable values (2026-11-29, with the osquery, Falco and Tetragon samples; values a pack derives from part of a token are not counted; headerless CSV of mixed widths, e.g. PAN-OS, is split) | not recorded |
+| Pipeline draft | 42 held-out pack sample files, 293 lines | fields correctly extracted | 100% of lines parsed, 88.6% of recoverable values (2026-11-29, with 15 more packs; 96.1% without Cisco ASA, whose free-text messages differ per message id and defeat a single learned layout: 2 of 22 values; JSON held as a string inside a field, like Duo's `description`, is now parsed too; values a pack derives from part of a token are not counted) | not recorded |
 | Explain this event | 83 pack sample events | (none set) | 0 uncited, 90.4% identified, 100% of expected rules named | not recorded |
 
 The plain-English fallback is far below the target: without a model it

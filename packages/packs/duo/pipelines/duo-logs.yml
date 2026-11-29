@@ -1,0 +1,122 @@
+# Cisco Duo Admin API logs, one record per line: authentication logs
+# (/admin/v2/logs/authentication, the items of response.authlogs) and
+# administrator logs (/admin/v1/logs/administrator). DuoLogSync writes them
+# as JSON lines; a syslog header in front of the JSON is skipped.
+name: duo-logs
+description: Cisco Duo authentication and administrator logs (Admin API JSON)
+routing: {services: [duo, duo_security]}
+processors:
+  - regex:
+      field: msg
+      patterns: ['(?P<duo_json>\{".*\})\s*$']
+    ignore_failure: true
+  # An administrator record's description is a JSON document inside a string:
+  # the values it carries are read from the raw text.
+  - regex:
+      field: attrs.duo_json
+      patterns: ['\\"ip_address\\": ?\\"(?P<admin_ip>[^\\"]+)\\"']
+    ignore_failure: true
+  - regex:
+      field: attrs.duo_json
+      patterns: ['\\"role\\": ?\\"(?P<admin_role>[^\\"]+)\\"']
+    ignore_failure: true
+  - regex:
+      field: attrs.duo_json
+      patterns: ['\\"status\\": ?\\"(?P<user_status>[^\\"]+)\\"']
+    ignore_failure: true
+  - regex:
+      field: attrs.duo_json
+      patterns: ['\\"error\\": ?\\"(?P<admin_error>[^\\"]+)\\"']
+    ignore_failure: true
+  - regex:
+      field: attrs.duo_json
+      patterns: ['\\"count\\": ?(?P<bypass_count>\d+)']
+    ignore_failure: true
+  - json: {field: attrs.duo_json, target: attrs.duo}
+    if: "exists('attrs.duo_json')"
+  - date: {field: attrs.duo.isotimestamp, formats: [ISO8601]}
+    if: "exists('attrs.duo.isotimestamp')"
+    ignore_failure: true
+  - date: {field: attrs.duo.timestamp, formats: [UNIX]}
+    if: "exists('attrs.duo.timestamp') and not exists('attrs.duo.isotimestamp')"
+    ignore_failure: true
+
+  # Authentication log (v2).
+  - if: "exists('attrs.duo.txid')"
+    script:
+      source: |
+        attrs.log_type = 'authentication'
+        attrs.event_type = attrs.duo.event_type
+        attrs.result = attrs.duo.result
+        attrs.reason = attrs.duo.reason
+        attrs.factor = attrs.duo.factor
+        attrs.application = field('attrs.duo.application.name')
+        attrs.auth_device = field('attrs.duo.auth_device.name')
+        attrs.auth_device_ip = field('attrs.duo.auth_device.ip')
+        attrs.auth_device_country = field('attrs.duo.auth_device.location.country')
+        attrs.country = field('attrs.duo.access_device.location.country')
+        attrs.os = field('attrs.duo.access_device.os')
+        attrs.browser = field('attrs.duo.access_device.browser')
+        attrs.email = field('attrs.duo.email')
+        attrs.txid = attrs.duo.txid
+        attrs.login_failure = 'no' if attrs.duo.result == 'success' else 'yes'
+        user_id = field('attrs.duo.user.name')
+        src_ip = field('attrs.duo.access_device.ip')
+        level = 'warn' if attrs.duo.result in ['denied', 'fraud', 'failure', 'error'] else 'info'
+        msg = 'Duo ' + str(attrs.event_type) + ' ' + str(attrs.result) + ' (' + str(attrs.reason) + ', ' + str(attrs.factor) + ') for ' + str(user_id) + ' to ' + str(attrs.application) + ' from ' + str(src_ip)
+        service = 'duo'
+  - if: "exists('attrs.duo.txid')"
+    script:
+      source: |
+        attrs.ocsf.class_uid = 3002
+        attrs.ocsf.class_name = 'Authentication'
+        attrs.ocsf.category_uid = 3
+        attrs.ocsf.activity_id = 1
+        attrs.ocsf.user.name = user_id
+        attrs.ocsf.user.email_addr = attrs.email
+        attrs.ocsf.actor.user.name = user_id
+        attrs.ocsf.src_endpoint.ip = src_ip
+        attrs.ocsf.src_endpoint.location.country = attrs.country
+        attrs.ocsf.status = 'Success' if attrs.result == 'success' else 'Failure'
+        attrs.ocsf.status_id = 1 if attrs.result == 'success' else 2
+        attrs.ocsf.status_detail = attrs.reason
+        attrs.ocsf.service.name = attrs.application
+        attrs.ocsf.metadata.uid = attrs.txid
+
+  # Administrator log (v1).
+  - if: "exists('attrs.duo.action')"
+    script:
+      source: |
+        attrs.log_type = 'administrator'
+        attrs.action = attrs.duo.action
+        attrs.event_type = attrs.duo.action
+        attrs.object = attrs.duo.object
+        attrs.admin = attrs.duo.username
+        attrs.target_user = attrs.duo.object if startswith(attrs.duo.action, 'user_') or startswith(attrs.duo.action, 'admin_') or startswith(attrs.duo.action, 'bypass_') or startswith(attrs.duo.action, 'phone_') else None
+        attrs.target_user = None if attrs.duo.action in ['admin_login', 'admin_login_error'] else attrs.target_user
+        attrs.result = 'failure' if attrs.duo.action in ['admin_login_error', 'admin_2fa_error'] else 'success'
+        attrs.login_failure = 'yes' if attrs.duo.action in ['admin_login_error', 'admin_2fa_error'] else 'no'
+        user_id = attrs.duo.username
+        src_ip = attrs.admin_ip
+        level = 'warn' if attrs.result == 'failure' else 'info'
+        msg = 'Duo admin ' + str(attrs.action) + ' by ' + str(user_id) + (' on ' + str(attrs.object) if attrs.object else '') + (' (' + attrs.admin_error + ')' if exists('attrs.admin_error') else '')
+        service = 'duo'
+  - if: "exists('attrs.duo.action')"
+    script:
+      source: |
+        attrs.ocsf.class_uid = 3002 if attrs.action in ['admin_login', 'admin_login_error', 'admin_2fa_error'] else 3001
+        attrs.ocsf.class_name = 'Authentication' if attrs.ocsf.class_uid == 3002 else 'Account Change'
+        attrs.ocsf.category_uid = 3
+        attrs.ocsf.actor.user.name = user_id
+        attrs.ocsf.user.name = user_id if attrs.ocsf.class_uid == 3002 else attrs.target_user
+        attrs.ocsf.src_endpoint.ip = src_ip
+        attrs.ocsf.status = 'Success' if attrs.result == 'success' else 'Failure'
+        attrs.ocsf.status_id = 1 if attrs.result == 'success' else 2
+        attrs.ocsf.status_detail = field('attrs.admin_error')
+        attrs.ocsf.activity_name = attrs.action
+        attrs.ocsf.activity_id = 1 if attrs.ocsf.class_uid == 3002 else (1 if attrs.action in ['user_create', 'admin_create'] else (6 if attrs.action in ['user_delete', 'admin_delete'] else 99))
+  - remove: {field: [attrs.duo, attrs.duo_json], ignore_missing: true}
+  - compact: {field: attrs}
+  - compact: {field: attrs.ocsf}
+  - compact: {field: attrs.ocsf.src_endpoint}
+  - compact: {field: attrs.ocsf.user}

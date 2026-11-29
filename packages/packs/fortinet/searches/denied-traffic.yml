@@ -1,0 +1,3 @@
+name: FortiGate denied traffic by source
+description: Sources whose sessions the FortiGate denied, by destination port and service.
+query: '| where service = "fortinet" and attrs.log_type = "traffic" and attrs.action = "deny" | stats count() as denied, dc(attrs.dst_ip) as destinations by src_ip, attrs.dst_port, attrs.fgt_service | sort -denied'

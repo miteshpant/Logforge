@@ -1,0 +1,3 @@
+name: Cisco ASA AnyConnect sessions by user
+description: AnyConnect sessions and tunnels per user and group policy, with the public addresses they came from.
+query: '| where service = "cisco-asa" and attrs.message_id in ["113039", "722022", "722023"] | stats count() as events, dc(src_ip) as addresses, values(src_ip) as from by user_id, attrs.group | sort -events'

@@ -1,0 +1,3 @@
+name: Zeek top talkers to outside networks
+description: Local hosts by bytes sent to and received from outside the local networks.
+query: '| where service = "zeek" and attrs.log_type = "conn" and attrs.direction = "outbound" | stats sum(attrs.bytes_out) as bytes_out, sum(attrs.bytes_in) as bytes_in, count() as connections, dc(attrs.dst_ip) as destinations by src_ip | sort -bytes_out'

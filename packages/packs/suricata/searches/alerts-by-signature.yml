@@ -1,0 +1,3 @@
+name: Suricata alerts by signature
+description: Every signature that fired, with its classification, actions and how many hosts it touched.
+query: '| where service = "suricata" and attrs.event_type = "alert" | stats count() as alerts, dc(src_ip) as sources, dc(attrs.dst_ip) as targets, values(attrs.alert_action) as actions by attrs.signature, attrs.alert_category, attrs.alert_severity | sort -alerts'

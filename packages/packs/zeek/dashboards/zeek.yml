@@ -1,0 +1,21 @@
+name: Zeek network monitoring
+description: Connections, DNS, HTTP, TLS and notices from Zeek sensors (zeek pack)
+panels:
+  - name: Connections
+    type: metric
+    query: '| where service = "zeek" and attrs.log_type = "conn" | stats count() as connections'
+  - name: Notices
+    type: metric
+    query: '| where service = "zeek" and attrs.log_type = "notice" | stats count() as notices'
+  - name: Events by log
+    type: line_chart
+    query: '| where service = "zeek" | timechart count() by attrs.log_type'
+  - name: Connections by service
+    type: bar_chart
+    query: '| where service = "zeek" and attrs.log_type = "conn" | stats count() as connections by attrs.zeek_service | sort -connections'
+  - name: Top DNS queries
+    type: table
+    query: '| where service = "zeek" and attrs.log_type = "dns" | stats count() as queries, dc(src_ip) as clients by attrs.query, attrs.qtype | sort -queries | head 15'
+  - name: Notices by type
+    type: table
+    query: '| where service = "zeek" and attrs.log_type = "notice" | stats count() as notices by attrs.note | sort -notices'

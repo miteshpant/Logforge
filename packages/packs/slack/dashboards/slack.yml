@@ -1,0 +1,36 @@
+name: Slack
+description: Sign-ins, files and admin activity in Slack Enterprise Grid (slack pack)
+variables:
+  - name: workspace
+    label: Workspace
+    type: query
+    query: '| where service = "slack" and isnotnull(attrs.workspace) | stats count() by attrs.workspace'
+    include_all: true
+    default: "*"
+panels:
+  - name: Sign-ins
+    type: metric
+    query: '| where service = "slack" and attrs.workspace = $workspace and attrs.ocsf.class_uid = 3002 | stats count() as signins'
+  - name: Failed sign-ins
+    type: metric
+    query: '| where service = "slack" and attrs.workspace = $workspace and attrs.login_failure = "yes" | stats count() as failed'
+  - name: File downloads
+    type: metric
+    query: '| where service = "slack" and attrs.workspace = $workspace and attrs.action = "file_downloaded" | stats count() as downloads'
+  - name: Anomalies
+    type: metric
+    query: '| where service = "slack" and attrs.action = "anomaly" | stats count() as anomalies'
+  - name: Actions over time
+    type: line_chart
+    query: '| where service = "slack" and attrs.workspace = $workspace | timechart count() by attrs.action'
+  - name: Top actions
+    type: bar_chart
+    query: '| where service = "slack" and attrs.workspace = $workspace | top limit=10 attrs.action'
+  - name: Users downloading the most files
+    type: table
+    size: {w: 2, h: 2}
+    query: '| where service = "slack" and attrs.action = "file_downloaded" | stats count() as downloads, dc(src_ip) as sources by user_id | sort -downloads | head 10'
+  - name: Admin and app changes
+    type: table
+    size: {w: 2, h: 2}
+    query: '| where service = "slack" and (attrs.action contains "role_change" or attrs.action contains "app_") | fields ts, user_id, attrs.action, attrs.entity_name | sort -ts | head 20'

@@ -35,6 +35,14 @@ Rules marked SigmaHQ are [imported SigmaHQ rules](sigmahq.md), each proven on th
 | `mde` | Microsoft Defender for Endpoint Advanced Hunting (process, network, logon events and alerts, from the streaming API through an Event Hub) | `mde` | 1 | 5 | 2 | 1 |
 | `panos` | Palo Alto Networks PAN-OS TRAFFIC and THREAT logs (CSV over syslog, through the [syslog receiver](syslog.md)) | `panos` | 1 | 5 | 2 | 1 |
 | `zscaler` | Zscaler Internet Access web transactions (an NSS feed in Zscaler's JSON layout, over TCP to the [syslog receiver](syslog.md)) | `zscaler` | 1 | 5 | 2 | 1 |
+| `zeek` | Zeek JSON logs: conn, dns, http, notice, ssl | `zeek` | 1 | 6 | 2 | 1 |
+| `suricata` | Suricata EVE JSON: alert, dns, http, flow, tls | `suricata` | 1 | 6 | 2 | 1 |
+| `fortinet` | FortiGate key=value syslog: traffic, IPS, antivirus, web filter, VPN and admin events | `fortinet` | 1 | 6 | 2 | 1 |
+| `cisco-asa` | Cisco ASA and FTD syslog: ACL denies, connections, AAA, management logins, AnyConnect, threat detection | `cisco-asa` | 1 | 6 | 2 | 1 |
+| `duo` | Cisco Duo authentication and administrator logs (Admin API JSON) | `duo` | 1 | 9 (2 correlations) | 2 | 1 |
+| `pingone` | PingOne audit activities (sign-ons, MFA and policy changes, role assignments) | `pingone` | 1 | 8 (2 correlations) | 2 | 1 |
+| `proofpoint` | Proofpoint TAP: messages delivered and blocked, clicks permitted and blocked | `proofpoint_tap` | 1 | 5 | 2 | 1 |
+| `slack` | Slack Enterprise Grid audit logs | `slack` | 1 | 8 (2 correlations) | 2 | 1 |
 | `overview` | Every source above, through the OCSF fields: sign-ins, cloud and SaaS API activity, account and group changes, processes and network, detection findings ([overview packs](#overview-packs)) | (none of its own) | 0 | 0 | 3 | 5 |
 
 Every rule carries an ATT&CK technique and passes its fixtures. Alert

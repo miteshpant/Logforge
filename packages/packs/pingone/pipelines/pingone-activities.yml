@@ -1,0 +1,78 @@
+# PingOne audit activities, one per line: the items of the Platform API's
+# GET /environments/{id}/activities (_embedded.activities), or the body of
+# a PingOne webhook subscription in the ACTIVITY format.
+name: pingone-activities
+description: PingOne (Ping Identity) audit activities
+routing: {services: [pingone, ping_one]}
+processors:
+  # The client address and user agent are only on some activities
+  # (sign-ins); read them from the raw record wherever they sit.
+  - regex:
+      field: msg
+      patterns: ['"ipAddress": ?"(?P<client_ip>[^"]+)"']
+    ignore_failure: true
+  - regex:
+      field: msg
+      patterns: ['"userAgent": ?"(?P<user_agent>[^"]+)"']
+    ignore_failure: true
+  - json: {field: msg, target: attrs.p1}
+  - date: {field: attrs.p1.recordedAt, formats: [ISO8601]}
+    ignore_failure: true
+  - script:
+      source: |
+        attrs.event_type = attrs.p1.action.type
+        attrs.event_description = field('attrs.p1.action.description')
+        attrs.outcome = attrs.p1.result.status
+        attrs.result_description = field('attrs.p1.result.description')
+        attrs.client = field('attrs.p1.actors.client.name')
+        attrs.actor_type = 'USER' if exists('attrs.p1.actors.user.name') else 'CLIENT'
+        attrs.resource_type = field('attrs.p1.resources.0.type')
+        attrs.resource = field('attrs.p1.resources.0.name')
+        attrs.target_user = attrs.resource if attrs.resource_type == 'USER' else None
+        attrs.correlation_id = field('attrs.p1.correlationId')
+        attrs.activity_uid = attrs.p1.id
+        user_id = field('attrs.p1.actors.user.name') or attrs.client
+        src_ip = attrs.client_ip
+        level = 'warn' if attrs.outcome == 'FAILED' else 'info'
+        msg = str(attrs.event_type) + ' ' + str(attrs.outcome) + ' by ' + str(user_id) + (' on ' + str(attrs.resource) if attrs.resource else '') + ' (' + str(attrs.result_description) + ')'
+        service = 'pingone'
+  - script:
+      source: |
+        attrs.signin = 'yes' if startswith(attrs.event_type, 'PASSWORD.CHECK') or startswith(attrs.event_type, 'AUTHENTICATION.') or startswith(attrs.event_type, 'USER.AUTHENTICATION') or startswith(attrs.event_type, 'USER.ACCESS') or startswith(attrs.event_type, 'SESSION.') or startswith(attrs.event_type, 'MFA.AUTHENTICATION') else 'no'
+        attrs.login_failure = 'yes' if attrs.signin == 'yes' and attrs.outcome == 'FAILED' else 'no'
+        attrs.ocsf.class_uid = 3002 if attrs.signin == 'yes' else (3001 if startswith(attrs.event_type, 'USER.') or startswith(attrs.event_type, 'PASSWORD.') or startswith(attrs.event_type, 'ROLE_ASSIGNMENT.') or startswith(attrs.event_type, 'DEVICE.') else (3006 if startswith(attrs.event_type, 'GROUP') else 3004))
+        attrs.ocsf.class_name = 'Authentication' if attrs.ocsf.class_uid == 3002 else ('Account Change' if attrs.ocsf.class_uid == 3001 else ('Group Management' if attrs.ocsf.class_uid == 3006 else 'Entity Management'))
+        attrs.ocsf.category_uid = 3
+        attrs.ocsf.actor.user.name = user_id
+        attrs.ocsf.actor.app_name = attrs.client
+        attrs.ocsf.src_endpoint.ip = src_ip
+        attrs.ocsf.http_request.user_agent = attrs.user_agent
+        attrs.ocsf.status = 'Success' if attrs.outcome == 'SUCCESS' else 'Failure'
+        attrs.ocsf.status_id = 1 if attrs.outcome == 'SUCCESS' else 2
+        attrs.ocsf.status_detail = attrs.result_description
+        attrs.ocsf.activity_name = attrs.event_type
+        attrs.ocsf.metadata.uid = attrs.activity_uid
+        attrs.ocsf.metadata.correlation_uid = attrs.correlation_id
+  - if: "attrs.ocsf.class_uid == 3002"
+    script:
+      source: |
+        attrs.ocsf.user.name = attrs.target_user or user_id
+        attrs.ocsf.activity_id = 2 if attrs.event_type == 'SESSION.DELETED' else (99 if startswith(attrs.event_type, 'USER.ACCESS') else 1)
+        attrs.ocsf.service.name = attrs.client
+  - if: "attrs.ocsf.class_uid in [3001, 3006]"
+    script:
+      source: |
+        attrs.ocsf.user.name = attrs.target_user
+        attrs.ocsf.activity_id = 1 if endswith(attrs.event_type, '.CREATED') else (6 if endswith(attrs.event_type, '.DELETED') else (4 if attrs.event_type == 'PASSWORD.RESET' else (7 if attrs.event_type == 'ROLE_ASSIGNMENT.CREATED' else (8 if attrs.event_type == 'ROLE_ASSIGNMENT.DELETED' else 99))))
+  - if: "attrs.ocsf.class_uid == 3004"
+    script:
+      source: |
+        attrs.ocsf.entity.name = attrs.resource
+        attrs.ocsf.entity.type = attrs.resource_type
+        attrs.ocsf.entity.uid = field('attrs.p1.resources.0.id')
+        attrs.ocsf.activity_id = 1 if endswith(attrs.event_type, '.CREATED') else (4 if endswith(attrs.event_type, '.DELETED') else (3 if endswith(attrs.event_type, '.UPDATED') else 99))
+  - remove: {field: [attrs.p1, attrs.client_ip], ignore_missing: true}
+  - compact: {field: attrs}
+  - compact: {field: attrs.ocsf}
+  - compact: {field: attrs.ocsf.src_endpoint}
+  - compact: {field: attrs.ocsf.actor}

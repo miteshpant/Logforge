@@ -1,0 +1,36 @@
+name: Cisco Duo
+description: Duo authentications and Admin Panel changes (duo pack)
+variables:
+  - name: application
+    label: Application
+    type: query
+    query: '| where service = "duo" and isnotnull(attrs.application) | stats count() by attrs.application'
+    include_all: true
+    default: "*"
+panels:
+  - name: Authentications
+    type: metric
+    query: '| where service = "duo" and attrs.log_type = "authentication" and attrs.application = $application | stats count() as authentications'
+  - name: Denied
+    type: metric
+    query: '| where service = "duo" and attrs.log_type = "authentication" and attrs.application = $application and attrs.result = "denied" | stats count() as denied'
+  - name: Reported as fraud
+    type: metric
+    query: '| where service = "duo" and attrs.result = "fraud" | stats count() as fraud'
+  - name: Administrator changes
+    type: metric
+    query: '| where service = "duo" and attrs.log_type = "administrator" and attrs.ocsf.class_uid = 3001 | stats count() as changes'
+  - name: Results over time
+    type: line_chart
+    query: '| where service = "duo" and attrs.log_type = "authentication" and attrs.application = $application | timechart count() by attrs.result'
+  - name: Factors used
+    type: bar_chart
+    query: '| where service = "duo" and attrs.log_type = "authentication" and attrs.application = $application | top limit=10 attrs.factor'
+  - name: Users with the most denied pushes
+    type: table
+    size: {w: 2, h: 2}
+    query: '| where service = "duo" and attrs.result in ["denied", "fraud"] | stats count() as denied, dc(src_ip) as sources, values(attrs.country) as countries by user_id | sort -denied | head 10'
+  - name: Administrator actions
+    type: table
+    size: {w: 2, h: 2}
+    query: '| where service = "duo" and attrs.log_type = "administrator" | fields ts, user_id, attrs.action, attrs.object | sort -ts | head 20'

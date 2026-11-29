@@ -1,0 +1,168 @@
+title: PingOne password check failed
+id: pingone-password-check-failed
+name: pingone_password_check_failed
+generate: false
+status: stable
+description: Building block for the brute-force correlation. A PingOne password check failed.
+author: Logforge
+tags: [attack.credential_access, attack.t1110]
+falsepositives:
+  - Mistyped passwords; on its own this is context only
+logsource: {product: pingone, service: audit}
+detection:
+  selection:
+    service: pingone
+    event_type: PASSWORD.CHECK_FAILED
+  condition: selection
+fixtures:
+  true_positive: {service: pingone, event_type: PASSWORD.CHECK_FAILED, outcome: FAILED, user_id: noah.bennett@example.com}
+  true_negative: {service: pingone, event_type: PASSWORD.CHECK_SUCCEEDED, outcome: SUCCESS, user_id: noah.bennett@example.com}
+level: low
+---
+title: PingOne password check succeeded
+id: pingone-password-check-succeeded
+name: pingone_password_check_succeeded
+generate: false
+status: stable
+description: Building block for the brute-force correlation. A PingOne password check succeeded.
+author: Logforge
+tags: [attack.credential_access, attack.t1110]
+falsepositives:
+  - Every normal sign-in; on its own this is context only
+logsource: {product: pingone, service: audit}
+detection:
+  selection:
+    service: pingone
+    event_type: PASSWORD.CHECK_SUCCEEDED
+  condition: selection
+fixtures:
+  true_positive: {service: pingone, event_type: PASSWORD.CHECK_SUCCEEDED, outcome: SUCCESS, user_id: noah.bennett@example.com}
+  true_negative: {service: pingone, event_type: PASSWORD.CHECK_FAILED, outcome: FAILED, user_id: noah.bennett@example.com}
+level: low
+---
+title: PingOne password guessed after failures
+id: pingone-password-guessed
+status: stable
+description: >
+  Three or more failed PingOne password checks for one user, followed by a
+  successful one, within 15 minutes: a guessed or sprayed password.
+author: Logforge
+tags: [attack.credential_access, attack.t1110.001]
+falsepositives:
+  - A user who forgot a recent password change and then remembered it
+correlation:
+  type: temporal_ordered
+  rules: [pingone_password_failures, pingone_password_check_succeeded]
+  group-by: [user_id]
+  timespan: 15m
+fixtures:
+  true_positive_batch:
+    - {repeat: 3, every: 8s, event: {service: pingone, event_type: PASSWORD.CHECK_FAILED, outcome: FAILED, user_id: noah.bennett@example.com}}
+    - {service: pingone, event_type: PASSWORD.CHECK_SUCCEEDED, outcome: SUCCESS, user_id: noah.bennett@example.com}
+  true_negative_batch:
+    - {service: pingone, event_type: PASSWORD.CHECK_FAILED, outcome: FAILED, user_id: noah.bennett@example.com}
+    - {service: pingone, event_type: PASSWORD.CHECK_SUCCEEDED, outcome: SUCCESS, user_id: noah.bennett@example.com}
+level: high
+---
+title: PingOne repeated password failures
+id: pingone-password-failures
+name: pingone_password_failures
+status: stable
+description: Three or more failed PingOne password checks for one user within 10 minutes.
+author: Logforge
+tags: [attack.credential_access, attack.t1110.001]
+falsepositives:
+  - A device retrying an old saved password
+correlation:
+  type: event_count
+  rules: [pingone_password_check_failed]
+  group-by: [user_id]
+  timespan: 10m
+  condition: {gte: 3}
+fixtures:
+  true_positive_batch:
+    - {repeat: 3, every: 8s, event: {service: pingone, event_type: PASSWORD.CHECK_FAILED, outcome: FAILED, user_id: noah.bennett@example.com}}
+  true_negative_batch:
+    - {repeat: 2, every: 8s, event: {service: pingone, event_type: PASSWORD.CHECK_FAILED, outcome: FAILED, user_id: noah.bennett@example.com}}
+level: medium
+---
+title: PingOne MFA settings changed
+id: pingone-mfa-settings-changed
+status: stable
+description: The environment's MFA settings were changed, which can weaken or turn off second factors for everyone.
+author: Logforge
+tags: [attack.defense_evasion, attack.t1556.006]
+falsepositives:
+  - Planned MFA policy changes by the identity team
+logsource: {product: pingone, service: audit}
+detection:
+  selection:
+    service: pingone
+    event_type: [MFA_SETTINGS.UPDATED, MFA_SETTINGS.RESET]
+    outcome: SUCCESS
+  condition: selection
+fixtures:
+  true_positive: {service: pingone, event_type: MFA_SETTINGS.UPDATED, outcome: SUCCESS, user_id: maria.lopez@example.com}
+  true_negative: {service: pingone, event_type: USER.UPDATED, outcome: SUCCESS, user_id: maria.lopez@example.com}
+level: medium
+---
+title: PingOne sign-on policy changed or deleted
+id: pingone-sign-on-policy-changed
+status: stable
+description: A sign-on policy (which decides when MFA is asked for) was updated or deleted.
+author: Logforge
+tags: [attack.defense_evasion, attack.t1556]
+falsepositives:
+  - Planned changes to sign-on policies
+logsource: {product: pingone, service: audit}
+detection:
+  selection:
+    service: pingone
+    event_type: [SIGN_ON_POLICY.UPDATED, SIGN_ON_POLICY.DELETED, SIGN_ON_POLICY_ACTION.UPDATED, SIGN_ON_POLICY_ACTION.DELETED]
+    outcome: SUCCESS
+  condition: selection
+fixtures:
+  true_positive: {service: pingone, event_type: SIGN_ON_POLICY.UPDATED, outcome: SUCCESS, resource: Employee MFA}
+  true_negative: {service: pingone, event_type: SIGN_ON_POLICY.CREATED, outcome: SUCCESS, resource: Employee MFA}
+level: medium
+---
+title: PingOne role assigned
+id: pingone-role-assigned
+status: stable
+description: An administrator role was assigned to a user or application in PingOne.
+author: Logforge
+tags: [attack.privilege_escalation, attack.t1098.003]
+falsepositives:
+  - Onboarding of identity administrators
+logsource: {product: pingone, service: audit}
+detection:
+  selection:
+    service: pingone
+    event_type: ROLE_ASSIGNMENT.CREATED
+    outcome: SUCCESS
+  condition: selection
+fixtures:
+  true_positive: {service: pingone, event_type: ROLE_ASSIGNMENT.CREATED, outcome: SUCCESS, target_user: liam.chen@example.com}
+  true_negative: {service: pingone, event_type: ROLE_ASSIGNMENT.DELETED, outcome: SUCCESS, target_user: liam.chen@example.com}
+level: high
+---
+title: PingOne password reset by an administrator
+id: pingone-admin-password-reset
+status: stable
+description: A user's password was reset from the PingOne admin console. Whoever reset it can sign in as that user.
+author: Logforge
+tags: [attack.persistence, attack.t1098]
+falsepositives:
+  - Help-desk password resets; check for a ticket
+logsource: {product: pingone, service: audit}
+detection:
+  selection:
+    service: pingone
+    event_type: [PASSWORD.RESET, PASSWORD.SET]
+    client: PingOne Admin Console
+    outcome: SUCCESS
+  condition: selection
+fixtures:
+  true_positive: {service: pingone, event_type: PASSWORD.RESET, client: PingOne Admin Console, outcome: SUCCESS, target_user: noah.bennett@example.com}
+  true_negative: {service: pingone, event_type: PASSWORD.RESET, client: Acme Employee Portal, outcome: SUCCESS, target_user: noah.bennett@example.com}
+level: medium

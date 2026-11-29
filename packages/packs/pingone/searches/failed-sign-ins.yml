@@ -1,0 +1,13 @@
+name: Repeated PingOne password failures
+description: >
+  Alert template. Five or more failed PingOne password checks for one user
+  in an hour, with the addresses they came from (activities without a
+  client address count under an empty one). Enable it and add a channel.
+query: '| where service = "pingone" and attrs.login_failure = "yes" | stats count() as failures, dc(src_ip) as sources, values(src_ip) as addresses by user_id | where failures >= 5'
+every: 15m
+window: 1h
+enabled: false
+alert:
+  condition: {kind: rows, op: gt, value: 0}
+  severity: medium
+  throttle_minutes: 60
