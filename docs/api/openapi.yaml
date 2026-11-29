@@ -4991,6 +4991,183 @@ paths:
       summary: Check User Permission
       tags:
       - Role Management
+  /v1/connectors:
+    get:
+      description: 'Your connectors with their health: last run, last success, last error,
+
+        failures in a row, events in the last run and in total, next run.'
+      operationId: list_connectors_v1_connectors_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Connectors V1 Connectors Get
+                type: object
+          description: Successful Response
+      summary: List Connectors
+      tags:
+      - connectors
+    post:
+      operationId: create_v1_connectors_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectorBody'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Create V1 Connectors Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Create
+      tags:
+      - connectors
+  /v1/connectors/kinds:
+    get:
+      description: The connectors that ship, with the fields each needs.
+      operationId: kinds_v1_connectors_kinds_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Kinds V1 Connectors Kinds Get
+                type: object
+          description: Successful Response
+      summary: Kinds
+      tags:
+      - connectors
+  /v1/connectors/{connector_id}:
+    delete:
+      operationId: delete_v1_connectors__connector_id__delete
+      parameters:
+      - in: path
+        name: connector_id
+        required: true
+        schema:
+          title: Connector Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Delete V1 Connectors  Connector Id  Delete
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Delete
+      tags:
+      - connectors
+    get:
+      operationId: get_one_v1_connectors__connector_id__get
+      parameters:
+      - in: path
+        name: connector_id
+        required: true
+        schema:
+          title: Connector Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Get One V1 Connectors  Connector Id  Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Get One
+      tags:
+      - connectors
+    put:
+      operationId: update_v1_connectors__connector_id__put
+      parameters:
+      - in: path
+        name: connector_id
+        required: true
+        schema:
+          title: Connector Id
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectorBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Update V1 Connectors  Connector Id  Put
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Update
+      tags:
+      - connectors
+  /v1/connectors/{connector_id}/run:
+    post:
+      description: Run it now (up to 20 pages), whatever its schedule; returns what it did.
+      operationId: run_now_v1_connectors__connector_id__run_post
+      parameters:
+      - in: path
+        name: connector_id
+        required: true
+        schema:
+          title: Connector Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Run Now V1 Connectors  Connector Id  Run Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Run Now
+      tags:
+      - connectors
   /v1/costs/alerts/{tenant_id}:
     post:
       description: Create cost threshold alert for tenant
@@ -16971,6 +17148,43 @@ components:
       required:
       - text
       title: Comment
+      type: object
+    ConnectorBody:
+      properties:
+        config:
+          additionalProperties: true
+          title: Config
+          type: object
+        enabled:
+          default: true
+          title: Enabled
+          type: boolean
+        interval_seconds:
+          default: 300
+          maximum: 86400.0
+          minimum: 60.0
+          title: Interval Seconds
+          type: integer
+        kind:
+          title: Kind
+          type: string
+        name:
+          maxLength: 120
+          minLength: 1
+          title: Name
+          type: string
+        secrets:
+          anyOf:
+          - additionalProperties:
+              type: string
+            type: object
+          - type: 'null'
+          description: Write-only. A name given replaces, "" removes.
+          title: Secrets
+      required:
+      - name
+      - kind
+      title: ConnectorBody
       type: object
     CopilotBody:
       properties:

@@ -31,7 +31,7 @@ Measured on one 4-vCPU VM running the whole compose stack, unless noted. Each ro
 | **Ingest, 2 API replicas** | **731 events/s accepted, 686/s stored**, 47,000 events, 0 failed requests ([run](./docs/benchmarks/2026-11-20-ingest-ha.json)) |
 | **Log pattern clustering** | **1 M lines to templates in 8.5 s** (target 30 s) ([run](./docs/benchmarks/2026-11-20-patterns.json)) |
 | **AI with no model** | investigation copilot finds the root cause in **90%** of 20 seeded scenarios with **0 fabricated evidence**; drafted detections pass the fixture gate **90%** of the time ([evaluations](./docs/ai.md)) |
-| **API surface** | **410 paths / 490 operations**, OpenAPI 3.1 generated from code and checked in CI ([spec](./docs/api/openapi.yaml)) |
+| **API surface** | **414 paths / 497 operations**, OpenAPI 3.1 generated from code and checked in CI ([spec](./docs/api/openapi.yaml)) |
 | **Detection content** | ~300 Sigma rules (vendored SigmaHQ plus Logforge's own), each loaded only if its fixtures pass; correlation rules across batches ([rules](./packages/rules/)) |
 
 ## Architecture
@@ -165,6 +165,7 @@ For a full assessment (architecture, security posture, code quality and prioriti
 | MITRE ATT&CK coverage (`/v1/security/mitre-coverage`), shown on the SIEM page | ✅ Implemented | `apps/api/routers/security_api.py` |
 | Threat intel and enrichment: abuse.ch, OTX, MISP, STIX and CSV feeds; ingest-time matching; retro-hunting; GeoIP/ASN, asset and user lookups | ✅ Implemented | `apps/api/threat_feeds.py`, `apps/api/ingest_enrichment.py`, [guide](./docs/threat-intel.md) |
 | Ingest pipelines: 29 processors (grok, kv, json, CEF, LEEF, date, mask, hash, script, ...), routing by service/condition/header, test against samples, versioned, dead-letter queue with replay; nginx, syslog, CEF and text are built-in pipelines | ✅ Implemented | `apps/api/pipelines.py`, `apps/api/pipeline_processors.py`, [guide](./docs/pipelines.md) |
+| Pull connectors: Okta System Log, GitHub audit log and any JSON API polled on a schedule, with checkpoints, back-off, health and write-only secrets | ✅ Implemented | `apps/api/connectors/`, [guide](./docs/connectors.md) |
 | Common schema (OCSF 1.3 with OpenTelemetry names): schema-on-read `ocsf.*` fields in rules and queries; Linux auth, Windows Security and Okta mapped; search-time `rex` / `parse` / `json`; field catalogue and explorer | ✅ Implemented | `apps/api/ocsf_schema.py`, `apps/api/field_catalogue.py`, [guide](./docs/schema.md) |
 | Legacy root-cause engine behind `/v1/ai/investigate` and `/v1/ai/analyze-incident` (superseded by the grounded RCA above) | 🟡 Partly placeholder | `apps/api/services/rca_engine.py` |
 | Legacy `/v1/ai/*` query and recommendation endpoints (superseded by the AI features above) | 🧪 Keyword templates and canned output | `apps/api/services/ai_service.py` |
@@ -296,7 +297,7 @@ Each endpoint is mapped to a permission such as `logs:write:tenant` in `apps/api
 
 ## API reference
 
-The API has **410 paths (490 operations)**. The OpenAPI 3.1 spec is generated from the code and committed in two equivalent forms:
+The API has **414 paths (497 operations)**. The OpenAPI 3.1 spec is generated from the code and committed in two equivalent forms:
 
 - **[`docs/api/openapi.yaml`](./docs/api/openapi.yaml)** and **[`docs/api/openapi.json`](./docs/api/openapi.json)**. Import either into Postman, Insomnia or Swagger Editor, or generate a client with `openapi-generator`. GitHub displays these files as source rather than as rendered API docs.
 - **Hosted docs:** once GitHub Pages is enabled, the [Publish docs](./.github/workflows/pages.yml) workflow builds the documentation site at `https://miteshpant.github.io/Logforge/` (MkDocs, from `docs/`), with the Redoc API reference at `/api/` and both spec files alongside it.

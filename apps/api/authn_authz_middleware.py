@@ -457,6 +457,11 @@ def get_endpoint_permission(path: str, method: str) -> str:
         return "compliance:read:tenant"
     elif path.startswith("/v1/reports"):
         return "security:read:tenant"
+    elif path.startswith("/v1/connectors"):
+        # Pull connectors hold the tenant's tokens for outside APIs (enterprise plan 2.1).
+        if method in WRITE_METHODS:
+            return "settings:write:tenant"
+        return "settings:read:tenant"
     elif path.startswith("/v1/integrations"):
         # Integrations hold the tenant's tokens for outside systems (Phase 13).
         if method in WRITE_METHODS:

@@ -450,6 +450,17 @@ async def initialize_engines():
             except Exception as e:
                 logger.error(f"Failed to start playbooks: {e}")
 
+            # Pull connectors (enterprise plan 2.1): one replica per tick (lease).
+            if os.getenv("LOGFORGE_PULL_CONNECTORS", "on").lower() not in ("off", "false", "0"):
+                try:
+                    from connectors.runner import loop as connectors_loop
+                    from connectors.store import ConnectorStore
+
+                    asyncio.create_task(connectors_loop(lambda: ConnectorStore(get_clickhouse_client())))
+                    logger.info("Pull connectors started")
+                except Exception as e:
+                    logger.error(f"Failed to start pull connectors: {e}")
+
         logger.info("All engines initialized successfully")
 
     except Exception as e:

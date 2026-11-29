@@ -36,6 +36,7 @@ from routers.ai_assistant_api import router as ai_assistant_router
 from routers.entities_api import router as entities_router
 from routers.storage_tiers_api import router as storage_tiers_router
 from routers.integrations_api import router as integrations_router, hooks_router
+from routers.connectors_api import router as connectors_router
 from routers.playbooks_api import router as playbooks_router
 from routers.reports_api import router as reports_router
 from routers.sso_api import login_router as sso_login_router, router as sso_router
@@ -165,6 +166,7 @@ app.include_router(ai_assistant_router)
 app.include_router(entities_router)
 app.include_router(storage_tiers_router)
 app.include_router(integrations_router)
+app.include_router(connectors_router)
 app.include_router(hooks_router)
 app.include_router(playbooks_router)
 app.include_router(reports_router)

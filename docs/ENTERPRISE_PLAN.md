@@ -233,6 +233,13 @@ content. **Duration:** months 2–8.
   Forwarding, Kafka, S3/SQS (CloudTrail, VPC Flow, ALB), Azure Event Hub,
   GCP Pub/Sub.
 
+**Status (2026-11-29):**
+
+| Deliverable | State |
+|---|---|
+| Pull connectors framework | Done ([connectors](connectors.md)): checkpoints saved only after ingest, exponential back-off honouring `Retry-After`, sealed write-only secrets, health per connector, Settings → Connectors, SSRF guard. Okta System Log, GitHub audit log, generic JSON API. **Open:** the other pull sources of 2.2 (Entra ID, Google Workspace, M365, CloudTrail via S3/SQS…) |
+| Collector and fleet management, receivers | **Open** |
+
 ### 2.2 Sources, in priority order
 
 | Category | Sources |

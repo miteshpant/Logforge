@@ -51,6 +51,7 @@ import {
   AlertTriangle,
   BellRing,
   Puzzle,
+  CloudDownload,
   UserCog,
   DollarSign,
   ClipboardCheck,
@@ -139,6 +140,7 @@ const navSections: NavSection[] = [
     items: [
       { name: 'Authentication', href: '/settings/authentication', icon: Key },
       { name: 'Integrations', href: '/settings/integrations', icon: Puzzle },
+      { name: 'Connectors', href: '/settings/connectors', icon: CloudDownload },
       { name: 'Ingest Pipelines', href: '/settings/pipelines', icon: GitBranch },
       { name: 'Content Packs', href: '/settings/packs', icon: Package },
       { name: 'AI', href: '/settings/ai', icon: Bot },
