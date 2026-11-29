@@ -97,6 +97,22 @@ Your own automation (`containment_webhook`) goes through the same
 guardrails and audit. What it does is up to you, so Logforge treats it as
 irreversible.
 
+## Tickets
+
+A playbook step can open a ticket and link it to the case (`link_case:
+true`). The case and the ticket then follow each other: resolving the case
+closes the ticket, and closing the ticket resolves the case. Changes come in
+by webhook (`POST /v1/hooks/{tenant}/{integration}`, signed with the
+integration's `webhook_secret`) or by polling.
+
+| Kind | Creates | Counts as closed | Webhook |
+|---|---|---|---|
+| `jira_issue` | an issue | status category done | Jira issue events |
+| `github_issue` | an issue | state closed | GitHub issue events |
+| `servicenow_incident` (instance URL; username and password, or an OAuth token) | an incident (`INC...`), category security, urgency and impact 2 unless set | state Resolved (6), Closed (7) or Canceled (8); closing from Logforge sets Resolved with a close note, reopening sets In Progress, and the case's comment becomes a work note | `{"number", "state"}` from a business rule |
+| `linear_issue` (team id, API key) | an issue in the team (`SEC-12`) | state type completed or canceled; closing moves it to the team's first completed state, reopening to its first unstarted one, with a comment | Linear's Issue webhook |
+| `jsm_request` (Jira Service Management: service desk and request type) | a customer request | as Jira (a request is a Jira issue) | Jira issue events |
+
 ## API
 
 | | |

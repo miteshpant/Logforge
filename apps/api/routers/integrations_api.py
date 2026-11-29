@@ -43,6 +43,9 @@ SAMPLE_INPUTS = {
     "jira_issue": {"summary": "Logforge test: {{ alert.title }}", "description": "Created by a test from Logforge."},
     "github_issue": {"title": "Logforge test: {{ alert.title }}", "body": "Created by a test from Logforge."},
     "containment_webhook": {"action": "block_ip", "target": "203.0.113.250", "reason": "Logforge test"},
+    "servicenow_incident": {"summary": "Logforge test: {{ alert.title }}", "description": "Created by a test from Logforge."},
+    "linear_issue": {"title": "Logforge test: {{ alert.title }}", "description": "Created by a test from Logforge."},
+    "jsm_request": {"summary": "Logforge test: {{ alert.title }}", "description": "Created by a test from Logforge."},
 }
 
 

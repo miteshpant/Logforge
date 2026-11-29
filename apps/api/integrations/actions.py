@@ -330,3 +330,4 @@ def describe() -> List[Dict[str, Any]]:
 from .response import load_providers as _load_providers  # noqa: E402
 
 _load_providers()
+from . import ticket_systems as _ticket_systems  # noqa: E402,F401  (ServiceNow, Linear, JSM)
