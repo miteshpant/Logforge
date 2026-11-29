@@ -6,6 +6,8 @@ supervisor that Logforge manages. In **Settings → Fleet**, or under
 and see every collector's health, version and whether it runs its group's
 current configuration.
 
+![Settings → Fleet](images/fleet.png)
+
 ## How it works
 
 1. **Enrollment token.** An admin creates one for a group
@@ -116,6 +118,12 @@ Moving a collector to another group (`PATCH /v1/fleet/collectors/{id}`,
 `{"group": "db"}`) gives it that group's configuration at its next heartbeat.
 
 ## Tested
+
+`apps/ui/tests/34-fleet.spec.ts` covers the page end to end: an admin
+creates a token, a collector enrolls with it and heartbeats through the
+real API, and the page shows it online and current. A new group
+configuration then shows as pending until the next heartbeat, and revoking
+the collector removes it and makes its key stop working.
 
 `tests/test_fleet_live.py` runs against ClickHouse (it also runs in CI) and
 covers:
