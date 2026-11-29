@@ -59,13 +59,25 @@ permission shows up before you need it.
 | Microsoft Defender for Endpoint (`defender_endpoint`) | `isolate_host` (`params.isolation`: `Full` or `Selective`) | `release_host` |
 | | `stop_and_quarantine_file` (`params.sha1`) | irreversible (restore from the Defender portal) |
 | | `collect_investigation_package` | irreversible (changes nothing) |
+| | `kill_process` (`params.pid`, through Live Response) | irreversible |
 | SentinelOne (`sentinelone`: console URL, API token) | `disconnect_host` | `reconnect_host` |
+| | `kill_process` (target: a threat id) | irreversible |
+| | `quarantine_threat` (target: a threat id) | `unquarantine_threat` |
+| Velociraptor (`velociraptor`, [endpoint visibility](endpoint.md)) | `quarantine_host`, `collect_triage` | `release_host` |
 
 The target is a host name or the vendor's device id. The host is looked up
 first, so a dry run checks that the EDR knows it. A name that matches
 several devices is refused rather than guessed: give the device id instead.
-Collecting artefacts with Velociraptor is part of the endpoint work
-([enterprise plan](ENTERPRISE_PLAN.md) Phase 8), not yet here.
+
+Neither Defender's nor SentinelOne's API kills a process by its id:
+
+- **Defender:** its Live Response API runs scripts from the tenant's library.
+  Upload `apps/api/integrations/scripts/logforge-kill-process.ps1` there once,
+  signed unless unsigned Live Response scripts are allowed. The app needs
+  `Machine.LiveResponse`. `kill_process` then runs the script with the pid;
+  another script name can be set as `config.kill_script`.
+- **SentinelOne:** it kills the processes of a threat it detected, so the
+  target is the threat id that a SentinelOne alert carries.
 
 ### Network
 

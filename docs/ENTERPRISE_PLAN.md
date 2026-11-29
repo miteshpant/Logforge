@@ -435,11 +435,14 @@ years, and undo, or is marked irreversible.
 The playbook library has UC1–UC5, installable onto any of the products
 above and tested end to end, from a pack sample event to the vendor call.
 
+Kill-process is there for CrowdStrike, Defender for Endpoint (Live Response
+with a library script) and SentinelOne (threat mitigation). Velociraptor
+quarantines and collects artefacts (Phase 8). All are tested against fakes
+of each vendor's API.
+
 **Open:**
 - The weekly runs against real test tenants, and the 5-minute measurement
   on them.
-- Velociraptor artefact collection (Phase 8).
-- Kill-process for Defender and SentinelOne.
 
 ### Exit criteria
 

@@ -8,7 +8,16 @@ Endpoint response actions (enterprise plan Phase 4, docs/response.md#endpoint).
 | Defender for Endpoint | isolate_host (full or selective) | release_host |
 | Defender for Endpoint | stop_and_quarantine_file (a SHA-1 on that machine) | irreversible |
 | Defender for Endpoint | collect_investigation_package | irreversible, changes nothing |
+| Defender for Endpoint | kill_process (Live Response: the library script `kill_script`, the pid as its argument) | irreversible |
 | SentinelOne | disconnect_host | reconnect_host |
+| SentinelOne | kill_process (threat mitigation `kill`: the processes of a threat SentinelOne detected) | irreversible |
+| SentinelOne | quarantine_threat | unquarantine_threat |
+
+Neither Defender's nor SentinelOne's API kills a process by id directly. Defender's Live Response API
+runs scripts from the tenant's library: upload `integrations/scripts/logforge-kill-process.ps1` there
+once (Settings → Endpoints → Live response library) and the action runs it with the pid. SentinelOne
+kills the processes of a threat it detected, by the threat id (an alert from the SentinelOne pack
+carries it).
 
 The target is the host name (or the vendor's device id); it is looked up
 first, so a dry run checks the host is known to the EDR and the credentials
@@ -160,6 +169,30 @@ def _sha1(params) -> Dict[str, Any]:
     return {"Sha1": sha1}
 
 
+KILL_SCRIPT = "logforge-kill-process.ps1"
+
+
+async def _mde_kill(config, secrets, target, params, http, dry_run, undo_state):
+    try:
+        pid = str(params.get("pid") or "")
+        if not pid.isdigit():
+            raise ResponseError("kill_process needs params.pid (the process id on that machine)")
+        script = str(config.get("kill_script") or KILL_SCRIPT)
+        headers = await _mde_headers(http, config, secrets)
+        machine = await _mde_machine(http, headers, target)
+        out = {"machine_id": machine["id"], "health": machine.get("healthStatus"), "script": script}
+        if dry_run:
+            return OpResult(True, {**out, "would": f"run {script} {pid}"})
+        body = {"Commands": [{"type": "RunScript", "params": [{"key": "ScriptName", "value": script},
+                                                              {"key": "Args", "value": pid}]}],
+                "Comment": str(params.get("reason") or "Logforge response action")[:1000]}
+        result = (await call(http, "POST", f"{MDE}/machines/{machine['id']}/runliveresponse", headers=headers,
+                             json=body)).json()
+        return OpResult(True, {**out, "machine_action_id": result.get("id"), "status": result.get("status")})
+    except ResponseError as e:
+        return OpResult(False, error=str(e))
+
+
 register(Provider("defender_endpoint", "Microsoft Defender for Endpoint", ("tenant_id", "client_id"),
                   ("client_secret",), {o.name: o for o in [
     Operation("isolate_host", "host", "Isolate the machine", _mde_action("isolate", "isolate", _isolation),
@@ -174,6 +207,9 @@ register(Provider("defender_endpoint", "Microsoft Defender for Endpoint", ("tena
     Operation("collect_investigation_package", "host", "Collect an investigation package",
               _mde_action("collectInvestigationPackage", "collect"),
               note="Collects forensic data; nothing on the machine changes."),
+    Operation("kill_process", "process", "Kill a process (Live Response)", _mde_kill,
+              note="Runs the Live Response library script (config kill_script, default logforge-kill-process.ps1) "
+                   "with params.pid; needs Machine.LiveResponse; cannot be undone."),
 ]}))
 
 
@@ -205,9 +241,41 @@ def _s1_action(path: str, label: str):
     return run
 
 
+def _s1_threat(path: str, label: str):
+    """A mitigation on one threat SentinelOne detected (the target is its threat id)."""
+    async def run(config, secrets, target, params, http, dry_run, undo_state):
+        try:
+            if not str(target).isdigit():
+                raise ResponseError("the target is a SentinelOne threat id")
+            base, headers = _s1(config, secrets)
+            threats = (await call(http, "GET", f"{base}/web/api/v2.1/threats", headers=headers,
+                                  params={"ids": target})).json().get("data") or []
+            threat = {t["id"]: t for t in threats}.get(_one([t["id"] for t in threats], target, "SentinelOne"))
+            info = threat.get("threatInfo") or {}
+            out = {"threat_id": threat["id"], "threat_name": info.get("threatName"),
+                   "agent": (threat.get("agentRealtimeInfo") or {}).get("agentComputerName")}
+            if dry_run:
+                return OpResult(True, {**out, "would": label})
+            result = (await call(http, "POST", f"{base}/web/api/v2.1/threats/mitigate/{path}", headers=headers,
+                                 json={"filter": {"ids": [threat["id"]]}})).json()
+            affected = (result.get("data") or {}).get("affected", 0)
+            if not affected:
+                raise ResponseError("SentinelOne affected no threat")
+            return OpResult(True, {**out, "affected": affected}, undo_state={"threat_id": threat["id"]})
+        except ResponseError as e:
+            return OpResult(False, error=str(e))
+    return run
+
+
 register(Provider("sentinelone", "SentinelOne", ("console_url",), ("api_token",), {o.name: o for o in [
     Operation("disconnect_host", "host", "Disconnect from the network", _s1_action("disconnect", "disconnect"),
               undo="reconnect_host", note="The agent keeps its management connection."),
     Operation("reconnect_host", "host", "Reconnect to the network", _s1_action("connect", "reconnect"),
               undo="disconnect_host"),
+    Operation("kill_process", "threat", "Kill the threat's processes", _s1_threat("kill", "kill"),
+              note="Kills every process of the threat (the target is its threat id); cannot be undone."),
+    Operation("quarantine_threat", "threat", "Quarantine the threat's files", _s1_threat("quarantine", "quarantine"),
+              undo="unquarantine_threat"),
+    Operation("unquarantine_threat", "threat", "Restore the threat's files from quarantine",
+              _s1_threat("un-quarantine", "restore"), undo="quarantine_threat"),
 ]}))

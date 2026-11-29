@@ -133,3 +133,65 @@ def test_sentinelone_disconnect_and_reconnect():
     done = run(response.execute(store, "t1", integration, "disconnect_host", "ws-042", http=http_for(s1)))
     run(response.undo(store, "t1", done["id"], integration, "ben", http=http_for(s1)))
     assert actions == ["disconnect", "connect"]
+
+
+def test_defender_kill_process_runs_the_live_response_script():
+    response._TOKENS.clear()
+    seen = []
+
+    def mde(request):
+        if request.url.host == "login.microsoftonline.com":
+            return httpx.Response(200, json={"access_token": "mde", "expires_in": 3600})
+        if request.method == "GET":
+            return httpx.Response(200, json={"value": [{"id": "f" * 40, "healthStatus": "Active"}]})
+        seen.append((request.url.path.rsplit("/", 1)[-1], json.loads(request.content)))
+        return httpx.Response(201, json={"id": "ma-2", "status": "Pending"})
+
+    integration = {"name": "mde", "kind": "defender_endpoint", "secrets": {"client_secret": "s"},
+                   "config": {"tenant_id": "t", "client_id": "c"}}
+    store = MemoryStore()
+    done = run(response.execute(store, "t1", integration, "kill_process", "ws-042.corp.example",
+                                params={"pid": 4242, "reason": "case 9"}, http=http_for(mde)))
+    assert done["status"] == "done" and not done["reversible"]
+    path, body = seen[0]
+    assert path == "runliveresponse" and body["Comment"] == "case 9"
+    assert body["Commands"] == [{"type": "RunScript", "params": [{"key": "ScriptName", "value": "logforge-kill-process.ps1"},
+                                                                 {"key": "Args", "value": "4242"}]}]
+    bad = run(response.execute(store, "t1", integration, "kill_process", "ws-042.corp.example",
+                               params={"pid": "4242; Remove-Item C:\\"}, http=http_for(mde)))
+    assert bad["status"] == "failed" and "params.pid" in bad["error"] and len(seen) == 1
+    custom = {**integration, "config": {**integration["config"], "kill_script": "acme-kill.ps1"}}
+    dry = run(response.execute(store, "t1", custom, "kill_process", "ws-042.corp.example", params={"pid": 7},
+                               dry_run=True, http=http_for(mde)))
+    assert "acme-kill.ps1 7" in json.dumps(dry, default=str) and len(seen) == 1
+
+
+def test_the_kill_script_only_takes_a_numeric_pid():
+    script = (Path(__file__).resolve().parents[1] / "apps/api/integrations/scripts/logforge-kill-process.ps1").read_text()
+    assert "ValidatePattern('^\\d+$')" in script and "Stop-Process -Id ([int]$ProcessId)" in script
+
+
+def test_sentinelone_kill_and_quarantine_a_threat():
+    actions = []
+
+    def s1(request):
+        assert request.headers["Authorization"] == "ApiToken s1-token"
+        if request.method == "GET":
+            assert request.url.path.endswith("/threats") and request.url.params["ids"] == "1234567"
+            return httpx.Response(200, json={"data": [{"id": "1234567", "threatInfo": {"threatName": "mimikatz.exe"},
+                                                       "agentRealtimeInfo": {"agentComputerName": "ws-042"}}]})
+        actions.append((request.url.path.rsplit("/", 1)[-1], json.loads(request.content)))
+        return httpx.Response(200, json={"data": {"affected": 1}})
+
+    integration = {"name": "s1", "kind": "sentinelone", "config": {"console_url": "https://acme.sentinelone.example"},
+                   "secrets": {"api_token": "s1-token"}}
+    store = MemoryStore()
+    killed = run(response.execute(store, "t1", integration, "kill_process", "1234567", http=http_for(s1)))
+    assert killed["status"] == "done" and not killed["reversible"]
+    assert actions[0] == ("kill", {"filter": {"ids": ["1234567"]}})
+    q = run(response.execute(store, "t1", integration, "quarantine_threat", "1234567", http=http_for(s1)))
+    assert q["reversible"]
+    run(response.undo(store, "t1", q["id"], integration, "ben", http=http_for(s1)))
+    assert [a for a, _ in actions] == ["kill", "quarantine", "un-quarantine"]
+    bad = run(response.execute(store, "t1", integration, "kill_process", "ws-042", http=http_for(s1)))
+    assert bad["status"] == "failed" and "threat id" in bad["error"]
