@@ -268,6 +268,8 @@ searches, a dashboard, and an acceptance test in pack CI.
 - **A persistent field catalogue per tenant** with type history, replacing
   the sampled one.
 
+**Status (2026-11-29):** the persistent field catalogue is done ([schema](schema.md#the-persistent-field-catalogue)): every event's fields counted per tenant, day, service and type for 400 days by a materialized view (migration 047), merged into `GET /v1/fields` with type history (`types`, `type_changed`) and `GET /v1/fields/history`, plus a backfill script for older events. **Open:** OCSF mappings beyond Authentication, and moving shipped rules and dashboards to `ocsf.*` fields.
+
 ### Exit criteria
 
 - 60 sources with packs passing pack CI, including all of identity, cloud

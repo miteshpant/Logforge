@@ -80,11 +80,13 @@ def test_top_values_sql_binds_the_field_and_filters():
 
 
 class FakeDB:
-    def __init__(self):
-        self.queries = []
+    def __init__(self, index=None):
+        self.queries, self.index = [], index or []
 
     async def fetch_all(self, sql, params=None):
         self.queries.append((sql, params))
+        if "field_index_mt" in sql:  # the persistent index (migration 047)
+            return self.index
         if "GROUP BY value" in sql:
             return [{"value": "200", "count": 2}, {"value": "404", "count": 1}]
         if "uniq(" in sql:
@@ -118,6 +120,23 @@ def test_catalogue_and_values_endpoints(api):
                       "values": [{"value": "200", "count": 2}, {"value": "404", "count": 1}]}
     assert api.get("/v1/fields/values?field=nope", headers={"X-Customer-ID": "acme"}).status_code == 400
     assert api.get("/v1/fields?window=400d", headers={"X-Customer-ID": "acme"}).status_code == 400
+
+
+def test_catalogue_uses_the_persistent_index_when_it_has_rows(api):
+    from datetime import datetime, timezone
+
+    t = datetime(2026, 11, 19, 9, tzinfo=timezone.utc)
+    api.db.index = [{"field": "*", "type": "event", "events": 10, "first_seen": t, "last_seen": t, "services": ["nginx"]},
+                    {"field": "attrs.http.status", "type": "number", "events": 7, "first_seen": t, "last_seen": t,
+                     "services": ["nginx"]},
+                    {"field": "attrs.only_last_week", "type": "string", "events": 1, "first_seen": t, "last_seen": t,
+                     "services": ["batch"]}]
+    body = api.get("/v1/fields?window=7d", headers={"X-Customer-ID": "acme"}).json()
+    by = {f["name"]: f for f in body["fields"]}
+    assert body["events"] == 10 and by["attrs.http.status"]["events"] == 7 and by["attrs.http.status"]["examples"]
+    assert by["attrs.only_last_week"]["indexed"] and "every field" in body["note"]
+    index_sql, params = [q for q in api.db.queries if "field_index_mt" in q[0]][0]
+    assert params["tenant_id"] == "acme"
 
 
 def test_fields_need_logs_read():

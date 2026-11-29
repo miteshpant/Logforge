@@ -136,7 +136,53 @@ Click a field to see its exact top values and their share. Click **+** or
 The query bar also autocompletes these field names.
 
 The same data is available through the API:
-- `GET /v1/fields?window=24h`: the catalogue, computed from a sample of the
-  most recent events (2,000 by default);
+- `GET /v1/fields?window=24h`: the catalogue (see below);
 - `GET /v1/fields/values?field=attrs.http.status&window=24h`: exact top
-  values, plus total and distinct counts.
+  values, plus total and distinct counts;
+- `GET /v1/fields/history?field=attrs.status&window=31d`: per day, the
+  events, how many had the field, each type it had, and the days its main
+  type changed.
+
+### The persistent field catalogue
+
+Every field of every event is counted as it is stored (migration 047, a
+materialized view into `field_index_mt`). The counts are kept per tenant,
+day, service and type for 400 days. Covered fields:
+
+- the top-level columns that have a value;
+- `attrs` paths three levels deep (`attrs.a`, `attrs.a.b`, `attrs.a.b.c`).
+  A deeper object is recorded as `object`.
+
+Types are `string`, `number`, `boolean`, `array`, `object` and `ip` (a
+string that parses as an address).
+
+So the catalogue lists:
+
+- every field in the window, including one that appeared in a single event
+  a week ago, which a sample would miss;
+- exact event counts and presence;
+- first and last seen;
+- every type a field has had: `types` and `type_changed`, for example a
+  `status` that was a number and became a string after a shipper change.
+
+Example values, cardinality and the derived `ocsf.*` fields still come from
+a sample of the most recent events (2,000 by default). Fields marked
+`indexed: false` are known only from that sample.
+
+Events stored before migration 047 aren't in the index. Index them once with:
+
+```bash
+python scripts/backfill_field_index.py
+```
+
+It runs the view's own SELECT over `logs_raw_mt`, day by day, for events
+older than the view. Run it once: running it again counts those days twice.
+
+**What it costs.** Measured on ClickHouse 23.8 by inserting a million events
+with ten `attrs` fields, three levels deep: 13.0 s with the index against
+7.2 s without, about 6 µs more per event. The view expands each event into
+one row per field and groups them. At this stack's measured end-to-end
+ingest (about 180 to 1,900 events per second, bounded by detection;
+[benchmarks](benchmarks/README.md)), that is roughly 1% of one ClickHouse
+core. The end-to-end benchmark could not complete in the container where
+this was built, so the end-to-end effect is not measured here.
