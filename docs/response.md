@@ -33,6 +33,23 @@ undone, and what it does.
 | Google Workspace (`google_workspace`: service account with domain-wide delegation, admin email) | `suspend_user` | `unsuspend_user` |
 | | `sign_out` | irreversible |
 
+### Cloud
+
+| Provider | Operation | Undo |
+|---|---|---|
+| AWS (`aws`: access key, optional role to assume) | `disable_access_key` (an IAM access key id) | `enable_access_key` |
+| | `quarantine_instance`: every interface of an EC2 instance into your quarantine security group | `restore_instance` (the groups it had) |
+| | `snapshot_instance`: EBS snapshots of its volumes, tagged as evidence | irreversible (changes nothing on the instance) |
+| Azure (`azure`: app with Network Contributor) | `isolate_vm`: each NIC behind your quarantine NSG | `restore_vm` |
+| Google Cloud (`gcp`: service account) | `isolate_instance`: its network tags replaced by your quarantine tag | `restore_instance` |
+| | `disable_service_account_key` | `enable_service_account_key` |
+
+You create the quarantine group, NSG or tag, and its deny-all rules, once;
+Logforge only moves resources into it and back. Isolation saves what it
+replaced, so undo puts back exactly that. On AWS, a dry run also asks EC2
+itself, with `DryRun=True`, whether the change is permitted, so a missing IAM
+permission shows up before you need it.
+
 Your own automation (`containment_webhook`) goes through the same
 guardrails and audit. What it does is up to you, so Logforge treats it as
 irreversible.
