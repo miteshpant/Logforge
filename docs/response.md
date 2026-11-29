@@ -81,6 +81,18 @@ address, or a network for Cloudflare; a `block_url` target must be a host
 name or URL. Nothing else reaches the device's API: on PAN-OS the address
 goes into XML.
 
+### Email
+
+| Provider | Operation | Undo |
+|---|---|---|
+| Microsoft 365 (`m365_mail`: app with Mail.ReadWrite) | `purge_message`: every copy moves to Recoverable Items (deletions) | `restore_message`, back to the folder each copy was in |
+| Google Workspace (`gmail`: service account with domain-wide delegation, gmail.modify) | `purge_message`: every copy moves to the trash | `restore_message` (untrash) |
+
+The target is the message's Internet Message-ID (`<local@domain>`, from the
+email event). `params.mailboxes` lists the mailboxes to search, usually
+the recipients, up to 500 per purge. A purge is soft, and undo puts back
+exactly the copies it moved. Purges are limited to 5 an hour by default.
+
 Your own automation (`containment_webhook`) goes through the same
 guardrails and audit. What it does is up to you, so Logforge treats it as
 irreversible.
