@@ -1110,6 +1110,22 @@
         "title": "Body_dismiss_anomaly_v1_ai_anomalies__anomaly_id__dismiss_post",
         "type": "object"
       },
+      "Body_saml_acs_v1_auth_sso_saml__provider_id__acs_post": {
+        "properties": {
+          "RelayState": {
+            "default": "",
+            "title": "Relaystate",
+            "type": "string"
+          },
+          "SAMLResponse": {
+            "default": "",
+            "title": "Samlresponse",
+            "type": "string"
+          }
+        },
+        "title": "Body_saml_acs_v1_auth_sso_saml__provider_id__acs_post",
+        "type": "object"
+      },
       "Bulk": {
         "properties": {
           "action": {
@@ -4125,7 +4141,7 @@
             "type": "array"
           },
           "client_id": {
-            "minLength": 1,
+            "default": "",
             "title": "Client Id",
             "type": "string"
           },
@@ -4162,7 +4178,8 @@
             "type": "string"
           },
           "issuer": {
-            "pattern": "^https://",
+            "maxLength": 1024,
+            "minLength": 1,
             "title": "Issuer",
             "type": "string"
           },
@@ -4172,12 +4189,29 @@
             "title": "Name",
             "type": "string"
           },
+          "protocol": {
+            "default": "oidc",
+            "pattern": "^(oidc|saml)$",
+            "title": "Protocol",
+            "type": "string"
+          },
           "role_mapping": {
             "additionalProperties": {
               "type": "string"
             },
             "title": "Role Mapping",
             "type": "object"
+          },
+          "saml_certificate": {
+            "default": "",
+            "maxLength": 16384,
+            "title": "Saml Certificate",
+            "type": "string"
+          },
+          "saml_sso_url": {
+            "default": "",
+            "title": "Saml Sso Url",
+            "type": "string"
           },
           "scopes": {
             "default": "openid email profile",
@@ -4188,7 +4222,6 @@
         "required": [
           "name",
           "issuer",
-          "client_id",
           "allowed_domains"
         ],
         "title": "ProviderBody",
@@ -15984,6 +16017,95 @@
           }
         },
         "summary": "Discover Providers",
+        "tags": [
+          "sso"
+        ]
+      }
+    },
+    "/v1/auth/sso/saml/{provider_id}/acs": {
+      "post": {
+        "operationId": "saml_acs_v1_auth_sso_saml__provider_id__acs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_saml_acs_v1_auth_sso_saml__provider_id__acs_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Saml Acs",
+        "tags": [
+          "sso"
+        ]
+      }
+    },
+    "/v1/auth/sso/saml/{provider_id}/metadata": {
+      "get": {
+        "operationId": "saml_metadata_v1_auth_sso_saml__provider_id__metadata_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Saml Metadata",
         "tags": [
           "sso"
         ]

@@ -50,7 +50,66 @@ How a sign-in works:
 
 If a sign-in is refused, the sign-in page says why.
 
-SAML isn't supported yet.
+## SAML 2.0
+
+For IdPs that only speak SAML, or where the identity team prefers it (ADFS,
+Ping, OneLogin, Okta, Entra ID, Google Workspace). Same page, **Add SAML
+provider**, or `/v1/sso/providers` with `"protocol": "saml"`. A tenant can have
+several providers, OIDC and SAML mixed; each has its own domains.
+
+- **What a SAML provider stores:**
+  - the IdP's entity ID (`issuer`);
+  - its single sign-on URL (HTTP-Redirect binding, https);
+  - its signing certificate (PEM, checked when saved);
+  - its email domains, a groups attribute and the group-to-role mapping, as
+    for OIDC.
+- **Registering Logforge with the IdP:** after saving, the provider shows its
+  metadata URL, `<API URL>/v1/auth/sso/saml/<provider id>/metadata`. Give
+  that to the IdP, or enter its two values by hand:
+  - the entity ID, which is the metadata URL itself;
+  - the ACS URL, `<API URL>/v1/auth/sso/saml/<provider id>/acs` (HTTP-POST).
+  Each provider has its own entity ID, so an assertion one IdP issues for
+  Logforge can't be replayed against another tenant's provider. The IdP should
+  sign assertions or responses with RSA-SHA256 or stronger and send the
+  address as an `email` (or `mail`, or the Microsoft claim URI) attribute, or
+  as an emailAddress NameID.
+
+How a SAML sign-in works (SP-initiated; IdP-initiated sign-ins are refused,
+because nothing ties them to the browser):
+
+1. **To the IdP.** An AuthnRequest, deflated into the redirect. Its ID travels
+   in a signed, ten-minute, HttpOnly cookie. The cookie is `SameSite=None;
+   Secure`, because the IdP posts back from another site.
+2. **Back from the IdP.** The response posted to the ACS URL is accepted only
+   if all of these hold:
+   - It parses with no DOCTYPE or entities.
+   - Its status is Success.
+   - Its signature, over the Response or the Assertion, verifies with the
+     configured certificate. A certificate the document itself carries is
+     ignored.
+   - Everything below is read from the signed element only, and there must
+     be exactly one assertion. A second, unsigned assertion slipped in next
+     to the signed one (signature wrapping) is refused rather than ignored.
+   - The issuer is the IdP's entity ID.
+   - A bearer SubjectConfirmation names this ACS URL as its Recipient,
+     answers this browser's request (InResponseTo) and has not expired.
+   - The Conditions hold now (3 minutes of clock skew) and the audience is
+     this provider's entity ID.
+   - The assertion ID has not been used before. Used IDs are kept until they
+     expire: in Redis with `LOGFORGE_SAML_REPLAY=redis`, which compose sets
+     and which several API replicas need; otherwise in the API process. With
+     Redis configured but down, the sign-in is refused rather than left
+     unchecked.
+3. **Then as OIDC.** The address must be in the provider's domains, and the
+   account, role and session work as in steps 4–6 above.
+
+Not yet: signed AuthnRequests, encrypted assertions, single logout, and
+certificate rollover. For rollover, update the certificate at the moment the
+IdP switches keys.
+
+Tested with a local IdP that signs real responses (`tests/test_saml.py`),
+both assertion-signed (Entra ID and Google style) and response-signed (Okta
+and ADFS style). It has not yet been tried against each vendor's IdP.
 
 ## User provisioning (SCIM 2.0)
 

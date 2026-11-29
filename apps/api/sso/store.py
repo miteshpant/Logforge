@@ -1,4 +1,4 @@
-"""OIDC providers per tenant (sso_providers_mt), with the client secret sealed."""
+"""OIDC and SAML providers per tenant (sso_providers_mt), with the client secret sealed."""
 
 from __future__ import annotations
 
@@ -11,7 +11,8 @@ from integrations.secrets import SecretBox
 from .oidc import Provider
 
 COLUMNS = ["customer_id", "id", "name", "issuer", "client_id", "client_secret", "scopes", "groups_claim",
-           "role_mapping", "default_role", "allowed_domains", "enabled", "deleted", "updated_by"]
+           "role_mapping", "default_role", "allowed_domains", "enabled", "deleted", "updated_by", "protocol",
+           "saml_sso_url", "saml_certificate"]
 
 
 class ProviderStore:
@@ -34,7 +35,8 @@ class ProviderStore:
                                 client_id=row["client_id"], client_secret=secret, scopes=row["scopes"],
                                 groups_claim=row["groups_claim"], role_mapping=json.loads(row["role_mapping"] or "{}"),
                                 default_role=row["default_role"] or None, allowed_domains=list(row["allowed_domains"]),
-                                enabled=bool(row["enabled"])))
+                                enabled=bool(row["enabled"]), protocol=row["protocol"] or "oidc",
+                                saml_sso_url=row["saml_sso_url"], saml_certificate=row["saml_certificate"]))
         return out
 
     def list(self, tenant_id: str) -> List[Provider]:
@@ -56,7 +58,8 @@ class ProviderStore:
             provider.tenant_id, provider.id, provider.name, provider.issuer, provider.client_id, sealed,
             provider.scopes, provider.groups_claim, json.dumps(provider.role_mapping), provider.default_role or "",
             [d.lower().lstrip("@") for d in provider.allowed_domains], int(provider.enabled), int(deleted),
-            user_id or ""]], column_names=COLUMNS)
+            user_id or "", provider.protocol, provider.saml_sso_url, provider.saml_certificate]],
+            column_names=COLUMNS)
         return provider
 
 

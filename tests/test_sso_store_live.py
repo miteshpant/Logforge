@@ -40,3 +40,25 @@ def test_providers_round_trip_with_the_secret_sealed(client):
     assert store.get(saved.id, "another-tenant") is None
     store.save(got, "admin", deleted=True)
     assert store.get(saved.id) is None and store.list(tenant) == []
+
+
+def test_saml_provider_round_trip(client):
+    """Migration 055: the protocol, SSO URL and certificate are kept; old rows read as OIDC."""
+    from sso.oidc import Provider
+    from sso.store import ProviderStore
+
+    if "protocol" not in {r[0] for r in client.query("DESCRIBE TABLE sso_providers_mt").result_rows}:
+        pytest.skip("migration 055 not applied")
+    tenant, domain = f"saml-live-{uuid.uuid4().hex[:8]}", f"{uuid.uuid4().hex[:8]}.example"
+    cert = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+    store = ProviderStore(client)
+    saved = store.save(Provider(id="", tenant_id=tenant, name="Entra", issuer="https://sts.windows.net/t1/",
+                                client_id="", protocol="saml", saml_sso_url="https://login.example/saml2",
+                                saml_certificate=cert, allowed_domains=[domain]), "admin")
+    got = store.get(saved.id)
+    assert (got.protocol, got.saml_sso_url, got.saml_certificate) == ("saml", "https://login.example/saml2", cert)
+    oidc = store.save(Provider(id="", tenant_id=tenant, name="o", issuer="https://idp", client_id="c",
+                               allowed_domains=[domain]), "admin")
+    assert store.get(oidc.id).protocol == "oidc"
+    for p in (got, store.get(oidc.id)):
+        store.save(p, "admin", deleted=True)

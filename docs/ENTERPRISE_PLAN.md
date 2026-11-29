@@ -518,6 +518,13 @@ months 3–14.
 | Usability | Accessibility (WCAG 2.1 AA), localisation, onboarding wizard per source, in-product docs |
 | Support | 24/7 for critical severity on the top plan, named contacts, an escalation path |
 
+**Status (2026-11-29):**
+
+- **SAML 2.0: done** ([SAML 2.0](enterprise.md#saml-20)). Signed responses
+  or assertions, several IdPs per tenant, wrapping and replay refused, and
+  the same account and role rules as OIDC. Tested against a local signing
+  IdP, not yet against each vendor.
+
 ### Exit criteria
 
 - A completed security questionnaire (SIG Lite, CAIQ) with no "planned"

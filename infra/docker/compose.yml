@@ -160,6 +160,7 @@ services:
       - CLICKHOUSE_USER=logforge
       - THREAT_INTEL_MATCHING=dictionary  # docs/threat-intel.md#matching-at-ingest
       - LOGFORGE_COMMUNITY_KEY=${LOGFORGE_COMMUNITY_KEY:-local-dev-community-key-change-me}
+      - LOGFORGE_SAML_REPLAY=redis
       - CLICKHOUSE_PASSWORD=logforge123
       - CLICKHOUSE_DATABASE=logforge
       - REDPANDA_BOOTSTRAP_SERVERS=redpanda:9092
