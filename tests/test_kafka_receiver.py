@@ -163,3 +163,21 @@ _real_sleep = asyncio.sleep
 
 async def _fast_sleep(seconds, *a, **k):
     await _real_sleep(0.01)
+
+
+def test_azure_monitor_batches_become_one_event_per_record():
+    """Azure Monitor exports to an Event Hub carry {"records": [...]}; each record is an event (msg its JSON,
+    ts its time). Anything else is one event per message, as before."""
+    from kafka_receiver import to_events
+
+    batch = json.dumps({"records": [{"time": "2026-11-19T09:00:00Z", "operationName": "A"},
+                                    {"time": "2026-11-19T09:00:01Z", "operationName": "B"}]}).encode()
+    events = to_events("insights-activity-logs", 2, 41, batch, 1763542800000, service="azure_activity")
+    assert [json.loads(e["msg"])["operationName"] for e in events] == ["A", "B"]
+    assert [e["ts"] for e in events] == ["2026-11-19T09:00:00Z", "2026-11-19T09:00:01Z"]
+    assert {e["service"] for e in events} == {"azure_activity"}
+    assert [e["attrs"]["kafka_record"] for e in events] == [0, 1] and events[0]["attrs"]["kafka_offset"] == 41
+    # A message with other keys, an empty batch, raw format or plain text: one event, unchanged.
+    for value, fmt in [(json.dumps({"records": [], "x": 1}).encode(), "auto"), (json.dumps({"records": []}).encode(), "auto"),
+                       (batch, "raw"), (b"plain text", "auto")]:
+        assert len(to_events("t", 0, 0, value, None, fmt)) == 1

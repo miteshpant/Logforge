@@ -1,0 +1,3 @@
+name: Azure access and logging changes
+description: Role assignments, Key Vault access policies and diagnostic settings, newest first.
+query: '| where service = "azure_activity" and (attrs.provider = "microsoft.authorization" or attrs.operation contains "accesspolicies" or attrs.operation contains "diagnosticsettings") | fields ts, user_id, src_ip, attrs.operation, attrs.outcome, attrs.resource_id | sort -ts'

@@ -88,6 +88,13 @@ kafkaReceiver:
 - `SECURITY=SASL_SSL`, `SASL_MECHANISM=PLAIN`
 - username `$ConnectionString`, and the namespace's connection string as the password.
 
+Azure Monitor (the Activity Log and resources' diagnostic settings) exports
+to an Event Hub in batches: each message is `{"records": [...]}`. The
+receiver makes one event per record, with the record's JSON as the message
+and its `time` as the timestamp. For the Activity Log, set
+`LOGFORGE_KAFKA_SERVICE=azure_activity` so the `azure` pack maps it. Any
+other message is one event, as before.
+
 ## Tested
 
 `tests/test_kafka_receiver.py` runs against a real broker (the stack's

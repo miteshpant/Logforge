@@ -99,6 +99,32 @@ def to_event(topic: str, partition: int, offset: int, value: Optional[bytes], ti
     return event
 
 
+def to_events(topic: str, partition: int, offset: int, value: Optional[bytes], timestamp_ms: Optional[int],
+              fmt: str = "auto", service: str = "", key: Optional[bytes] = None) -> List[Dict[str, Any]]:
+    """One message as events. Azure Monitor exports (Activity Log, diagnostic logs) through Event Hubs carry a
+    batch, {"records": [...]}: one event per record, the record's JSON as msg, its `time` as ts."""
+    if fmt in ("auto", "json") and value and value.lstrip()[:12].startswith(b'{"records"'):
+        try:
+            doc = json.loads(value[:MAX_MESSAGE].decode("utf-8", errors="replace"))
+        except ValueError:
+            doc = None
+        records = doc.get("records") if isinstance(doc, dict) and len(doc) == 1 else None
+        if isinstance(records, list) and records and all(isinstance(r, dict) for r in records):
+            out = []
+            for i, record in enumerate(records):
+                event = {"msg": json.dumps(record, separators=(",", ":")), "level": "info",
+                         "service": service or topic, "host": "kafka",
+                         "attrs": {"kafka_topic": topic, "kafka_partition": partition, "kafka_offset": offset,
+                                   "kafka_record": i}}
+                if record.get("time"):
+                    event["ts"] = str(record["time"])
+                elif timestamp_ms:
+                    event["ts"] = datetime.fromtimestamp(timestamp_ms / 1000, tz=timezone.utc).isoformat()
+                out.append(event)
+            return out
+    return [to_event(topic, partition, offset, value, timestamp_ms, fmt, service, key)]
+
+
 class KafkaReceiver:
     def __init__(self, consumer, client: IngestClient, fmt: str = "auto", service: str = ""):
         self.consumer, self.client, self.fmt, self.service = consumer, client, fmt, service
@@ -107,8 +133,8 @@ class KafkaReceiver:
     async def step(self, timeout_ms: int = 1000) -> int:
         """One poll: post what arrived, retrying until the API takes it, then commit."""
         polled = await self.consumer.getmany(timeout_ms=timeout_ms, max_records=MAX_RECORDS)
-        batch = [to_event(r.topic, r.partition, r.offset, r.value, r.timestamp, self.fmt, self.service, r.key)
-                 for records in polled.values() for r in records]
+        batch = [e for records in polled.values() for r in records
+                 for e in to_events(r.topic, r.partition, r.offset, r.value, r.timestamp, self.fmt, self.service, r.key)]
         if not batch:
             return 0
         self.stats["received"] += len(batch)
