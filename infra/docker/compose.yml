@@ -358,7 +358,35 @@ services:
     networks:
       - logforge-network
 
+  # Windows Event Forwarding collector (docs/wef.md): `--profile wef`, with
+  # LOGFORGE_INGEST_KEY, LOGFORGE_WEF_PUBLIC_URL and the certificates in
+  # ./wef/ (server.pem, server.key, ca.pem).
+  wef:
+    image: logforge/api:local
+    profiles: ["wef"]
+    command: ["python", "-m", "wef_receiver"]
+    volumes:
+      - ../../apps/api:/app
+      - ./wef:/wef:ro
+      - wef-state:/var/lib/logforge-wef
+    environment:
+      - PYTHONPATH=/app
+      - LOGFORGE_API_URL=http://api:8080
+      - LOGFORGE_INGEST_KEY=${LOGFORGE_INGEST_KEY:-}
+      - LOGFORGE_WEF_PUBLIC_URL=${LOGFORGE_WEF_PUBLIC_URL:-https://localhost:5986}
+      - LOGFORGE_WEF_CERT=/wef/server.pem
+      - LOGFORGE_WEF_KEY=/wef/server.key
+      - LOGFORGE_WEF_CA=/wef/ca.pem
+    ports:
+      - "5986:5986"
+    depends_on:
+      - api
+    restart: unless-stopped
+    networks:
+      - logforge-network
+
 volumes:
+  wef-state:
   clickhouse-data:
   minio-data:
   redpanda-data:

@@ -49,6 +49,7 @@ nav:
   - Pull connectors: connectors.md
   - Syslog: syslog.md
   - Kafka receiver: kafka-receiver.md
+  - Windows Event Forwarding: wef.md
   - Collector fleet: fleet.md
   - Detection lifecycle: detection-lifecycle.md
   - Common schema: schema.md

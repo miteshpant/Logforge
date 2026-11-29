@@ -81,6 +81,27 @@ syslog:
     limits: {memory: 512Mi}
 
 # Kafka receiver (docs/kafka-receiver.md): consumes your own Kafka topics.
+# Windows Event Forwarding: a collector for source-initiated subscriptions
+# (docs/wef.md). Hosts reach it at publicUrl over HTTPS with client
+# certificates issued by the CA in caSecret.
+wef:
+  enabled: false
+  ingestKeySecret: logforge-wef         # key: ingest-key
+  publicUrl: ""                         # https://wec.example.com:5986, the name in the server certificate
+  tlsSecret: ""                         # kubernetes.io/tls: the server certificate
+  caSecret: ""                          # key ca.crt: the CA that issued the hosts' certificates
+  query: ""                             # a QueryList; default Security, System (warnings and up), Sysmon, PowerShell 4104
+  persistence:
+    enabled: true                       # the hosts' bookmarks; without it a restart makes hosts resend existing events
+    size: 1Gi
+    storageClass: ""
+  service:
+    type: LoadBalancer
+    annotations: {}
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 512Mi}
+
 kafkaReceiver:
   enabled: false
   replicas: 1                           # up to the topics' partition count

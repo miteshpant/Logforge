@@ -142,3 +142,22 @@ def test_the_syslog_receiver_is_optional_and_takes_its_key_from_a_secret():
     ports = {(p["port"], p["protocol"]) for p in objs[("Service", "t-logforge-syslog")]["spec"]["ports"]}
     assert ports == {(5514, "UDP"), (5514, "TCP"), (6514, "TCP")}
     assert dep["volumes"][0]["secret"]["secretName"] == "syslog-tls"
+
+
+def test_the_wef_collector_is_optional_and_keeps_its_bookmarks():
+    assert ("Deployment", "t-logforge-wef") not in render("secrets.jwtSecret=x")
+    err = render("secrets.jwtSecret=x", "wef.enabled=true", ok=False)
+    assert "wef.publicUrl is required" in err
+    objs = render("secrets.jwtSecret=x", "wef.enabled=true", "wef.publicUrl=https://wec.acme.local:5986",
+                  "wef.tlsSecret=wef-tls", "wef.caSecret=wef-ca")
+    dep = objs[("Deployment", "t-logforge-wef")]["spec"]
+    assert dep["replicas"] == 1 and dep["strategy"]["type"] == "Recreate"
+    pod = dep["template"]["spec"]
+    env = {e["name"]: e for e in pod["containers"][0]["env"]}
+    assert env["LOGFORGE_WEF_PUBLIC_URL"]["value"] == "https://wec.acme.local:5986"
+    assert env["LOGFORGE_INGEST_KEY"]["valueFrom"]["secretKeyRef"] == {"name": "logforge-wef", "key": "ingest-key"}
+    volumes = {v["name"]: v for v in pod["volumes"]}
+    assert volumes["state"]["persistentVolumeClaim"]["claimName"] == "t-logforge-wef"
+    assert volumes["ca"]["secret"]["secretName"] == "wef-ca"
+    assert ("PersistentVolumeClaim", "t-logforge-wef") in objs
+    assert objs[("Service", "t-logforge-wef")]["spec"]["ports"][0]["port"] == 5986
