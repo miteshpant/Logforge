@@ -41,12 +41,20 @@ _CONFIG = Path(__file__).parent / "config" / "query_limits.yml"
 _HOST = socket.gethostname()
 _UUID = re.compile(r"^[0-9a-f]{32}$")
 
-DEFAULTS = {"max_concurrent": 4, "max_memory_bytes": 4 * 1024 ** 3, "queue_seconds": 10.0}
+DEFAULTS = {"max_concurrent": 4, "max_memory_bytes": 4 * 1024 ** 3, "queue_seconds": 10.0, "max_threads": 0,
+            "heavy_priority": 0, "heavy_max_threads": 0, "heavy_max_concurrent": 0}
 _ENV = {
     "max_concurrent": "LOGFORGE_QUERY_MAX_CONCURRENT",
     "max_memory_bytes": "LOGFORGE_QUERY_MAX_MEMORY_BYTES",
     "queue_seconds": "LOGFORGE_QUERY_QUEUE_SECONDS",
+    "max_threads": "LOGFORGE_QUERY_MAX_THREADS",
+    "heavy_priority": "LOGFORGE_QUERY_HEAVY_PRIORITY",
+    "heavy_max_threads": "LOGFORGE_QUERY_HEAVY_MAX_THREADS",
+    "heavy_max_concurrent": "LOGFORGE_QUERY_HEAVY_MAX_CONCURRENT",
 }
+# Query kinds that scan a lot by design: they get heavy_priority (a lower ClickHouse priority than
+# interactive queries, which ClickHouse pauses in their favour) so a hunt never slows a dashboard.
+HEAVY_KINDS = {"msp-hunt", "archive", "export", "retro-hunt", "backtest"}
 
 
 @dataclass(frozen=True)
@@ -54,6 +62,23 @@ class Isolation:
     max_concurrent: int
     max_memory_bytes: int
     queue_seconds: float
+    max_threads: int = 0  # ClickHouse max_threads per query; 0: the server's default
+    heavy_priority: int = 0  # ClickHouse priority for HEAVY_KINDS (interactive queries get 1); 0: no priorities
+    heavy_max_threads: int = 0  # max_threads for HEAVY_KINDS; 0: as max_threads
+    heavy_max_concurrent: int = 0  # how many HEAVY_KINDS queries a tenant runs at once; 0: as max_concurrent
+
+
+def clickhouse_settings(limits: Isolation, tenant_id: str = "", heavy: bool = False) -> Dict[str, Any]:
+    """The ClickHouse settings a tenant's query runs with (without its query_id)."""
+    out: Dict[str, Any] = {}
+    if limits.max_memory_bytes:
+        out["max_memory_usage"] = limits.max_memory_bytes
+    threads = (limits.heavy_max_threads if heavy and limits.heavy_max_threads else limits.max_threads)
+    if threads:
+        out["max_threads"] = threads
+    if limits.heavy_priority:
+        out["priority"] = limits.heavy_priority if heavy else 1
+    return out
 
 
 def limits_for(tier: Optional[str], path: Path = _CONFIG) -> Isolation:
@@ -68,7 +93,11 @@ def limits_for(tier: Optional[str], path: Path = _CONFIG) -> Isolation:
             values[key] = os.environ[env]
     return Isolation(max_concurrent=max(1, int(values["max_concurrent"])),
                      max_memory_bytes=max(0, int(values["max_memory_bytes"])),
-                     queue_seconds=max(0.0, float(values["queue_seconds"])))
+                     queue_seconds=max(0.0, float(values["queue_seconds"])),
+                     max_threads=max(0, int(values["max_threads"])),
+                     heavy_priority=max(0, int(values["heavy_priority"])),
+                     heavy_max_threads=max(0, int(values["heavy_max_threads"])),
+                     heavy_max_concurrent=max(0, int(values["heavy_max_concurrent"])))
 
 
 class QueryBusy(Exception):
@@ -172,7 +201,12 @@ async def _release(tenant_id: str, query_id: str) -> None:
 
 
 async def running(tenant_id: str) -> List[Dict[str, Any]]:
-    """The tenant's running queries, oldest first, across replicas."""
+    """The tenant's running queries, oldest first, across replicas (heavy ones too)."""
+    rows = await _running(tenant_id) + await _running(f"{tenant_id}:heavy")
+    return sorted(rows, key=lambda r: r.get("started_at") or "")
+
+
+async def _running(tenant_id: str) -> List[Dict[str, Any]]:
     now = time.time()
     client = await _redis()
     ids: List[str] = []
@@ -211,26 +245,27 @@ async def slot(tenant_id: str, *, kind: str, text: str = "", tier: Optional[str]
 
         tier = await query_cost.tier_for(tenant_id)
     limits = limits_for(tier)
+    heavy = kind in HEAVY_KINDS
     query_id = query_id_for(tenant_id, client_query_id)
     info = {"kind": kind, "query": text[:300], "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "host": _HOST, "user": user}
     began = time.monotonic()
     delay = 0.05
-    while not await _try_acquire(tenant_id, query_id, limits.max_concurrent, lease_seconds, info):
+    concurrent = limits.heavy_max_concurrent if heavy and limits.heavy_max_concurrent else limits.max_concurrent
+    slot_key = f"{tenant_id}:heavy" if heavy and limits.heavy_max_concurrent else tenant_id
+    while not await _try_acquire(slot_key, query_id, concurrent, lease_seconds, info):
         waited = time.monotonic() - began
         if waited >= limits.queue_seconds:
-            raise QueryBusy(limits.max_concurrent)
+            raise QueryBusy(concurrent)
         await asyncio.sleep(min(delay, limits.queue_seconds - waited))
         delay = min(delay * 2, 0.5)
-    settings: Dict[str, Any] = {"query_id": query_id}
-    if limits.max_memory_bytes:
-        settings["max_memory_usage"] = limits.max_memory_bytes
+    settings: Dict[str, Any] = {"query_id": query_id, **clickhouse_settings(limits, tenant_id, heavy)}
     ticket = Ticket(query_id=query_id, limits=limits, waited_ms=round((time.monotonic() - began) * 1000, 1),
                     settings=settings)
     try:
         yield ticket
     finally:
-        await _release(tenant_id, query_id)
+        await _release(slot_key, query_id)
 
 
 def kill(client, tenant_id: str, query_id: str) -> bool:
@@ -247,6 +282,7 @@ async def cancel(client, tenant_id: str, query_id: str) -> bool:
         return False
     await asyncio.to_thread(kill, client, tenant_id, query_id)
     await _release(tenant_id, query_id)
+    await _release(f"{tenant_id}:heavy", query_id)
     return True
 
 

@@ -10,6 +10,7 @@
 # max_concurrent: queries a tenant runs at once, across all API replicas; a
 #   query over it waits up to queue_seconds for a slot, then gets 429.
 # max_memory_bytes: ClickHouse max_memory_usage for each of its queries.
+# max_threads (0: the server's), heavy_priority, heavy_max_threads, heavy_max_concurrent: see default.
 #
 # Tiers not listed use `default`; keys a tier leaves out come from `default`.
 # LOGFORGE_QUERY_MAX_ROWS, LOGFORGE_QUERY_MAX_CONCURRENT,
@@ -21,6 +22,14 @@ default:
   max_concurrent: 4
   max_memory_bytes: 4294967296      # 4 GiB
   queue_seconds: 10
+  # Heavy queries (MSSP hunts across customers, archive searches, exports, retro-hunts, backtests;
+  # query_isolation.HEAVY_KINDS) run at a lower ClickHouse priority than interactive ones, on at most
+  # heavy_max_threads threads, heavy_max_concurrent at a time per tenant. Measured with
+  # scripts/msp_scale_test.py (docs/msp.md#scale): without these, one tenant's hunt made every other
+  # tenant's dashboards 8x slower at the median; with them, no measurable change.
+  heavy_priority: 10
+  heavy_max_threads: 2
+  heavy_max_concurrent: 1
 
 tiers:
   startup:

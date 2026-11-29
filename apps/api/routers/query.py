@@ -381,7 +381,9 @@ async def logql_query(
             raise HTTPException(status_code=500, detail="Query engine not initialized")
 
         query_request = build_query_request(payload, customer_id)
-        async with query_slot(customer_id, "logql", query_text, request_body.get("query_id"),
+        # an MSSP hunt across customers (routers/msp_api) runs as a heavy query: lower priority, fewer threads
+        kind = "msp-hunt" if request_body.get("_kind") == "msp-hunt" else "logql"
+        async with query_slot(customer_id, kind, query_text, request_body.get("query_id"),
                               query_request.timeout_seconds) as ticket:
             result = await query_engine.execute_query(query_request, extra_settings=ticket.settings)
 

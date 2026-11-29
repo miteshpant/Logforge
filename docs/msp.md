@@ -138,3 +138,42 @@ carry markup or line breaks.
 (`usage:read`) returns ingest per tenant and day for the provider and every
 tenant below it, with tenant names, ready for the provider's own billing.
 JSON gives totals per tenant.
+
+## Scale
+
+`scripts/msp_scale_test.py` runs the Phase 7 exit test. It seeds 1,000 tenants
+in one ClickHouse, all under one provider, each with its own content
+(hierarchy entry and session policy) and rows of logs, plus one big tenant.
+It then measures, for a sample of tenants, the p95 latency of dashboard
+queries (a count by service, an error search, a top 10):
+
+1. alone, twice (an A/A run, for the machine's own noise);
+2. while the big tenant runs a heavy hunt (a regex over every message and
+   `uniqExact`, looped).
+
+Every query carries the settings the API gives it.
+
+Results on the development machine (4 vCPU, 16 GB; 999 tenants × 2,000 rows
+plus one with 5,000,000; 50 tenants sampled, 90 queries each):
+
+| Isolation | Median slowdown | Worst tenant | Worst A/A noise |
+|---|---|---|---|
+| Concurrency and memory limits only (as before Phase 7) | 8.0× | 15.6× | — |
+| + heavy queries at lower priority | 2.7× | 8.0× | — |
+| + heavy: 2 threads, 1 at a time per tenant (**the default now**) | 1.3× | 2.3× | 3.3× |
+
+The defaults live in `config/query_limits.yml`: `heavy_priority: 10`,
+`heavy_max_threads: 2`, `heavy_max_concurrent: 1`. With them, the median
+tenant's dashboards are about as fast during another tenant's hunt as without
+it. Heavy queries are MSSP hunts, archive searches, exports, retro-hunts and
+backtests. Interactive queries run at priority 1, so ClickHouse pauses a hunt
+in their favour, and a tenant's heavy queries hold their own slot, so a hunt
+never blocks that tenant's dashboards either.
+
+The exit criterion is that no tenant's p95 exceeds 2× its isolated p95. On
+this machine it is **inconclusive**, not passed: the worst tenant's ratio,
+2.3×, is within the machine's own A/A noise. Two identical isolated runs
+already differed by up to 3.3× for some tenant, since a 15 ms query's p95
+moves with every background merge. Settling it needs a dedicated server, run
+with the same script. The script reports `passed`, `failed` or
+`inconclusive`, and exits 0, 1 or 2.

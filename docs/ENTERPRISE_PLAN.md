@@ -592,6 +592,20 @@ months 3–14.
 - **Scale target**: 1,000 tenants on one cluster with isolation of noisy
   tenants.
 
+**Status (2026-11-29):** built ([MSSPs](msp.md)):
+
+- tenant hierarchy with consent-based delegation, inherited settings and audited cross-tenant access;
+- a unified case queue and hunts across customers;
+- provider packs rolled out in stages, with per-tenant tuning kept and version pins;
+- white-labelling (sign-in page, invitations);
+- usage exports per tenant for invoicing.
+
+The 1,000-tenant test runs (`scripts/msp_scale_test.py`). It led to lower
+priority and fewer threads for heavy queries, which took the median
+slowdown during another tenant's hunt from 8× to about 1.3×. The per-tenant
+2× bound is inconclusive on the 4-vCPU development machine: its own A/A noise
+is 3.3×. A dedicated server is needed to settle it.
+
 ### Exit criteria
 
 - 1,000 synthetic tenants on one cluster, each with its own content, with no

@@ -156,7 +156,7 @@ async def hunt(body: HuntBody, request: Request, customer_id: str = MiddlewareTe
     async def one(t: str):
         async with sem:  # each tenant's query takes one of that tenant's own query slots
             try:
-                result = await logql_query({"query": query, **window}, customer_id=t)
+                result = await logql_query({"query": query, **window, "_kind": "msp-hunt"}, customer_id=t)
                 rows = result.get("results") or result.get("rows") or result.get("logs") or []
                 return t, {"rows": rows[:body.limit_per_tenant], "count": len(rows)}
             except HTTPException as e:

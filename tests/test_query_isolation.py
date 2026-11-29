@@ -36,7 +36,8 @@ def run(coro):
 
 
 def test_limits_by_plan_with_defaults_and_overrides(monkeypatch):
-    assert qi.limits_for("enterprise") == qi.Isolation(16, 16 * 1024 ** 3, 10.0)
+    assert qi.limits_for("enterprise") == qi.Isolation(16, 16 * 1024 ** 3, 10.0, heavy_priority=10,
+                                                       heavy_max_threads=2, heavy_max_concurrent=1)
     assert qi.limits_for("startup").max_concurrent == 2
     smb = qi.limits_for("smb")  # lists only max_rows_scanned: the rest from default
     assert (smb.max_concurrent, smb.max_memory_bytes) == (4, 4 * 1024 ** 3)
@@ -70,7 +71,8 @@ def test_query_ids_name_the_tenant_and_only_it_owns_them():
 def test_slot_settings_carry_the_query_id_and_memory_limit():
     async def go():
         async with qi.slot(TENANT, kind="logql", text="error", tier="startup") as t:
-            assert t.settings == {"query_id": t.query_id, "max_memory_usage": 2 * 1024 ** 3}
+            # interactive queries get priority 1, ahead of heavy ones (query_limits.yml heavy_priority)
+            assert t.settings == {"query_id": t.query_id, "max_memory_usage": 2 * 1024 ** 3, "priority": 1}
             assert [q["query_id"] for q in await qi.running(TENANT)] == [t.query_id]
             assert await qi.running(OTHER) == []
         assert await qi.running(TENANT) == []
