@@ -94,7 +94,14 @@ def load_ai_config(path: Path | None = None) -> AIConfig:
 
 
 def build_provider(settings: ProviderSettings, transport: Any = None):
-    """Instantiate a provider. Fails if its API key variable is named but unset."""
+    """Instantiate a provider. Fails if its API key variable is named but unset, or, air-gapped
+    (LOGFORGE_OFFLINE), if it is external or its URL isn't on the internal network."""
+    import offline
+
+    if offline.enabled() and (settings.external or (settings.base_url and not offline.allowed_url(settings.base_url))
+                              or (settings.kind == "anthropic" and not settings.base_url)):
+        raise ProviderConfigError(f"{settings.name}: this deployment is offline (LOGFORGE_OFFLINE); "
+                                  "use a model on the internal network")
     api_key = None
     if settings.api_key_env:
         api_key = os.getenv(settings.api_key_env)

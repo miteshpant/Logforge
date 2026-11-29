@@ -34,6 +34,12 @@ async def run_due_feeds(dao, fetch=None, index=None, now: Optional[datetime] = N
     results = []
     for tenant_id, feeds in by_tenant.items():
         for feed in due_feeds(feeds, now):
+            import offline
+
+            if not offline.feed_allowed(feed):  # air-gapped: intel comes in the offline bundle
+                results.append({"tenant_id": tenant_id, "feed_id": feed.id, "status": "skipped", "count": 0,
+                                "new": [], "error": "offline (LOGFORGE_OFFLINE)"})
+                continue
             result = await run_feed(tenant_id, feed, dao, fetch=fetch, now=now)
             results.append({"tenant_id": tenant_id, "feed_id": feed.id, **result})
             if result["status"] == "ok":

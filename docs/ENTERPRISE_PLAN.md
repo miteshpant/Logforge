@@ -557,6 +557,16 @@ months 3–14.
   per framework are checked against the tenant's records and settings. The
   compliance officer role is the auditor's read-only role. Retention per
   framework is the existing per-tenant retention, which these checks read.
+- **Air-gapped install: done** ([air-gapped install](airgap.md)). A signed,
+  checksummed bundle carries the images, chart, migrations, packs, rules and
+  an intel snapshot, with verify and install steps. `LOGFORGE_OFFLINE=1`
+  skips internet feeds and refuses external AI providers. A full install on
+  an isolated host hasn't been run yet.
+- **Not done in Phase 6:** FIPS 140-3 builds, hardened images and image
+  provenance; the 99.9% availability design with monthly-tested RPO and RTO
+  (backup and restore are tested in CI, failover is not); WCAG 2.1 AA and
+  localisation audits; and the company items: pen test, SOC 2, ISO 27001,
+  24/7 support.
 
 ### Exit criteria
 
