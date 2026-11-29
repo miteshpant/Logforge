@@ -292,6 +292,40 @@ tenant away from the deployment that holds its data is refused unless
 `force` is set, which you do after the data has been moved. A deployment
 without `LOGFORGE_REGION` (a single region) checks nothing.
 
+## Compliance evidence
+
+`GET /v1/reports/compliance?days=90&format=pdf` (Security → Reports →
+Compliance evidence) builds evidence from the tenant's own records:
+
+- the access review: users, roles, MFA and last sign-in;
+- API keys;
+- the audit trail;
+- retention and legal holds;
+- incident response.
+
+Each section names the SOC 2 and ISO 27001 controls it supports.
+
+With `framework=pci_dss` (PCI DSS v4.0) or `framework=hipaa` (HIPAA Security
+Rule), a **controls** section comes first. It checks each control against the
+same records and against the tenant's settings: session policy, immutable
+audit log, customer-managed key and retention. Each check is marked `met`,
+`attention` or `review` (a person has to judge it), with the evidence. For
+example:
+
+| Framework | Control | Checked against |
+|---|---|---|
+| PCI DSS | 8.2.6 inactive accounts within 90 days | users' last sign-in |
+| PCI DSS | 8.2.8 re-authenticate after 15 idle minutes | the session policy's idle timeout |
+| PCI DSS | 8.4.2 MFA for all access | MFA per user, or MFA required by policy |
+| PCI DSS | 10.3.2 audit logs protected from modification | sealed segments under Object Lock |
+| PCI DSS | 10.5.1 a year of audit history, three months at hand | searchable and archive retention |
+| HIPAA | 164.312(a)(2)(iii) automatic logoff | the idle timeout |
+| HIPAA | 164.312(c)(1) integrity | the immutable audit log |
+| HIPAA | 164.316(b)(2)(i) retain six years | total retention |
+
+It is evidence for an assessor, not a certification. A `met` means the
+records show what the control asks for, not that an assessor has accepted it.
+
 ## User provisioning (SCIM 2.0)
 
 Settings → Authentication → User provisioning, or `/v1/scim/tokens`

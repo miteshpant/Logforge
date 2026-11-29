@@ -552,6 +552,11 @@ months 3–14.
   admin. Requests for a tenant pinned elsewhere, ingest included, get a 421
   that names the tenant's region API, and re-pinning away from the data is
   refused.
+- **Compliance evidence extended to PCI DSS and HIPAA: done**
+  ([compliance evidence](enterprise.md#compliance-evidence)). Ten controls
+  per framework are checked against the tenant's records and settings. The
+  compliance officer role is the auditor's read-only role. Retention per
+  framework is the existing per-tenant retention, which these checks read.
 
 ### Exit criteria
 

@@ -25512,7 +25512,7 @@
     },
     "/v1/reports/compliance": {
       "get": {
-        "description": "Evidence for SOC 2 and ISO 27001 controls: access review, API keys, audit\ntrail, retention, legal holds and incident response.",
+        "description": "Evidence for SOC 2 and ISO 27001 controls: access review, API keys, audit\ntrail, retention, legal holds and incident response. framework=pci_dss or\nhipaa adds that framework's controls, checked against the same records.",
         "operationId": "compliance_report_v1_reports_compliance_get",
         "parameters": [
           {
@@ -25535,6 +25535,17 @@
               "default": "json",
               "pattern": "^(json|csv|pdf)$",
               "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "framework",
+            "required": false,
+            "schema": {
+              "default": "soc2_iso27001",
+              "pattern": "^(soc2_iso27001|pci_dss|hipaa)$",
+              "title": "Framework",
               "type": "string"
             }
           }

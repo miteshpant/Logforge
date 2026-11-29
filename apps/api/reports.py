@@ -140,10 +140,97 @@ def _older(value: Any, end: datetime, days: int) -> bool:
     return end - value > timedelta(days=days)
 
 
-def build_compliance(inputs: Dict[str, Any]) -> Dict[str, Any]:
+FRAMEWORKS = {"soc2_iso27001": "SOC 2 and ISO 27001", "pci_dss": "PCI DSS v4.0", "hipaa": "HIPAA Security Rule"}
+
+
+def _check(control: str, requirement: str, ok: Optional[bool], evidence: str) -> List[Any]:
+    status = "met" if ok else ("review" if ok is None else "attention")
+    return [control, requirement, status, evidence]
+
+
+def controls(framework: str, inputs: Dict[str, Any]) -> List[List[Any]]:
+    """Framework controls checked against the tenant's settings and records: [control, requirement, status,
+    evidence]. "met" means the evidence shows the setting or record the control asks for; "attention" that it
+    doesn't; "review" that a person has to judge it. Evidence for an auditor, not a certification."""
+    end = inputs["end"]
+    users = [u for u in inputs.get("users", []) if u.get("status") == "active"]
+    keys = [k for k in inputs.get("api_keys", []) if k.get("is_active")]
+    policy = inputs.get("session_policy") or {}
+    chain = inputs.get("audit_chain") or {}
+    key = inputs.get("cmk") or {}
+    retention = {r["data_type"]: r for r in inputs.get("retention", [])}
+    logs = retention.get("logs") or {}
+    no_mfa = [u["email"] for u in users if not u.get("mfa")]
+    stale = [u["email"] for u in users if _older(u.get("last_login_at"), end, STALE_DAYS)]
+    no_expiry = [k["name"] for k in keys if not k.get("expires_at")]
+    idle = int(policy.get("idle_minutes") or 0)
+    sealed = int(chain.get("segments") or 0) > 0 and not chain.get("stale")
+    audited = sum(int(a.get("count", 0)) for a in inputs.get("audit", []))
+    searchable, archived = int(logs.get("searchable_days") or 0), int(logs.get("archive_days") or 0)
+    cm = inputs.get("case_metrics", {})
+    cmk_on = key.get("status") == "active"
+    some = lambda xs: ", ".join(xs[:5]) + (f" and {len(xs) - 5} more" if len(xs) > 5 else "")  # noqa: E731
+    if framework == "pci_dss":
+        return [
+            _check("7.2.4", "User accounts and access privileges reviewed at least every six months", None,
+                   f"{len(users)} active accounts with roles listed under Access review"),
+            _check("8.2.6", f"Inactive accounts removed or disabled within {STALE_DAYS} days", not stale,
+                   f"not seen in {STALE_DAYS} days: {some(stale)}" if stale else "none"),
+            _check("8.4.2", "MFA for all access into the cardholder data environment",
+                   not no_mfa or policy.get("require_mfa"),
+                   ("two-step sign-in required by session policy" if policy.get("require_mfa") else
+                    f"without MFA: {some(no_mfa)}" if no_mfa else "every active user has MFA")),
+            _check("8.2.8", "Sessions idle for more than 15 minutes require re-authentication", 0 < idle <= 15,
+                   f"idle timeout {idle} minutes" if idle else "no idle timeout set (Settings, Access)"),
+            _check("8.6.3", "Application and system account credentials protected and changed periodically",
+                   not no_expiry, f"API keys without an expiry: {some(no_expiry)}" if no_expiry else "every key expires"),
+            _check("10.2.1", "Audit logs enabled and active", audited > 0, f"{audited} audited changes in the period"),
+            _check("10.3.2", "Audit log files protected from modification", sealed,
+                   f"{chain.get('segments', 0)} sealed segment(s) under Object Lock" if sealed
+                   else "immutable audit log not sealing (Settings, Compliance)"),
+            _check("10.5.1", "Audit log history retained 12 months, the last 3 immediately available",
+                   searchable >= 90 and searchable + archived >= 365,
+                   f"logs searchable {searchable} days, archived {archived} more"),
+            _check("3.6.1", "Cryptographic keys protecting stored data are managed", cmk_on or None,
+                   f"customer-managed key: {key.get('provider')}" if cmk_on else "platform key (LOGFORGE_SECRETS_KEY)"),
+            _check("12.10.1", "An incident response plan exists and is followed", None,
+                   f"{cm.get('cases', 0)} cases in the period, {cm.get('open_total', 0)} open"),
+        ]
+    if framework == "hipaa":
+        return [
+            _check("164.308(a)(1)(ii)(D)", "Information system activity review", audited > 0,
+                   f"{audited} audited changes in the period"),
+            _check("164.308(a)(3)(ii)(C)", "Termination procedures: access ended when employment ends", not stale,
+                   f"not seen in {STALE_DAYS} days: {some(stale)}" if stale else "none"),
+            _check("164.308(a)(4)", "Information access management", None,
+                   f"{len(users)} active accounts with roles listed under Access review"),
+            _check("164.308(a)(6)", "Security incident procedures", None,
+                   f"{cm.get('cases', 0)} cases in the period, {cm.get('open_total', 0)} open"),
+            _check("164.312(a)(2)(iii)", "Automatic logoff", idle > 0,
+                   f"idle timeout {idle} minutes" if idle else "no idle timeout set (Settings, Access)"),
+            _check("164.312(a)(2)(iv)", "Encryption and decryption", cmk_on or None,
+                   f"customer-managed key: {key.get('provider')}" if cmk_on else "platform key (LOGFORGE_SECRETS_KEY)"),
+            _check("164.312(b)", "Audit controls", audited > 0 and sealed,
+                   f"{audited} audited changes; {chain.get('segments', 0)} sealed segment(s)"),
+            _check("164.312(c)(1)", "Integrity: protect information from improper alteration", sealed,
+                   "audit segments under Object Lock, hash-chained" if sealed else "immutable audit log not sealing"),
+            _check("164.312(d)", "Person or entity authentication", not no_mfa or policy.get("require_mfa"),
+                   ("two-step sign-in required by session policy" if policy.get("require_mfa") else
+                    f"without MFA: {some(no_mfa)}" if no_mfa else "every active user has MFA")),
+            _check("164.316(b)(2)(i)", "Retain documentation six years", searchable + archived >= 6 * 365,
+                   f"logs kept {searchable + archived} days in all"),
+        ]
+    return []
+
+
+def build_compliance(inputs: Dict[str, Any], framework: str = "soc2_iso27001") -> Dict[str, Any]:
     """Evidence for SOC 2 and ISO 27001 controls from the tenant's own records:
     the access review (users, roles, MFA, API keys), the audit trail, retention
-    and legal holds, and incident response. Each section names the controls."""
+    and legal holds, and incident response. Each section names the controls.
+    With framework pci_dss or hipaa, a Controls section first checks that
+    framework's controls against the same records and the tenant's settings."""
+    if framework not in FRAMEWORKS:
+        raise ValueError(f"framework is one of {', '.join(FRAMEWORKS)}")
     start, end = inputs["start"], inputs["end"]
     users = inputs.get("users", [])
     active = [u for u in users if u.get("status") == "active"]
@@ -196,7 +283,15 @@ def build_compliance(inputs: Dict[str, Any]) -> Dict[str, Any]:
             ["Resolve SLA missed", sum((breaches.get("resolve") or {}).values())],
         ]},
     ]
-    return {"title": "Compliance evidence report", "tenant": inputs.get("tenant", ""),
+    checks = controls(framework, inputs)
+    if checks:
+        sections.insert(1, {"title": f"{FRAMEWORKS[framework]} controls", "kind": "table",
+                            "columns": ["Control", "Requirement", "Status", "Evidence"], "rows": checks,
+                            "note": "met: the records show what the control asks for; attention: they don't; "
+                                    "review: a person judges it. Evidence for an assessor, not a certification."})
+    title = "Compliance evidence report" + (f": {FRAMEWORKS[framework]}" if checks else "")
+    return {"title": title, "framework": framework,
+            "tenant": inputs.get("tenant", ""),
             "period": {"start": f"{start:%Y-%m-%d}", "end": f"{end:%Y-%m-%d}", "days": (end - start).days},
             "generated_at": inputs.get("generated_at", end).isoformat(), "sections": sections}
 
