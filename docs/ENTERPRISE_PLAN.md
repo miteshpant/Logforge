@@ -326,8 +326,13 @@ partners; the 10× triage reduction measured with partners.
 **Status (2026-11-29):** stored daily risk done ([risk over time](entities.md#risk-over-time)):
 an hourly job keeps each entity's score per day for 400 days; days without a
 run are replayed from the alerts; the entity page charts 30 days and the
-risk list shows the change over a week. **Open:** UEBA baselines computed in
-background jobs, learned peer groups, log patterns kept per service.
+risk list shows the change over a week. Log patterns kept per service
+([patterns over days and months](entities.md#patterns-over-days-and-months)):
+an hourly job stores each hour's templates per service and level, and
+`| patterns` over a day or more on services and levels reads them. On the
+demo tenant, 7 days took 0.01 s instead of 7.9 s, with every line counted
+instead of the first 1 M. **Open:** UEBA baselines computed in background
+jobs, learned peer groups.
 
 ### 3.4 Threat intelligence
 

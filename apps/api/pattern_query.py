@@ -12,6 +12,9 @@ BASELINE_LINES) is the baseline that decides what is new. The result is a
 table (pattern_id, pattern, count, first_seen, last_seen, new, rare,
 baseline_count, example, services), so a saved search on `| patterns new`
 alerts on a sudden new pattern.
+
+Over a window of a day or more, on all logs or on services and levels, the
+stored hourly templates answer instead (pattern_index.run_from_index).
 """
 
 from __future__ import annotations
@@ -58,26 +61,32 @@ def lines_query(base: str, limit: int) -> str:
     return f"{base} | fields ts, service, msg | head {limit}"
 
 
+def stream_lines(client, base: str, tenant_id: str, begin: datetime, finish: datetime, limit: int,
+                 settings: Optional[Dict[str, Any]] = None, lookups=None):
+    """(ts, service, msg) of the lines the base query selects in [begin, finish), at most `limit`."""
+    from logql_pipeline import compile_pipeline
+
+    compiled = compile_pipeline(lines_query(base, limit), customer_id=tenant_id, start=begin, end=finish,
+                                max_rows=limit, lookups=lookups, rollup=False)
+    index = {name: i for i, name in enumerate(compiled.columns)}
+    with client.query_row_block_stream(compiled.sql, parameters=compiled.params, settings=settings or {}) as blocks:
+        for block in blocks:
+            for row in block:
+                yield row[index["ts"]], row[index["service"]], row[index["msg"]]
+
+
 def run(client, base: str, mode: str, tenant_id: str, start: datetime, end: datetime,
         settings: Optional[Dict[str, Any]] = None, lookups=None) -> Dict[str, Any]:
     """Cluster the window's lines against the baseline (blocking: run it in a thread)."""
     import time
 
     from log_patterns import Clusterer
-    from logql_pipeline import compile_pipeline
 
     began = time.perf_counter()
     clusterer = Clusterer()
 
     def stream(begin: datetime, finish: datetime, limit: int):
-        compiled = compile_pipeline(lines_query(base, limit), customer_id=tenant_id, start=begin, end=finish,
-                                    max_rows=limit, lookups=lookups, rollup=False)
-        names = compiled.columns
-        index = {name: i for i, name in enumerate(names)}
-        with client.query_row_block_stream(compiled.sql, parameters=compiled.params, settings=settings or {}) as blocks:
-            for block in blocks:
-                for row in block:
-                    yield row[index["ts"]], row[index["service"]], row[index["msg"]]
+        return stream_lines(client, base, tenant_id, begin, finish, limit, settings, lookups)
 
     baseline = 0
 
@@ -95,5 +104,5 @@ def run(client, base: str, mode: str, tenant_id: str, start: datetime, end: date
     rows = clusterer.results(mode, with_baseline=baseline > 0)
     return {"rows": rows[:MAX_PATTERNS], "columns": COLUMNS, "result_type": "table",
             "truncated": lines >= MAX_LINES or len(rows) > MAX_PATTERNS,
-            "patterns": {"lines": lines, "baseline_lines": baseline, "templates": len(rows), "mode": mode,
+            "patterns": {"source": "lines", "lines": lines, "baseline_lines": baseline, "templates": len(rows), "mode": mode,
                          "seconds": round(time.perf_counter() - began, 2)}}

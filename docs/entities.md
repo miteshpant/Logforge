@@ -139,6 +139,45 @@ tried first, merged 64 distinct messages into one.
   in 8.5 s on 4 vCPUs. The target is under 30 s
   (`tests/bench/patterns_bench.py`, `docs/benchmarks/2026-11-20-patterns.json`).
 
+### Patterns over days and months
+
+Reading lines stops at 1 M per query. Over a long window, the lines after
+that are never clustered, and a rare pattern in them is missed. So a
+background job keeps each hour's templates (migration 050,
+`apps/api/pattern_index.py`):
+
+- **Hourly**, for each tenant with logs in the last 7 days, the job clusters
+  every completed hour not indexed yet, per service and level. A run takes at
+  most 48 hours with logs per tenant, oldest first, so a backlog catches up
+  over a few runs. Hours without logs are recorded as indexed. For older
+  hours, run
+  `python apps/api/pattern_index.py backfill --tenant ID --days N`.
+- **Busy hours are sampled.** An hour with more than 200,000 lines has its
+  first 200,000 clustered, and their counts are scaled up to the hour's
+  total. Counts in such hours are estimates.
+- **Which queries use it.** `| patterns` over a day or more, on all logs or on
+  services and levels, uses the index. For example: `| patterns`,
+  `| where service = "api" | patterns new`, or
+  `| where service = "api" and level = "error" | patterns`. Any other query
+  (text search, other fields, `or`) reads the lines as before. The stored
+  templates are clustered again by their counts. `new` compares against the
+  stored templates of the 7 days before. Windows are rounded to whole hours.
+- **The last hours** (the current one, and the last if the job hasn't reached
+  it) are read from the logs and added. `query_info.patterns` in the
+  response says where a result came from (`source`: `index` or `lines`) and
+  how many of the window's hours aren't indexed (`hours_not_indexed`).
+- **Data scopes** apply to the stored templates as to the logs.
+
+On the demo tenant's last 7 days, `| patterns` from the lines took 7.9 s and
+stopped at the 1 M-line cap, finding 2 patterns. From the index it took
+0.01 s, counted all 2.8 M lines and found 10 patterns, including the rare
+ones past the cap. One local run, 4 vCPUs. Indexing those 7 days took 9.6 s.
+
+Clustering per hour and then by count gives the same templates and counts
+as clustering all the lines in the tests. On real data, templates can be a
+little finer, because services and levels are clustered apart before they
+are merged.
+
 ## API
 
 All need `security:read` (tenant admins, security analysts):

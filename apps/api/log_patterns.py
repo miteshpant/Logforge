@@ -72,16 +72,21 @@ class Clusterer:
         self._seen: Dict[str, Template] = {}
         self._baseline = False
 
-    def baseline(self, lines: Iterable[str]) -> None:
-        """Cluster lines from before the window: their templates are not new."""
+    def baseline(self, lines: Iterable[Any]) -> None:
+        """Cluster lines from before the window: their templates are not new. A line, or (line, weight)."""
         self._baseline = True
         try:
             for line in lines:
-                self.add(line)
+                if isinstance(line, tuple):
+                    self.add(line[0], weight=line[1])
+                else:
+                    self.add(line)
         finally:
             self._baseline = False
 
-    def add(self, line: str, ts: Optional[datetime] = None, service: Optional[str] = None) -> Template:
+    def add(self, line: str, ts: Optional[datetime] = None, service: Optional[str] = None, weight: int = 1,
+            last: Optional[datetime] = None, example: Optional[str] = None) -> Template:
+        """One line, or (weight > 1) a stored template seen `weight` times between ts and last."""
         masked = mask(line or "")
         template = self._seen.get(masked)
         if template is None:
@@ -90,18 +95,18 @@ class Clusterer:
             if len(self._seen) < 2_000_000:
                 self._seen[masked] = template
         if self._baseline:
-            template.baseline_count += 1
+            template.baseline_count += weight
             return template
-        template.count += 1
-        if template.count == 1:
-            template.example = (line or "")[:500]
-        if ts is not None:
-            if template.first_seen is None or ts < template.first_seen:
-                template.first_seen = ts
-            if template.last_seen is None or ts > template.last_seen:
-                template.last_seen = ts
+        if template.count == 0:
+            template.example = (example if example is not None else line or "")[:500]
+        template.count += weight
+        last = last or ts
+        if ts is not None and (template.first_seen is None or ts < template.first_seen):
+            template.first_seen = ts
+        if last is not None and (template.last_seen is None or last > template.last_seen):
+            template.last_seen = last
         if service:
-            template.services[service] = template.services.get(service, 0) + 1
+            template.services[service] = template.services.get(service, 0) + weight
         return template
 
     def _limit(self, length: int) -> int:

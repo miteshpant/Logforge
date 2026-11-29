@@ -458,6 +458,14 @@ async def initialize_engines():
             except Exception as e:
                 logger.error(f"Failed to start the risk history job: {e}")
 
+            # Log patterns kept per service (enterprise plan 3.3): hourly, LOGFORGE_PATTERN_INDEX_JOB.
+            try:
+                from pattern_index import start as start_pattern_index
+                if start_pattern_index():
+                    logger.info("Pattern index job started")
+            except Exception as e:
+                logger.error(f"Failed to start the pattern index job: {e}")
+
             # Pull connectors (enterprise plan 2.1): one replica per tick (lease).
             if os.getenv("LOGFORGE_PULL_CONNECTORS", "on").lower() not in ("off", "false", "0"):
                 try:

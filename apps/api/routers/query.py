@@ -494,9 +494,27 @@ async def execute_pipeline_text(query_text: str, customer_id: str, start: dateti
             raise HTTPException(status_code=500, detail="Query engine not initialized")
         settings = {"readonly": 2, "max_execution_time": PIPELINE_QUERY_TIMEOUT_SECONDS,
                     "max_bytes_to_read": AdvancedQueryEngine.DEFAULT_MAX_BYTES_TO_READ}
+        import pattern_index
+
+        filters = pattern_index.index_filters(base)
+        use_index = filters is not None and end - start >= timedelta(hours=pattern_index.MIN_INDEX_HOURS)
         async with query_slot(customer_id, "logql", query_text, client_query_id) as ticket:
-            result = await asyncio.to_thread(pattern_query.run, query_engine.client, base, mode, customer_id, start,
-                                             end, {**settings, **ticket.settings}, lookups)
+            run_settings = {**settings, **ticket.settings}
+            if use_index:
+                def tail(begin, finish, clusterer):
+                    n = 0
+                    for ts, service, msg in pattern_query.stream_lines(query_engine.client, base, customer_id, begin,
+                                                                       finish, pattern_query.MAX_LINES, run_settings,
+                                                                       lookups):
+                        clusterer.add(msg, pattern_index.utc(ts), service)
+                        n += 1
+                    return n
+
+                result = await asyncio.to_thread(pattern_index.run_from_index, query_engine.client, customer_id,
+                                                 filters, mode, start, end, tail)
+            else:
+                result = await asyncio.to_thread(pattern_query.run, query_engine.client, base, mode, customer_id,
+                                                 start, end, run_settings, lookups)
         return {**result, "estimated_rows": None, "rollup": False, "query_id": ticket.query_id,
                 "queued_ms": ticket.waited_ms}
 
@@ -587,7 +605,8 @@ async def run_pipeline_query(query_text: str, request_body: Dict[str, Any], cust
         "execution_time_ms": round((time.time() - began) * 1000, 2),
         "query_info": {"engine": "pipeline", "rows_returned": len(result["rows"]),
                        "estimated_rows": result.get("estimated_rows"), "hourly_counts": result.get("rollup", False),
-                       "query_id": result.get("query_id"), "queued_ms": result.get("queued_ms")},
+                       "query_id": result.get("query_id"), "queued_ms": result.get("queued_ms"),
+                       **({"patterns": result["patterns"]} if result.get("patterns") else {})},
         "customer_id": customer_id,
         "time_range": _time_range_payload(start, end),
     }
