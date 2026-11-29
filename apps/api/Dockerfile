@@ -10,10 +10,11 @@
 FROM python:3.12-slim AS build
 RUN apt-get update && apt-get install -y --no-install-recommends gcc \
     && rm -rf /var/lib/apt/lists/*
-RUN python -m venv /opt/venv
-ENV PATH=/opt/venv/bin:$PATH PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+# Into a prefix the production stage copies to /usr/local, where a plain pip install puts them: the
+# image's layout stays that of a standard Python image.
+RUN pip install --prefix=/install -r requirements.txt && cp -a /install/. /usr/local/
 
 FROM build AS development
 WORKDIR /app
@@ -27,12 +28,11 @@ RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 logforge \
     && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin logforge \
     && mkdir -p /var/lib/logforge/dlq && chown -R 10001:10001 /var/lib/logforge
-COPY --from=build /opt/venv /opt/venv
+COPY --from=build /install /usr/local
 WORKDIR /app
 # Owned by root: the process can read the code but not change it.
 COPY --chown=root:root . .
-ENV PATH=/opt/venv/bin:$PATH \
-    PYTHONDONTWRITEBYTECODE=1 \
+ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     LOGFORGE_DLQ_DIR=/var/lib/logforge/dlq
 USER 10001:10001

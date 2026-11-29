@@ -114,6 +114,8 @@ def test_the_multi_az_reference_spreads_replicas_over_zones():
 
 def _api_image_pods(objs):
     for (kind, name), d in objs.items():
+        if kind not in ("CronJob", "Deployment", "StatefulSet"):
+            continue
         spec = d["spec"]
         if kind == "CronJob":
             spec = spec["jobTemplate"]["spec"]["template"]["spec"]
@@ -156,10 +158,11 @@ def test_a_commercial_license_is_mounted_from_a_secret():
     container = pod["containers"][0]
     env = {e["name"]: e.get("value") for e in container["env"]}
     assert env["LOGFORGE_LICENSE_FILE"] == "/etc/logforge/license/license.json"
-    assert container["volumeMounts"] == [{"name": "license", "mountPath": "/etc/logforge/license", "readOnly": True}]
-    assert pod["volumes"] == [{"name": "license", "secret": {"secretName": "logforge-license"}}]
+    assert {"name": "license", "mountPath": "/etc/logforge/license", "readOnly": True} in container["volumeMounts"]
+    assert {"name": "license", "secret": {"secretName": "logforge-license"}} in pod["volumes"]
     free = render("secrets.jwtSecret=x")[("Deployment", "t-logforge-api")]["spec"]["template"]["spec"]
-    assert "volumes" not in free and "LOGFORGE_LICENSE_FILE" not in {e["name"] for e in free["containers"][0]["env"]}
+    assert "license" not in {v["name"] for v in free["volumes"]}  # only the writable emptyDirs
+    assert "LOGFORGE_LICENSE_FILE" not in {e["name"] for e in free["containers"][0]["env"]}
 
 
 def test_ingest_workers_run_beside_the_api():
@@ -211,7 +214,7 @@ def test_the_syslog_receiver_is_optional_and_takes_its_key_from_a_secret():
     assert env["LOGFORGE_API_URL"]["value"] == "http://t-logforge-api:8080"
     ports = {(p["port"], p["protocol"]) for p in objs[("Service", "t-logforge-syslog")]["spec"]["ports"]}
     assert ports == {(5514, "UDP"), (5514, "TCP"), (6514, "TCP")}
-    assert dep["volumes"][0]["secret"]["secretName"] == "syslog-tls"
+    assert {v["name"]: v for v in dep["volumes"]}["tls"]["secret"]["secretName"] == "syslog-tls"
 
 
 def test_the_wef_collector_is_optional_and_keeps_its_bookmarks():
