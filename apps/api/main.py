@@ -39,6 +39,7 @@ from routers.integrations_api import router as integrations_router, hooks_router
 from routers.connectors_api import router as connectors_router
 from routers.fleet_api import router as fleet_router
 from routers.playbooks_api import router as playbooks_router
+from routers.response_api import router as response_router
 from routers.reports_api import router as reports_router
 from routers.sso_api import login_router as sso_login_router, router as sso_router
 from routers.scim_api import router as scim_router, settings_router as scim_settings_router
@@ -171,6 +172,7 @@ app.include_router(connectors_router)
 app.include_router(fleet_router)
 app.include_router(hooks_router)
 app.include_router(playbooks_router)
+app.include_router(response_router)
 app.include_router(reports_router)
 app.include_router(sso_login_router)
 app.include_router(sso_router)

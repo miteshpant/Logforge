@@ -324,3 +324,9 @@ async def _guard(spec: Kind, config, secrets, inputs, http) -> ActionResult:
 def describe() -> List[Dict[str, Any]]:
     return [{"kind": k.name, "label": k.label, "config": list(k.config), "secrets": list(k.secrets),
              "inputs": list(k.inputs), "containment": k.containment, "ticket": k.ticket} for k in KINDS.values()]
+
+
+# Response providers (integrations/response_*.py) register themselves as kinds.
+from .response import load_providers as _load_providers  # noqa: E402
+
+_load_providers()

@@ -52,6 +52,7 @@ nav:
   - Windows Event Forwarding: wef.md
   - Collector fleet: fleet.md
   - Detection lifecycle: detection-lifecycle.md
+  - Response actions: response.md
   - SigmaHQ rules: sigmahq.md
   - SigmaHQ import report: sigmahq-report.md
   - Common schema: schema.md

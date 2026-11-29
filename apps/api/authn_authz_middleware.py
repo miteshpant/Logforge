@@ -432,6 +432,14 @@ def get_endpoint_permission(path: str, method: str) -> str:
         if method in WRITE_METHODS:
             return "security:write:tenant"
         return "security:read:tenant"
+    elif path.startswith("/v1/response/"):
+        # Response actions (Phase 4): requesting, approving and undoing are analyst work (approving also
+        # needs an approver role, checked in the route); the kill switch and guardrails are an admin's.
+        if path.startswith("/v1/response/settings") and method in WRITE_METHODS:
+            return "settings:write:tenant"
+        if method in WRITE_METHODS:
+            return "security:write:tenant"
+        return "security:read:tenant"
     elif path.startswith("/v1/playbooks/runs") or (path.startswith("/v1/playbooks/") and path.endswith("/run")):
         # Running playbooks and deciding approvals is analyst work (Phase 13);
         # the decision also needs one of the step's approver roles.

@@ -53,6 +53,22 @@ def build_runner(client=None, http=None) -> Runner:
     client = client or _client()
 
     async def action(integration, inputs, ctx):
+        from integrations import response
+
+        if integration["kind"] in response.PROVIDERS:  # containment: guardrails, audit, undo (docs/response.md)
+            approvals = [s["decision"] for s in (ctx.get("steps") or {}).values() if s.get("decision")]
+            entry = await response.execute(
+                response.ResponseStore(client), (ctx.get("tenant") or {}).get("id", ""), integration,
+                str(inputs.get("operation") or inputs.get("action") or ""), str(inputs.get("target") or ""),
+                reason=str(inputs.get("reason") or f"playbook {(ctx.get('run') or {}).get('playbook', '')}"),
+                params=inputs.get("params") or {}, dry_run=bool(inputs.get("dry_run")),
+                requested_by=f"playbook:{(ctx.get('run') or {}).get('playbook', '')}",
+                approved_by=approvals[-1].get("by", "") if approvals else "",
+                run_id=(ctx.get("run") or {}).get("id", ""), http=http)
+            ok = entry["status"] in ("done", "dry_run")
+            return actions.ActionResult(ok, output={"action_id": entry["id"], "status": entry["status"],
+                                                    "reversible": entry["reversible"], **(entry.get("output") or {})},
+                                        error=entry.get("error", ""))
         return await actions.run(integration["kind"], integration["config"], integration.get("secrets") or {},
                                  inputs, ctx, http=http, render=False)
 
