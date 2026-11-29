@@ -48,7 +48,8 @@ test('install a pack, ingest its source parsed, remove it', async ({ page, reque
   await expect(page.getByRole('heading', { level: 1, name: /Web servers/ })).toBeVisible()
   await expect(page.getByTestId('plan-summary')).toHaveText(/^\d+ to create$/)
   await expect(page.getByTestId('plan-group-create')).toContainText('Web servers')
-  await expect(page.getByTestId('pack-rule')).toHaveCount(3)
+  // 3 hand-written rules (rules/web.yml) and 3 imported from SigmaHQ (rules/sigmahq.yml)
+  await expect(page.getByTestId('pack-rule')).toHaveCount(6)
 
   await page.getByTestId('pack-install').click()
   await expect(page.getByTestId('pack-notice')).toContainText('Installed 1.0.0')
