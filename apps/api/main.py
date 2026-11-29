@@ -45,6 +45,7 @@ from routers.sso_api import login_router as sso_login_router, router as sso_rout
 from routers.access_api import router as jit_access_router
 from routers.privacy_api import router as privacy_router
 from routers.audit_chain_api import router as audit_chain_router
+from routers.cmk_api import router as cmk_router
 from routers.scim_api import router as scim_router, settings_router as scim_settings_router
 from routers.custom_roles_api import access_router as access_router, router as custom_roles_router
 from routers.enterprise_api import router as enterprise_router
@@ -179,6 +180,7 @@ app.include_router(response_router)
 app.include_router(jit_access_router)
 app.include_router(privacy_router)
 app.include_router(audit_chain_router)
+app.include_router(cmk_router)
 app.include_router(reports_router)
 app.include_router(sso_login_router)
 app.include_router(sso_router)

@@ -416,6 +416,9 @@ def get_endpoint_permission(path: str, method: str) -> str:
     elif path == "/v1/access/policy":
         # Phase 6 session policies: a tenant admin's setting.
         return "settings:write:tenant" if method in WRITE_METHODS else "settings:read:tenant"
+    elif path == "/v1/keys" or path.startswith("/v1/keys/"):
+        # Phase 6 customer-managed keys: a tenant admin's setting.
+        return "settings:write:tenant" if method in WRITE_METHODS else "settings:read:tenant"
     elif path.startswith("/v1/audit/immutable"):
         # Phase 6 immutable audit log: reading and verifying it is an auditor's job; sealing on demand an admin's.
         return "settings:write:tenant" if path.endswith("/seal") else "audit:read:tenant"

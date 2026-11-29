@@ -228,6 +228,45 @@ the compliance officer role has) walks the chain and reports, per segment:
 sealed once they are two minutes old. Turn the job off with
 `LOGFORGE_AUDIT_SEAL_JOB=off`.
 
+## Customer-managed keys
+
+By default a tenant's stored secrets are sealed under the platform key,
+`LOGFORGE_SECRETS_KEY`. Those secrets are integration and connector
+credentials and SSO client secrets. A tenant can use a key in its own KMS
+instead: `PUT /v1/keys` (`settings:write`).
+
+| Provider | `config` | `credentials` |
+|---|---|---|
+| `aws_kms` | `key_id` (ARN or alias), `region` | `access_key_id`, `secret_access_key` (or leave empty to use the API's own role) |
+| `azure_key_vault` | `vault_url`, `key_name`, optional `key_version`, `tenant_id`, `client_id` | `client_secret` (the service principal needs wrapKey/unwrapKey) |
+| `gcp_kms` | `key_name` (`projects/…/cryptoKeys/…`) | `service_account_json` |
+| `vault_transit` | `address`, `key_name`, optional `mount`, `namespace` | `token` |
+
+It uses envelope encryption. The tenant gets a random data key, and only the
+data key wrapped by the tenant's KMS key is stored (`tenant_keys_mt`). The KMS
+credentials are sealed under the platform key. Saving tests the key, by
+wrapping and then unwrapping, so a key that doesn't work is refused before
+anything depends on it. To read a secret, Logforge asks the tenant's KMS to
+unwrap the data key, and keeps it in memory for five minutes. So:
+
+- **Visibility.** Every use of the key shows in the tenant's KMS audit log.
+- **Crypto-shredding.** Disabling or deleting the key in the KMS makes the
+  tenant's secrets unreadable within five minutes. Its connectors then fail
+  with "customer key unavailable", and listings show the secrets as
+  unavailable. Other tenants are unaffected.
+- **Rotation.** Point `PUT /v1/keys` at the new key or version. The same data
+  key is re-wrapped, so nothing needs re-encrypting.
+
+Values sealed before the key was turned on still open with the platform key.
+They move to the tenant key when next saved, or at once with
+`POST /v1/keys/reseal`. `DELETE /v1/keys` stops sealing new values with the
+tenant key; values already sealed with it still need it.
+
+Not per tenant: ClickHouse's files (the log data itself) are encrypted at
+rest by the deployment, using an encrypted ClickHouse disk or encrypted
+volumes, under the operator's key. Archives use the bucket's server-side
+encryption.
+
 ## User provisioning (SCIM 2.0)
 
 Settings → Authentication → User provisioning, or `/v1/scim/tokens`

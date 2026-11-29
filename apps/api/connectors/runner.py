@@ -82,6 +82,8 @@ class ConnectorRunner:
         try:
             if connector is None:
                 raise ConnectorError(f"unknown connector kind {row['kind']!r}")
+            if row.get("secrets_error"):  # the tenant's customer-managed key is unavailable (cmk.py)
+                raise ConnectorError(row["secrets_error"])
             ctx = Context(config=row["config"], secrets=row.get("secrets") or {}, http=http, now=now)
             for _ in range(MAX_PAGES):
                 page = await connector.fetch(ctx, checkpoint)

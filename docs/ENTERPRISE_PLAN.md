@@ -541,6 +541,12 @@ months 3–14.
   bucket in compliance mode. Verification catches altered, removed or
   unlocked segments, and audit rows changed in ClickHouse after sealing.
   The compliance officer role is the auditor's read-only role.
+- **Customer-managed keys: done for stored secrets** ([CMK](enterprise.md#customer-managed-keys)).
+  Supports AWS KMS, Azure Key Vault, Google Cloud KMS and Vault transit.
+  Envelope encryption with crypto-shredding on revocation and rotation
+  without re-encryption. Tested against fake KMS services and a stubbed AWS
+  KMS, not yet against real tenant KMS accounts. Log data at rest uses the
+  deployment's disk encryption, not a per-tenant key.
 
 ### Exit criteria
 

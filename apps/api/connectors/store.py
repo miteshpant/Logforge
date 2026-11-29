@@ -8,6 +8,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
+from cmk import KeyError_, open_for, seal_for
 from integrations.secrets import SecretBox
 
 STATE_COLUMNS = ["customer_id", "id", "checkpoint", "next_run_at", "last_run_at", "last_success_at", "last_error",
@@ -41,7 +42,10 @@ class ConnectorStore:
 
     def public(self, row: Dict[str, Any]) -> Dict[str, Any]:
         out = {k: v for k, v in row.items() if not k.startswith("_") and k != "tenant_id"}
-        out["secrets_set"] = sorted(self.box.open(row["_secrets"]))
+        try:
+            out["secrets_set"] = sorted(open_for(row["tenant_id"], row["_secrets"], self.box))
+        except KeyError_:
+            out["secrets_set"] = ["(customer key unavailable)"]
         return out
 
     def list(self, tenant_id: str) -> List[Dict[str, Any]]:
@@ -54,12 +58,20 @@ class ConnectorStore:
             return None
         out = {**self.public(rows[0]), "state": self.states(tenant_id).get(connector_id)}
         if with_secrets:
-            out["secrets"] = self.box.open(rows[0]["_secrets"])
+            out["secrets"] = open_for(tenant_id, rows[0]["_secrets"], self.box)
         return out
 
     def all_enabled(self) -> List[Dict[str, Any]]:
         """Every tenant's enabled connectors, secrets opened (the runner)."""
-        return [{**r, "secrets": self.box.open(r["_secrets"])} for r in self._rows(None) if r["enabled"]]
+        out = []
+        for r in self._rows(None):
+            if not r["enabled"]:
+                continue
+            try:
+                out.append({**r, "secrets": open_for(r["tenant_id"], r["_secrets"], self.box)})
+            except KeyError_ as e:  # that tenant's key is off: its connectors stop, the others run
+                out.append({**r, "secrets": {}, "secrets_error": str(e)})
+        return out
 
     def save(self, tenant_id: str, row: Dict[str, Any], secrets: Optional[Dict[str, str]], user_id: str,
              deleted: bool = False) -> Dict[str, Any]:
@@ -74,7 +86,7 @@ class ConnectorStore:
         row = {**(existing or {}), **row, "id": row.get("id") or str(uuid.uuid4())}
         self.client.insert("pull_connectors_mt", [[
             tenant_id, row["id"], row["name"], row["kind"], json.dumps(row.get("config") or {}),
-            self.box.seal(merged), int(row.get("interval_seconds") or 300), int(row.get("enabled", True)),
+            seal_for(tenant_id, merged, self.box), int(row.get("interval_seconds") or 300), int(row.get("enabled", True)),
             int(deleted), user_id or ""]],
             column_names=["customer_id", "id", "name", "kind", "config", "secrets", "interval_seconds", "enabled",
                           "deleted", "updated_by"])

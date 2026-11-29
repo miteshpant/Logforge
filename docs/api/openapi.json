@@ -2720,6 +2720,32 @@
         "title": "InvitationResponse",
         "type": "object"
       },
+      "KeyBody": {
+        "properties": {
+          "config": {
+            "additionalProperties": true,
+            "title": "Config",
+            "type": "object"
+          },
+          "credentials": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Credentials",
+            "type": "object"
+          },
+          "provider": {
+            "pattern": "^(aws_kms|azure_key_vault|gcp_kms|vault_transit)$",
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider"
+        ],
+        "title": "KeyBody",
+        "type": "object"
+      },
       "KnowledgeSearchRequest": {
         "description": "Knowledge base search request",
         "properties": {
@@ -20852,6 +20878,115 @@
         "summary": "Test",
         "tags": [
           "integrations"
+        ]
+      }
+    },
+    "/v1/keys": {
+      "delete": {
+        "operationId": "disable_key_v1_keys_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Disable Key V1 Keys Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Disable Key",
+        "tags": [
+          "keys"
+        ]
+      },
+      "get": {
+        "operationId": "get_key_v1_keys_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Key V1 Keys Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Key",
+        "tags": [
+          "keys"
+        ]
+      },
+      "put": {
+        "operationId": "put_key_v1_keys_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Put Key V1 Keys Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Key",
+        "tags": [
+          "keys"
+        ]
+      }
+    },
+    "/v1/keys/reseal": {
+      "post": {
+        "description": "Open and save each stored secret again, so it is sealed under the tenant's key (or the platform key).",
+        "operationId": "reseal_v1_keys_reseal_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Reseal V1 Keys Reseal Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Reseal",
+        "tags": [
+          "keys"
         ]
       }
     },

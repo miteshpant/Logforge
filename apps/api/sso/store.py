@@ -6,6 +6,7 @@ import json
 import uuid
 from typing import Any, Dict, List, Optional
 
+from cmk import open_for, seal_for
 from integrations.secrets import SecretBox
 
 from .oidc import Provider
@@ -30,7 +31,8 @@ class ProviderStore:
             row = dict(zip(COLUMNS, r))
             if row["deleted"]:
                 continue
-            secret = self.box.open(row["client_secret"]).get("client_secret", "") if row["client_secret"] else ""
+            secret = (open_for(row["customer_id"], row["client_secret"], self.box).get("client_secret", "")
+                      if row["client_secret"] else "")
             out.append(Provider(id=row["id"], tenant_id=row["customer_id"], name=row["name"], issuer=row["issuer"],
                                 client_id=row["client_id"], client_secret=secret, scopes=row["scopes"],
                                 groups_claim=row["groups_claim"], role_mapping=json.loads(row["role_mapping"] or "{}"),
@@ -53,7 +55,8 @@ class ProviderStore:
 
     def save(self, provider: Provider, user_id: str, deleted: bool = False) -> Provider:
         provider.id = provider.id or uuid.uuid4().hex
-        sealed = self.box.seal({"client_secret": provider.client_secret}) if provider.client_secret else ""
+        sealed = (seal_for(provider.tenant_id, {"client_secret": provider.client_secret}, self.box)
+                  if provider.client_secret else "")
         self.client.insert("sso_providers_mt", [[
             provider.tenant_id, provider.id, provider.name, provider.issuer, provider.client_id, sealed,
             provider.scopes, provider.groups_claim, json.dumps(provider.role_mapping), provider.default_role or "",
