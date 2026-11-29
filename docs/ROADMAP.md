@@ -170,8 +170,10 @@ These can't be finished by changing code alone. Each is also tagged
     calls `now()` again.
   - **Three Keepers and three Redpanda brokers in the HA compose**, and the
     chaos test killing them too.
-  - **Install the Helm chart on a real cluster in CI** (kind), and publish
-    the images it names.
+  - ~~**Install the Helm chart on a real cluster in CI** (kind)~~: done
+    (`.github/workflows/helm-kind.yml`: install, ingest and query back,
+    rolling upgrade under traffic with 424/424 events stored). Open:
+    publish the images the chart names.
   - **Exact per-tenant hot/warm sizes:** tenants share parts, so they're
     estimated from rows by age.
 - **Entity analytics follow-ups from Phase 11** ([guide](./entities.md)):
