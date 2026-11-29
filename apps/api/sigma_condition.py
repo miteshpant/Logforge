@@ -44,7 +44,7 @@ from functools import lru_cache
 import fnmatch
 import re
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Optional, Sequence
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 
 class SigmaConditionError(ValueError):
@@ -378,3 +378,30 @@ def evaluate_condition(
 
     names = list(selection_results)
     return ast.evaluate(lambda name: bool(selection_results.get(name, False)), names)
+
+
+@lru_cache(maxsize=8192)
+def _checked(condition: str, names: Tuple[str, ...]) -> Node:
+    ast = parse_condition(condition)
+    unknown = [name for name in ast.identifiers() if name not in names]
+    if unknown:
+        raise SigmaConditionError(
+            f"Condition references undefined selection(s) {unknown} in: {condition!r}")
+    return ast
+
+
+def evaluate_condition_lazy(condition: str, names: Sequence[str], resolver: Callable[[str], bool]) -> bool:
+    """evaluate_condition with selections resolved on demand: `a and b` does not evaluate b when a is
+    false. Same result and the same errors as evaluating every selection first."""
+    return _checked(condition, tuple(names)).evaluate(resolver, list(names))
+
+
+def required_selection(condition: str) -> Optional[str]:
+    """The selection every match needs when the condition is `X and ...` (X an identifier), else None."""
+    try:
+        node = parse_condition(condition)
+    except SigmaConditionError:
+        return None
+    while isinstance(node, And):
+        node = node.left
+    return node.name if isinstance(node, Identifier) else None
