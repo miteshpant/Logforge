@@ -9293,6 +9293,57 @@ paths:
       summary: Create
       tags:
       - playbooks
+  /v1/playbooks/library:
+    get:
+      description: The UC1-UC5 playbooks, and the roles each needs (docs/response.md#playbook-library).
+      operationId: library_v1_playbooks_library_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Library V1 Playbooks Library Get
+                type: object
+          description: Successful Response
+      summary: Library
+      tags:
+      - playbooks
+  /v1/playbooks/library/{library_id}/install:
+    post:
+      description: Map the playbook's roles to this tenant's integrations and save it, disabled, for review.
+      operationId: install_library_v1_playbooks_library__library_id__install_post
+      parameters:
+      - in: path
+        name: library_id
+        required: true
+        schema:
+          title: Library Id
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LibraryInstall'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Install Library V1 Playbooks Library  Library Id  Install Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Install Library
+      tags:
+      - playbooks
   /v1/playbooks/runs:
     get:
       operationId: list_runs_v1_playbooks_runs_get
@@ -19014,6 +19065,16 @@ components:
       required:
       - symptoms
       title: KnowledgeSearchRequest
+      type: object
+    LibraryInstall:
+      properties:
+        integrations:
+          additionalProperties:
+            type: string
+          description: role -> integration name
+          title: Integrations
+          type: object
+      title: LibraryInstall
       type: object
     LifecycleRequest:
       properties:

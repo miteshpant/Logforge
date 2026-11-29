@@ -46,7 +46,8 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 import httpx
 
 UTC = timezone.utc
-TARGET_TYPES = ("user", "host", "ip", "url", "domain", "access_key", "instance", "message", "process", "file")
+TARGET_TYPES = ("user", "host", "ip", "url", "domain", "access_key", "instance", "message", "process", "file", "trail",
+                "bucket")
 RATE_LIMITS = {"default": 20, "isolate_host": 10, "contain_host": 10, "disconnect_host": 10, "suspend_user": 20,
                "disable_user": 20, "purge_message": 5, "quarantine_instance": 5}
 DEFAULT_PROTECTED = {"host": ["dc*", "*-dc-*", "*domaincontroller*", "*domain-controller*"],

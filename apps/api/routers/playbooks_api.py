@@ -178,6 +178,36 @@ async def decide(run_id: str, body: DecisionBody, request: Request,
     return {"run": run.to_dict()}
 
 
+class LibraryInstall(BaseModel):
+    integrations: Dict[str, str] = Field(default_factory=dict, description="role -> integration name")
+
+
+@router.get("/library")
+async def library() -> Dict[str, Any]:
+    """The UC1-UC5 playbooks, and the roles each needs (docs/response.md#playbook-library)."""
+    from playbooks import library as lib
+
+    return {"playbooks": lib.catalogue()}
+
+
+@router.post("/library/{library_id}/install", status_code=201)
+async def install_library(library_id: str, body: LibraryInstall, request: Request,
+                          customer_id: str = MiddlewareTenant) -> Dict[str, Any]:
+    """Map the playbook's roles to this tenant's integrations and save it, disabled, for review."""
+    from dependencies import get_clickhouse_client
+    from playbooks import library as lib
+    from playbooks.service import integrations_by_name
+
+    integrations = await asyncio.to_thread(integrations_by_name, get_clickhouse_client(), customer_id)
+    try:
+        definition = lib.render(library_id, body.integrations, integrations)
+    except lib.LibraryError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    pb = await _parse(definition, customer_id)
+    saved = await asyncio.to_thread(_store().save, customer_id, pb.name, definition, False, _user(request))
+    return {"playbook": _summary(saved)}
+
+
 @router.get("/{playbook_id}")
 async def get_one(playbook_id: str, customer_id: str = MiddlewareTenant) -> Dict[str, Any]:
     found = await asyncio.to_thread(_store().get, customer_id, playbook_id)

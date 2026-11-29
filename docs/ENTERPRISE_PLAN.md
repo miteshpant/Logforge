@@ -416,6 +416,31 @@ use fake servers written from each specification.
 - **Playbook library**: one per use case UC1–UC5, tested end to end against
   mocked services in CI and against real test tenants weekly.
 
+**Status (2026-11-29):** built and tested against mocked services ([response actions](response.md)):
+
+| Area | Covered |
+|---|---|
+| Identity | Okta, Entra ID, Google Workspace |
+| Cloud | AWS (keys, EC2 quarantine, snapshots, restarting CloudTrail, re-blocking a bucket), Azure VM isolation, GCP isolation and keys |
+| Endpoint | CrowdStrike (contain, RTR kill), Defender for Endpoint (isolate, quarantine a file, investigation package), SentinelOne |
+| Network | PAN-OS (Dynamic Address Group tags), FortiGate, Zscaler, Cloudflare |
+| Email | Microsoft 365 and Gmail purge |
+| Ticketing | ServiceNow, Linear and Jira Service Management, with sync |
+| Chat approvals | Slack (signed callbacks, the same role check as in Logforge), Teams (cards that open Logforge) |
+
+Every action goes through a dry run, a kill switch, protected targets, rate
+limits, the two-person rule or a playbook approval, an audit kept for 7
+years, and undo, or is marked irreversible.
+
+The playbook library has UC1–UC5, installable onto any of the products
+above and tested end to end, from a pack sample event to the vendor call.
+
+**Open:**
+- The weekly runs against real test tenants, and the 5-minute measurement
+  on them.
+- Velociraptor artefact collection (Phase 8).
+- Kill-process for Defender and SentinelOne.
+
 ### Exit criteria
 
 - UC1 and UC3 contained end to end against real test tenants in under 5

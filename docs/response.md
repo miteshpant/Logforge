@@ -97,6 +97,53 @@ Your own automation (`containment_webhook`) goes through the same
 guardrails and audit. What it does is up to you, so Logforge treats it as
 irreversible.
 
+## Playbook library
+
+`packages/playbooks/` holds one playbook per use case in the
+[enterprise plan](ENTERPRISE_PLAN.md#the-use-cases-it-has-to-solve). Each is
+written against roles, not products, and installs onto your integrations:
+
+| Playbook | Triggered by (rule ids) | Containment, each after its own approval | Roles |
+|---|---|---|---|
+| UC1 Account takeover | Okta MFA reset and threat detection, Google suspicious login, Entra risky and legacy-auth sign-ins | revoke the user's sessions, then reset MFA | identity, chat, ticket |
+| UC2 Ransomware precursors | CrowdStrike shadow-copy deletion and LSASS minidump, Defender procdump of LSASS and high-severity alerts, Windows LSASS access | isolate the host | edr, chat, ticket |
+| UC3 Cloud control-plane abuse | CloudTrail stopped, S3 bucket made public, access key created | disable the access key; restart the trail's logging or block the bucket's public access again | cloud, chat, ticket |
+| UC4 Data exfiltration | Zscaler large upload to file sharing and DLP violation, PAN-OS outbound SMB | block the destination address at the egress | egress, chat, ticket |
+| UC5 Privileged misuse | Windows admin group add, Entra, Okta and Google admin grants, M365 audit disabled | suspend the account | identity, chat, ticket |
+
+`GET /v1/playbooks/library` lists them with the roles each needs and the
+integration kinds that can fill each role. To install one:
+
+```bash
+curl -X POST https://<logforge>/v1/playbooks/library/uc2-ransomware-precursors/install \
+  -H "Authorization: Bearer $TOKEN" -H "X-Customer-ID: $TENANT" \
+  -d '{"integrations": {"edr": "falcon-prod", "chat": "soc-slack", "ticket": "jira"}}'
+```
+
+- **Role mapping.** Each role is mapped to one of your integrations, and
+  each operation to that product's own name: `$edr.isolate_host` is
+  CrowdStrike's `contain_host`, Defender's `isolate_host` or SentinelOne's
+  `disconnect_host`. An identity reset is Okta's `reset_mfa`, Entra's
+  `force_password_reset` or Google's `sign_out`.
+- **Required and optional roles.** The containment roles are required. If
+  you have no chat or ticket integration, those roles are left out.
+- **Saved disabled.** The playbook is saved disabled, so you can review it
+  before enabling it.
+
+`tests/test_playbook_library.py` runs every scenario end to end, against
+mocked services:
+
+1. A pack's sample event goes through the pack's pipeline and the detection
+   engine.
+2. The resulting alert triggers the installed playbook.
+3. The approvals are given.
+4. The containment goes through the guardrails to the fake vendor.
+5. The vendor must be called with the alert's user, host, key or address,
+   and the audit must record it.
+
+In process, each scenario takes well under a second. In a deployment, the
+dispatcher's tick (15 s by default) and the person approving come on top.
+
 ## Approving from chat
 
 An approval step can post its request to Slack or Teams:

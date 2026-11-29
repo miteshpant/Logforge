@@ -6,6 +6,8 @@ Cloud response actions (enterprise plan Phase 4, docs/response.md#cloud).
 | AWS | disable_access_key (an IAM access key id) | enable_access_key |
 | AWS | quarantine_instance (move every interface of an EC2 instance into your quarantine security group) | restore_instance (the groups it had) |
 | AWS | snapshot_instance (EBS snapshots of its volumes, tagged with the reason: evidence) | irreversible, harmless |
+| AWS | start_logging (a trail someone stopped) | irreversible (reverts StopLogging) |
+| AWS | block_public_access (all four S3 public access block settings) | restore_public_access (what was set before) |
 | Azure | isolate_vm (put each NIC of a VM behind your quarantine NSG) | restore_vm |
 | Google Cloud | isolate_instance (replace an instance's network tags with your quarantine tag) | restore_instance |
 | Google Cloud | disable_service_account_key | enable_service_account_key |
@@ -138,6 +140,43 @@ def _snapshot(config, secrets, target, params, dry_run, undo_state):
     return OpResult(True, {"snapshots": snapshots, "volumes": volumes})
 
 
+def _start_logging(config, secrets, target, params, dry_run, undo_state):
+    cloudtrail = aws_client(config, secrets, "cloudtrail")
+    status = cloudtrail.get_trail_status(Name=target)
+    if dry_run:
+        return OpResult(True, {"trail": target, "logging_now": status.get("IsLogging"), "would": "start logging"})
+    cloudtrail.start_logging(Name=target)
+    return OpResult(True, {"trail": target, "logging_before": status.get("IsLogging")})
+
+
+BLOCK_ALL = {"BlockPublicAcls": True, "IgnorePublicAcls": True, "BlockPublicPolicy": True, "RestrictPublicBuckets": True}
+
+
+def _public_access(block: bool):
+    def fn(config, secrets, target, params, dry_run, undo_state):
+        from botocore.exceptions import ClientError
+
+        s3 = aws_client(config, secrets, "s3")
+        try:
+            before = s3.get_public_access_block(Bucket=target)["PublicAccessBlockConfiguration"]
+        except ClientError as e:
+            if e.response.get("Error", {}).get("Code") != "NoSuchPublicAccessBlockConfiguration":
+                raise
+            before = None
+        if dry_run:
+            return OpResult(True, {"bucket": target, "block_now": before, "would": "block" if block else "restore"})
+        if block:
+            s3.put_public_access_block(Bucket=target, PublicAccessBlockConfiguration=BLOCK_ALL)
+            return OpResult(True, {"bucket": target, "block_before": before}, undo_state={"previous": before})
+        previous = undo_state.get("previous")
+        if previous:
+            s3.put_public_access_block(Bucket=target, PublicAccessBlockConfiguration=previous)
+        else:
+            s3.delete_public_access_block(Bucket=target)
+        return OpResult(True, {"bucket": target, "restored": previous})
+    return fn
+
+
 register(Provider("aws", "AWS", ("access_key_id", "region"), ("secret_access_key",), {o.name: o for o in [
     Operation("disable_access_key", "access_key", "Deactivate an IAM access key", _aws(_access_key_status("Inactive")),
               undo="enable_access_key", note="Requests signed with the key fail until it is reactivated."),
@@ -148,6 +187,13 @@ register(Provider("aws", "AWS", ("access_key_id", "region"), ("secret_access_key
                                             "existing connections may survive until they time out."),
     Operation("restore_instance", "instance", "Restore an instance's security groups", _aws(_restore),
               undo="quarantine_instance"),
+    Operation("start_logging", "trail", "Restart a CloudTrail trail's logging", _aws(_start_logging),
+              note="Reverts StopLogging; the gap stays a gap."),
+    Operation("block_public_access", "bucket", "Block all public access to an S3 bucket",
+              _aws(_public_access(True)), undo="restore_public_access",
+              note="Turns on all four public access block settings; undo puts back what was set before."),
+    Operation("restore_public_access", "bucket", "Restore a bucket's previous public access block",
+              _aws(_public_access(False))),
     Operation("snapshot_instance", "instance", "Snapshot an instance's volumes (evidence)", _aws(_snapshot),
               note="Creates EBS snapshots (they cost storage until deleted); nothing on the instance changes."),
 ]}))

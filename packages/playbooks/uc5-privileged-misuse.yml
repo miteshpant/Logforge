@@ -1,0 +1,24 @@
+# UC5 Privileged and insider misuse (enterprise plan): admin rights granted, root sign-in, audit turned
+# off; after approval, the account is suspended. Roles: identity, chat, ticket.
+name: UC5 Privileged misuse
+description: Suspend the account after a privilege grant, root sign-in or audit disabled.
+trigger:
+  on: alert
+  when: alert.rule_id in ["windows-admin-group-add", "entra-admin-role-granted", "identity-okta-admin-granted", "identity-gws-admin-granted", "m365-audit-disabled"]
+steps:
+  - id: actions
+    search: {query: 'user_id="{{ alert.entities.user.0 }}" | stats count() by service', since: 24h}
+  - id: approve
+    approval:
+      prompt: "Privileged activity by {{ alert.entities.user.0 }} ({{ alert.title }}). Suspend the account while it is reviewed?"
+      timeout: 1h
+      notify: [$chat]
+  - id: suspend
+    action:
+      integration: $identity
+      inputs: {operation: $identity.suspend_user, target: "{{ alert.entities.user.0 }}", reason: "UC5: {{ alert.title }}"}
+  - id: ticket
+    action:
+      integration: $ticket
+      inputs: {summary: "Account suspended for review: {{ alert.entities.user.0 }}", description: "{{ alert.title }}. Suspended after approval by {{ steps.approve.decision.by }}; unsuspend from the response audit."}
+    link_case: true
