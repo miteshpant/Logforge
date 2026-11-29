@@ -380,6 +380,7 @@ export default function SigmaRulesPage() {
             />
           </div>
           <select
+            aria-label="Filter by severity"
             value={severityFilter}
             onChange={(e) => setSeverityFilter(e.target.value)}
             className="px-4 py-2 bg-slate-800/50 text-white border border-white/10 rounded-lg focus:outline-none focus:border-blue-500 placeholder-slate-500"
@@ -447,6 +448,8 @@ export default function SigmaRulesPage() {
                     <td className="px-6 py-4">
                       <button
                         onClick={() => handleToggleRule(rule)}
+                        aria-label={`${rule.enabled ? 'Disable' : 'Enable'} rule ${rule.title}`}
+                        aria-pressed={rule.enabled}
                         className="flex items-center"
                       >
                         {rule.enabled ? (
@@ -502,6 +505,7 @@ export default function SigmaRulesPage() {
                           onClick={() => setLifecycleRule({ id: rule.id, title: rule.title })}
                           className="p-2 text-slate-400 hover:text-amber-300 hover:bg-amber-500/10 rounded-lg transition-colors"
                           title="Lifecycle: stage, owner, backtest"
+                          aria-label="Lifecycle: stage, owner, backtest"
                         >
                           <GitBranch className="w-4 h-4" />
                         </button>
@@ -509,6 +513,7 @@ export default function SigmaRulesPage() {
                           onClick={() => handleTestRule(rule.id)}
                           className="p-2 text-slate-400 hover:text-green-400 hover:bg-green-500/10 rounded-lg transition-colors"
                           title="Test Rule"
+                          aria-label="Test rule"
                         >
                           <Play className="w-4 h-4" />
                         </button>
@@ -516,6 +521,7 @@ export default function SigmaRulesPage() {
                           onClick={() => startEditing(rule)}
                           className="p-2 text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 rounded-lg transition-colors"
                           title="Edit Rule"
+                          aria-label="Edit rule"
                         >
                           <Edit2 className="w-4 h-4" />
                         </button>
@@ -523,6 +529,7 @@ export default function SigmaRulesPage() {
                           onClick={() => handleDeleteRule(rule.id)}
                           className="p-2 text-slate-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
                           title="Delete Rule"
+                          aria-label="Delete rule"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>

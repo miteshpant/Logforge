@@ -129,7 +129,7 @@ export default function RolesPage() {
                 {resources.map(res => (
                   <label key={res} className="text-xs text-slate-300 flex items-center justify-between gap-2 bg-slate-800 rounded px-2 py-1">
                     {res}
-                    <select value={draft.grants[res] || ''} data-testid={`grant-${res}`}
+                    <select aria-label={`Access to ${res}`} value={draft.grants[res] || ''} data-testid={`grant-${res}`}
                       onChange={e => setDraft({ ...draft, grants: { ...draft.grants, [res]: e.target.value } })}
                       className="bg-slate-900 border border-slate-700 rounded text-white text-xs px-1 py-0.5">
                       <option value="">—</option>
@@ -199,7 +199,7 @@ export default function RolesPage() {
                     <button aria-label="Remove" onClick={() => member(role, uid, false)} className="text-slate-400 hover:text-red-300"><UserMinus className="w-3 h-3" /></button>
                   </span>
                 ))}
-                <select value={adding[role.id] || ''} onChange={e => setAdding({ ...adding, [role.id]: e.target.value })} data-testid={`role-add-${role.name}`}
+                <select aria-label={`Add a member to ${role.name}`} value={adding[role.id] || ''} onChange={e => setAdding({ ...adding, [role.id]: e.target.value })} data-testid={`role-add-${role.name}`}
                   className="bg-slate-800 border border-slate-700 rounded text-white text-xs px-2 py-1">
                   <option value="">Add a member…</option>
                   {users.filter(u => !role.members.includes(u.id)).map(u => <option key={u.id} value={u.id}>{u.email}</option>)}

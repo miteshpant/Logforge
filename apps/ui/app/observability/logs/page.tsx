@@ -867,6 +867,7 @@ export default function LogExplorerPage() {
 
             {/* Service Filter */}
             <select
+              aria-label="Filter by service"
               value={serviceFilter}
               onChange={e => setServiceFilter(e.target.value)}
               className="px-4 py-2 border border-white/10 rounded-lg bg-slate-800/50 text-white focus:outline-none focus:border-blue-500"

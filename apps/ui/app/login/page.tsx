@@ -5,6 +5,7 @@ import SsoSignIn from '@/components/auth/SsoSignIn'
 
 import { useState } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
+import { useI18n } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -13,6 +14,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Loader2, Shield, BarChart3, Eye, Zap } from 'lucide-react'
 
 export default function LoginPage() {
+  const { t } = useI18n()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -116,7 +118,7 @@ export default function LoginPage() {
         <div className="w-full max-w-md mx-auto">
           <Card className="bg-white/95 backdrop-blur-sm border-0 shadow-2xl" data-testid="login-form">
             <CardHeader className="space-y-2 text-center">
-              <CardTitle className="text-2xl font-bold text-slate-900">Welcome Back</CardTitle>
+              <CardTitle className="text-2xl font-bold text-slate-900">{t('login.welcome')}</CardTitle>
               <CardDescription className="text-slate-600">
                 Sign in to your Logforge tenant
               </CardDescription>
@@ -134,7 +136,7 @@ export default function LoginPage() {
                   <Input autoFocus inputMode="numeric" autoComplete="one-time-code" value={code} data-testid="mfa-code"
                     onChange={(e) => setCode(e.target.value)} className="h-11 border-slate-200" placeholder="123456" />
                   <Button type="submit" className="w-full h-11 bg-blue-700 hover:bg-blue-800 text-white" disabled={isSubmitting || !code}
-                    data-testid="mfa-submit">Verify</Button>
+                    data-testid="mfa-submit">{t('login.verify')}</Button>
                   <button type="button" className="text-sm text-slate-500 hover:underline" onClick={() => { cancelMfa(); setCode('') }}>
                     Use a different account
                   </button>
@@ -151,12 +153,12 @@ export default function LoginPage() {
 
                 <div className="space-y-2">
                   <Label htmlFor="email" className="text-sm font-medium text-slate-700">
-                    Email Address
+                    {t('login.email')}
                   </Label>
                   <Input
                     id="email"
                     type="email"
-                    placeholder="your-email@company.com"
+                    placeholder={t('login.emailPlaceholder')}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="h-11 border-slate-200 focus:border-blue-500 focus:ring-blue-500"
@@ -168,12 +170,12 @@ export default function LoginPage() {
 
                 <div className="space-y-2">
                   <Label htmlFor="password" className="text-sm font-medium text-slate-700">
-                    Password
+                    {t('login.password')}
                   </Label>
                   <Input
                     id="password"
                     type="password"
-                    placeholder="Enter your password"
+                    placeholder={t('login.passwordPlaceholder')}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="h-11 border-slate-200 focus:border-blue-500 focus:ring-blue-500"
@@ -197,10 +199,10 @@ export default function LoginPage() {
                   {isSubmitting ? (
                     <div className="flex items-center space-x-2">
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Signing In...</span>
+                      <span>{t('login.signingIn')}</span>
                     </div>
                   ) : (
-                    'Sign In to Dashboard'
+                    t('login.signIn')
                   )}
                 </Button>
 
@@ -210,7 +212,7 @@ export default function LoginPage() {
                     <span className="w-full border-t border-slate-200" />
                   </div>
                   <div className="relative flex justify-center text-xs uppercase">
-                    <span className="bg-white px-2 text-slate-500">Or continue with</span>
+                    <span className="bg-white px-2 text-slate-500">{t('login.orContinueWith')}</span>
                   </div>
                 </div>
 

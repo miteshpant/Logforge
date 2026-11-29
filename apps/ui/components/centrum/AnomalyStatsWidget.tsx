@@ -104,6 +104,8 @@ export default function AnomalyStatsWidget({ className }: AnomalyStatsWidgetProp
         <button
           onClick={loadStats}
           disabled={isLoading}
+          aria-label="Refresh anomaly statistics"
+          title="Refresh anomaly statistics"
           className="p-1.5 rounded-lg hover:bg-white/5 transition-colors disabled:opacity-50"
         >
           <RefreshCw className={`w-4 h-4 text-slate-400 ${isLoading ? 'animate-spin' : ''}`} />

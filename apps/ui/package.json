@@ -53,6 +53,7 @@
     "uuid": "^9.0.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.10.2",
     "@playwright/test": "^1.55.1",
     "@types/chart.js": "^2.9.41",
     "eslint": "8.54.0",

@@ -576,8 +576,13 @@ months 3–14.
 - **RPO and RTO, tested monthly: done** ([disaster recovery](deployment.md#disaster-recovery)).
   A monthly drill loses the database and restores the newest backup: RPO 72.8 s, RTO 39.3 s on a
   small database. Replica failover is the chaos test; a multi-AZ reference is in the chart.
-- **Not done in Phase 6:** FIPS 140-3 builds; WCAG 2.1 AA and localisation audits; and the
-  company items: pen test, SOC 2, ISO 27001, 24/7 support.
+- **Accessibility and localisation: started** ([accessibility](accessibility.md)). axe-core's
+  WCAG 2.1 AA rules run on 11 pages in CI. The serious and critical violations they found
+  (contrast, unnamed buttons and selects) are fixed. The shell (navigation, header, sign-in) is in
+  German and French, with English as the fallback.
+- **Not done in Phase 6:** FIPS 140-3 builds; a manual WCAG review (keyboard, screen reader) and the
+  remaining pages; translating the pages' own content; and the company items: pen test, SOC 2,
+  ISO 27001, 24/7 support.
 
 ### Exit criteria
 

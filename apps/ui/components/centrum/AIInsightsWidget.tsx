@@ -146,6 +146,8 @@ export default function AIInsightsWidget({ className }: AIInsightsWidgetProps) {
         <button
           onClick={loadInsights}
           disabled={isLoading}
+          aria-label="Refresh AI insights"
+          title="Refresh AI insights"
           className="p-1.5 rounded-lg hover:bg-white/5 transition-colors disabled:opacity-50"
         >
           <RefreshCw className={`w-4 h-4 text-slate-400 ${isLoading ? 'animate-spin' : ''}`} />

@@ -61,7 +61,7 @@ export default function EntitiesPage() {
           <form className="ml-auto flex items-center gap-2" onSubmit={e => { e.preventDefault(); search() }}>
             <input value={q} onChange={e => setQ(e.target.value)} placeholder="Find an entity" data-testid="entity-search"
               className="px-3 py-1.5 rounded-lg bg-slate-900 border border-white/10 text-sm text-white" />
-            <button type="submit" className="p-2 rounded-lg border border-white/10 text-slate-300 hover:bg-white/5"><Search className="w-4 h-4" /></button>
+            <button type="submit" aria-label="Search entities" title="Search entities" className="p-2 rounded-lg border border-white/10 text-slate-300 hover:bg-white/5"><Search className="w-4 h-4" /></button>
           </form>
         </div>
         {error && <p className="text-sm text-red-400">{error}</p>}
