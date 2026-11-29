@@ -50,6 +50,23 @@ replaced, so undo puts back exactly that. On AWS, a dry run also asks EC2
 itself, with `DryRun=True`, whether the change is permitted, so a missing IAM
 permission shows up before you need it.
 
+### Endpoint
+
+| Provider | Operation | Undo |
+|---|---|---|
+| CrowdStrike Falcon (`crowdstrike`: API client with Hosts and Real Time Response (admin) write) | `contain_host` | `lift_containment` |
+| | `kill_process` (`params.pid`, through Real Time Response) | irreversible |
+| Microsoft Defender for Endpoint (`defender_endpoint`) | `isolate_host` (`params.isolation`: `Full` or `Selective`) | `release_host` |
+| | `stop_and_quarantine_file` (`params.sha1`) | irreversible (restore from the Defender portal) |
+| | `collect_investigation_package` | irreversible (changes nothing) |
+| SentinelOne (`sentinelone`: console URL, API token) | `disconnect_host` | `reconnect_host` |
+
+The target is a host name or the vendor's device id. The host is looked up
+first, so a dry run checks that the EDR knows it. A name that matches
+several devices is refused rather than guessed: give the device id instead.
+Collecting artefacts with Velociraptor is part of the endpoint work
+([enterprise plan](ENTERPRISE_PLAN.md) Phase 8), not yet here.
+
 Your own automation (`containment_webhook`) goes through the same
 guardrails and audit. What it does is up to you, so Logforge treats it as
 irreversible.
