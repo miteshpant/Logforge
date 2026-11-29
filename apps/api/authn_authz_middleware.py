@@ -411,6 +411,11 @@ def get_endpoint_permission(path: str, method: str) -> str:
         if method in WRITE_METHODS:
             return "users:write:tenant"
         return "users:read:tenant"
+    elif path == "/v1/security/intel/community":
+        # Sharing indicators with other tenants is a tenant admin's decision.
+        if method in WRITE_METHODS:
+            return "settings:write:tenant"
+        return "security:read:tenant"
     elif path.startswith("/v1/security/"):
         if method in WRITE_METHODS:
             return "security:write:tenant"

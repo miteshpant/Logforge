@@ -11950,6 +11950,74 @@ paths:
       summary: Security Health
       tags:
       - security-analytics
+  /v1/security/intel/community:
+    get:
+      description: Whether this tenant shares and receives community intel, and what is published.
+      operationId: community_status_v1_security_intel_community_get
+      parameters:
+      - in: header
+        name: X-Customer-ID
+        required: true
+        schema:
+          title: X-Customer-Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Community Status V1 Security Intel Community Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: Community Status
+      tags:
+      - threat-intel
+    put:
+      description: Opt in or out (settings:write, checked by the middleware). Opting out withdraws every
+        contribution.
+      operationId: set_community_v1_security_intel_community_put
+      parameters:
+      - in: header
+        name: X-Customer-ID
+        required: true
+        schema:
+          title: X-Customer-Id
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommunityMembership'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Set Community V1 Security Intel Community Put
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: Set Community
+      tags:
+      - threat-intel
   /v1/security/intel/feeds:
     get:
       operationId: list_feeds_v1_security_intel_feeds_get
@@ -17730,6 +17798,15 @@ components:
       required:
       - text
       title: Comment
+      type: object
+    CommunityMembership:
+      properties:
+        opted_in:
+          title: Opted In
+          type: boolean
+      required:
+      - opted_in
+      title: CommunityMembership
       type: object
     ConfigBody:
       properties:

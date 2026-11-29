@@ -15,6 +15,7 @@ Threat intelligence storage, the in-memory index and the feed runner
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
@@ -53,6 +54,9 @@ BUILTIN_FEEDS: List[Dict[str, Any]] = [
     {"name": "AlienVault OTX (subscribed pulses)", "kind": "otx",
      "url": "https://otx.alienvault.com/api/v1/pulses/subscribed?limit=50", "auth_header": "X-OTX-API-KEY",
      "secret_env": "OTX_API_KEY", "interval_minutes": 120, "confidence": 60, "ttl_days": 30},
+    # Opt-in community intel (community_intel): members only; nothing is fetched from this URL.
+    {"name": "Logforge community", "kind": "community", "url": "https://community.logforge.invalid/",
+     "interval_minutes": 60, "confidence": 60, "ttl_days": 14},
     # Your own servers: the URL is yours (url_required), the key is set in the named variable.
     {"name": "MISP (attributes, incremental)", "kind": "misp_sync", "method": "POST", "url_required": True,
      "url": "https://misp.example.com/attributes/restSearch", "auth_header": "Authorization",
@@ -396,7 +400,12 @@ async def run_feed(tenant_id: str, feed: FeedConfig, store, fetch: Optional[Fetc
             headers[feed.auth_header] = prefix + secret
         from threat_feed_pagers import PAGED, collect
 
-        if feed.kind in PAGED:
+        if feed.kind == "community":  # shared and received between members, no HTTP
+            from community_intel import get_community
+
+            community = getattr(store, "community", None) or get_community()
+            indicators = await asyncio.to_thread(community.feed, tenant_id, now)
+        elif feed.kind in PAGED:
             indicators = (await collect(feed, headers, fetch or http_fetch, now))[:MAX_INDICATORS_PER_FEED]
         else:
             request = {"method": feed.method, "url": feed.url, "headers": headers, "json": feed.body}

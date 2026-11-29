@@ -371,6 +371,22 @@ the same services, instead of every user.
 - **Opt-in community intel**: indicators seen across consenting tenants,
   anonymised.
 
+**Status (2026-11-29):** done ([threat intel](threat-intel.md)):
+- **Paged feeds.** TAXII 2.1 collections, OpenCTI (GraphQL) and MISP
+  (restSearch) are read page by page and incrementally: each run asks for
+  what is new since the last one, and the cursor moves only once a source
+  has been read to the end. Commercial feeds that speak TAXII use the
+  TAXII kind.
+- **Shared matching.** Matching can use a ClickHouse dictionary that every
+  worker shares (`THREAT_INTEL_MATCHING=dictionary`). Measured locally:
+  1 M indicators took 675 MB, held once, and a 500-event batch took 62 ms.
+- **Community intel.** Opt-in community intel publishes an indicator only
+  once 3 members shared it; contributors are keyed hashes, and emails,
+  tags and descriptions are never shared.
+
+**Open:** running against live MISP, OpenCTI and TAXII servers. The tests
+use fake servers written from each specification.
+
 ### Exit criteria
 
 - Every UC1–UC5 scenario detected by the Caldera/Atomic suite in CI.

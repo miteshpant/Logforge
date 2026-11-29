@@ -82,6 +82,35 @@ Before indicators are stored:
   multicast. A feed that lists `10.0.0.5` cannot raise alerts for your own
   network.
 
+## Community intel
+
+Tenants that opt in share the indicators their analysts added by hand
+(feed indicators are already public). In return they receive what at least
+**three different members** shared in the last 90 days, as the built-in feed
+**Logforge community**. Each run of the feed first shares the tenant's
+indicators and then reads the published ones.
+
+| Shared | Never shared |
+|---|---|
+| The indicator's type and value, and its threat type as one short lower-case word (`phishing`, `command_and_control`; anything else becomes `malicious`) | Your tenant id. A contributor is HMAC-SHA256 of the tenant under `LOGFORGE_COMMUNITY_KEY`, so contributions can be counted and withdrawn but not traced. |
+| | Who added it, tags, descriptions, confidence |
+| | Email indicators (they name people), indicators below confidence 50, and indicators from feeds |
+
+- **The three-member threshold:** no tenant's mistake or private knowledge
+  is published alone.
+- **Confidence:** a published indicator's confidence is 40 plus 15 per
+  contributor, at most 90. Its tag (`community:3`) says how many members
+  shared it.
+- **Opting out:** an indicator you delete is withdrawn on the feed's next
+  run. Opting out withdraws everything at once and stops the feed.
+
+`GET /v1/security/intel/community` shows the tenant's status and the number
+of published indicators. `PUT` with `{"opted_in": true}` opts in, and needs
+`settings:write`, as sharing with other tenants is an admin's decision.
+Without `LOGFORGE_COMMUNITY_KEY` (at least 16 characters, the same on every
+API replica), community intel is off. In a hosted deployment the key is the
+operator's.
+
 ## Your own indicators
 
 Add an IP, domain, URL, hash or email on the **Indicators** tab, or with

@@ -28,7 +28,8 @@ from typing import Any, Dict, Iterable, List, Optional
 from threat_intel import Indicator, infer_indicator_type, normalize_indicator
 
 KINDS = ("feodo_json", "plain", "csv", "urlhaus", "threatfox", "otx", "misp", "stix",
-         "taxii", "opencti", "misp_sync")  # the last three page: threat_feed_pagers
+         "taxii", "opencti", "misp_sync",  # these page: threat_feed_pagers
+         "community")  # opt-in community intel: community_intel
 TYPES = ("ip", "domain", "url", "hash", "email")
 _INTERNAL_V4 = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8",
                                                     "169.254.0.0/16", "0.0.0.0/8", "100.64.0.0/10", "224.0.0.0/4",
