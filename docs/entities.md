@@ -151,7 +151,8 @@ background job keeps each hour's templates (migration 050,
   most 48 hours with logs per tenant, oldest first, so a backlog catches up
   over a few runs. Hours without logs are recorded as indexed. For older
   hours, run
-  `python apps/api/pattern_index.py backfill --tenant ID --days N`.
+  `python apps/api/pattern_index.py backfill --tenant ID --days N` (ClickHouse
+  from `CLICKHOUSE_HOST`, `CLICKHOUSE_PORT` and the other usual variables).
 - **Busy hours are sampled.** An hour with more than 200,000 lines has its
   first 200,000 clustered, and their counts are scaled up to the hour's
   total. Counts in such hours are estimates.

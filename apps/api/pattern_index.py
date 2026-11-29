@@ -283,22 +283,19 @@ async def job_loop(first_delay: float = 180.0) -> None:
 
 
 def _main(argv: Optional[List[str]] = None) -> int:
-    """`backfill --tenant ID --days N`: index older hours (CLICKHOUSE_URL, CLICKHOUSE_USER, CLICKHOUSE_PASSWORD)."""
+    """`backfill --tenant ID --days N`: index older hours (ClickHouse from CLICKHOUSE_HOST, CLICKHOUSE_PORT...)."""
     import argparse
-    from urllib.parse import urlparse
 
     import clickhouse_connect
+
+    from app_config import clickhouse_settings
 
     p = argparse.ArgumentParser(description="Index a tenant's older hours of log patterns")
     p.add_argument("command", choices=["backfill"])
     p.add_argument("--tenant", required=True)
     p.add_argument("--days", type=int, default=30)
     a = p.parse_args(argv)
-    url = urlparse(os.getenv("CLICKHOUSE_URL", "http://localhost:8124"))
-    client = clickhouse_connect.get_client(host=url.hostname, port=url.port or 8123,
-                                           username=os.getenv("CLICKHOUSE_USER", "logforge"),
-                                           password=os.getenv("CLICKHOUSE_PASSWORD", "logforge123"),
-                                           database=os.getenv("CLICKHOUSE_DATABASE", "logforge"))
+    client = clickhouse_connect.get_client(**clickhouse_settings())
     index = PatternIndex(client)
     total = 0
     while True:
