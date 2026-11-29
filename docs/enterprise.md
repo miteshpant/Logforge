@@ -112,6 +112,14 @@ How the scope is enforced:
   - security events, on the service of the log that matched;
   - alert instances: none are shown, because an alert can summarise several
     services and doesn't record which.
+  - per-service summaries: the persistent field catalogue (`field_index_mt`)
+    and metric anomalies (`multi_metric_anomalies_mt` and its baselines and
+    configurations).
+- **Every table with a service column is covered.** A test reads the schema
+  and the migrations, and fails when such a table is neither scoped nor
+  listed as exempt with a reason (`tests/test_data_scope_tables.py`). The
+  field catalogue's table and the anomaly tables were missing until it was
+  added.
 - **Archive search** reads Parquet with the `s3()` table function, which
   table filters don't reach, so the read is wrapped in a subquery with the
   same service filter.
