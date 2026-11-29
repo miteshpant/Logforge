@@ -17,7 +17,7 @@ import re
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 import httpx
 
@@ -35,6 +35,9 @@ class Page:
     events: List[Dict[str, Any]]           # LogEntry-shaped dicts
     checkpoint: Dict[str, Any]
     more: bool = False
+    # Called once the broker holds the events, for sources that are told what
+    # was read rather than remembering it (an SQS queue deletes its messages).
+    ack: Optional[Callable[[], Awaitable[None]]] = None
 
 
 @dataclass

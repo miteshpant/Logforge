@@ -90,6 +90,11 @@ class ConnectorRunner:
                         raise ConnectorError("the events could not be queued for storage")
                 events_run += len(page.events)
                 checkpoint = page.checkpoint  # only after the broker holds the page
+                if page.ack:
+                    try:
+                        await page.ack()
+                    except Exception as e:  # not lost: the source hands the page out again (a duplicate)
+                        logger.warning("connector %s: acknowledging a page failed: %s", row["id"], e)
                 if not page.more:
                     break
         except ConnectorError as e:

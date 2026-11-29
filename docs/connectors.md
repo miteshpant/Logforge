@@ -12,6 +12,7 @@ the ingest meter). Settings → **Connectors**, or `/v1/connectors`.
 | Google Workspace (`google_workspace`) | Admin SDK Reports API, per application (`login`, `admin` by default; also `token`, `drive`, `saml` …) | a service account key (JSON) with domain-wide delegation of `admin.reports.audit.readonly`, and a super admin it acts as |
 | Microsoft 365 audit log (`m365_audit`) | Office 365 Management Activity API: starts a subscription per content type (`Audit.AzureActiveDirectory`, `Audit.Exchange`, `Audit.SharePoint`, `Audit.General` by default; also `DLP.All`), lists its content blobs a day at a time and reads each blob once | auditing on in Microsoft Purview; the directory (tenant) ID; an app registration's client ID and secret with the Office 365 Management APIs permission `ActivityFeed.Read` (`ActivityFeed.ReadDlp` for DLP), admin-consented. Commercial, GCC, GCC High and DoD clouds. Microsoft keeps content for 7 days, so a first run reads at most that |
 | AWS CloudTrail (`aws_cloudtrail`) | the S3 bucket the trail delivers to: every account (organization trails too) and region under `AWSLogs/` | the bucket (and its key prefix, if any); an access key with `s3:ListBucket` and `s3:GetObject` on it |
+| AWS S3 via SQS (`aws_s3_sqs`) | an SQS queue receiving the bucket's `ObjectCreated` notifications (directly, through SNS or through EventBridge); reads each object named, gzip or plain: CloudTrail, VPC Flow Logs, ALB access logs, JSON lines or text, detected from the key or set | the queue URL; an access key with `sqs:ReceiveMessage`, `sqs:DeleteMessage` and `sqs:ChangeMessageVisibility` on the queue and `s3:GetObject` on the bucket (`kms:Decrypt` for KMS-encrypted objects) |
 | GitHub audit log (`github_audit`) | `/orgs/{org}/audit-log`, oldest first | GitHub Enterprise Cloud (or Server, with its API URL); a token with `read:audit_log` |
 | JSON API (`http_json`) | any HTTPS URL returning a JSON list of events and accepting a "newer than" parameter | the URL, the time field, the parameter name; optionally an `Authorization` header |
 
@@ -46,6 +47,24 @@ time within one region's folder, not across regions, so a region whose
 files arrive late is still read. Events carry the API call
 (`attrs.event_name`), who made it, the source IP when it's an address,
 `outcome` (failure when CloudTrail recorded an error code) and the region.
+
+**S3 via SQS** reads objects as soon as they are written, instead of
+listing the bucket: the queue is the cursor, so there is no checkpoint. A
+run receives up to ten messages at a time (more while the queue is full,
+up to 20 pages), reads the objects they name and queues their events; the
+messages are deleted only once the broker holds the events, and until then
+stay hidden for 5 minutes, after which SQS hands them out again (a crash
+re-reads an object, never loses one). Give the queue a dead-letter queue
+(redrive policy) so an object that keeps failing stops coming back. With
+`format: auto` the key decides: `.../CloudTrail/...` (digest files are
+skipped), `.../vpcflowlogs/...` (the header line is skipped),
+`.../elasticloadbalancing/...`, `*.jsonl`; anything else is read one event
+per line. Events go to the pack's service (`cloudtrail`, `vpcflow`) unless
+**Service** says otherwise, with `attrs.s3_bucket` and `attrs.s3_key`. An
+object over 256 MB, or that isn't valid gzip, is skipped and reported as an
+error event under service `logforge-connectors`, so the queue keeps moving.
+Notifications for other events (deletes, `s3:TestEvent`) are deleted.
+Both the queue URL and any custom endpoint pass the SSRF guard.
 
 ## Failures and health
 
