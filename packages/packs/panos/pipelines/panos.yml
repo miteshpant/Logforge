@@ -1,0 +1,89 @@
+# Palo Alto Networks PAN-OS firewall logs in the default CSV syslog format
+# (PAN-OS 10.x/11.x), as the syslog receiver passes them (the CSV in msg).
+# TRAFFIC and THREAT logs; other types keep the raw line.
+name: panos
+description: PAN-OS TRAFFIC and THREAT logs (CSV over syslog)
+routing: {services: [panos, pan-os, paloalto]}
+processors:
+  - regex:
+      field: msg
+      patterns: ['^[^,]*,[^,]*,[^,]*,(?P<log_type>TRAFFIC|THREAT),']
+    ignore_failure: true
+  - if: "attrs.log_type == 'TRAFFIC'"
+    csv:
+      field: msg
+      target: attrs.pa
+      columns: [f0, receive_time, serial, type, subtype, f1, generated_time, src, dst, natsrc, natdst, rule, srcuser,
+                dstuser, app, vsys, from_zone, to_zone, inbound_if, outbound_if, logset, f2, sessionid, repeatcnt,
+                sport, dport, natsport, natdport, flags, proto, action, bytes, bytes_sent, bytes_received, packets,
+                start, elapsed, category, f3, seqno, actionflags, srcloc, dstloc, f4, pkts_sent, pkts_received,
+                session_end_reason]
+  - if: "attrs.log_type == 'THREAT'"
+    csv:
+      field: msg
+      target: attrs.pa
+      columns: [f0, receive_time, serial, type, subtype, f1, generated_time, src, dst, natsrc, natdst, rule, srcuser,
+                dstuser, app, vsys, from_zone, to_zone, inbound_if, outbound_if, logset, f2, sessionid, repeatcnt,
+                sport, dport, natsport, natdport, flags, proto, action, misc, threatid, category, severity,
+                direction, seqno, actionflags, srcloc, dstloc]
+  - date: {field: attrs.pa.generated_time, formats: ['%Y/%m/%d %H:%M:%S']}
+    if: "exists('attrs.pa.generated_time')"
+    ignore_failure: true
+  - if: "exists('attrs.pa.type')"
+    script:
+      source: |
+        attrs.subtype = attrs.pa.subtype
+        attrs.rule = attrs.pa.rule
+        attrs.app = attrs.pa.app
+        attrs.action = attrs.pa.action
+        attrs.from_zone = attrs.pa.from_zone
+        attrs.to_zone = attrs.pa.to_zone
+        attrs.dst_ip = attrs.pa.dst
+        attrs.src_port = int(attrs.pa.sport)
+        attrs.dst_port = int(attrs.pa.dport)
+        attrs.protocol = attrs.pa.proto
+        attrs.session_id = attrs.pa.sessionid
+        attrs.firewall = attrs.pa.serial
+        src_ip = attrs.pa.src
+        user_id = attrs.pa.srcuser
+        host = attrs.pa.serial
+        service = 'panos'
+  - if: "attrs.log_type == 'TRAFFIC'"
+    script:
+      source: |
+        attrs.bytes = int(attrs.pa.bytes)
+        attrs.packets = int(attrs.pa.packets)
+        attrs.session_end_reason = attrs.pa.session_end_reason
+        attrs.url_category = attrs.pa.category
+        level = 'warn' if attrs.action in ['deny', 'drop', 'reset-client', 'reset-server', 'reset-both'] else 'info'
+        msg = 'TRAFFIC ' + attrs.action + ' ' + src_ip + ':' + str(attrs.src_port) + ' -> ' + attrs.dst_ip + ':' + str(attrs.dst_port) + '/' + attrs.protocol + ' ' + attrs.app + ' (' + attrs.from_zone + ' to ' + attrs.to_zone + ', rule ' + attrs.rule + ')'
+        attrs.ocsf.class_uid = 4001
+        attrs.ocsf.class_name = 'Network Activity'
+        attrs.ocsf.activity_id = 6 if level == 'info' else 5
+        attrs.ocsf.src_endpoint.ip = src_ip
+        attrs.ocsf.dst_endpoint.ip = attrs.dst_ip
+        attrs.ocsf.dst_endpoint.port = attrs.dst_port
+        attrs.ocsf.connection_info.protocol_name = attrs.protocol
+        attrs.ocsf.disposition = 'Allowed' if level == 'info' else 'Blocked'
+        attrs.ocsf.traffic.bytes = attrs.bytes
+  - if: "attrs.log_type == 'THREAT'"
+    script:
+      source: |
+        attrs.threat_name = attrs.pa.threatid
+        attrs.threat_target = attrs.pa.misc
+        attrs.severity_label = attrs.pa.severity
+        attrs.direction = attrs.pa.direction
+        level = 'error' if attrs.severity_label in ['high', 'critical'] else ('warn' if attrs.severity_label == 'medium' else 'info')
+        msg = 'THREAT ' + attrs.subtype + ' ' + attrs.severity_label + ': ' + attrs.threat_name + ' ' + src_ip + ' -> ' + attrs.dst_ip + ':' + str(attrs.dst_port) + ' (' + attrs.action + ')'
+        attrs.ocsf.class_uid = 2004
+        attrs.ocsf.class_name = 'Detection Finding'
+        attrs.ocsf.category_uid = 2
+        attrs.ocsf.activity_id = 1
+        attrs.ocsf.finding_info.uid = attrs.firewall + '-' + attrs.pa.seqno
+        attrs.ocsf.finding_info.title = attrs.threat_name
+        attrs.ocsf.finding_info.types = attrs.subtype
+        attrs.ocsf.severity_id = 5 if attrs.severity_label == 'critical' else (4 if attrs.severity_label == 'high' else (3 if attrs.severity_label == 'medium' else (2 if attrs.severity_label == 'low' else 1)))
+        attrs.ocsf.src_endpoint.ip = src_ip
+        attrs.ocsf.dst_endpoint.ip = attrs.dst_ip
+  - remove: {field: attrs.pa, ignore_missing: true}
+  - compact: {field: attrs}

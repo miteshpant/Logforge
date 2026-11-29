@@ -74,6 +74,19 @@ def via_event_hub(raw, service="azure_activity"):
     return events[0]
 
 
+def via_syslog(line, rfc5424=False):
+    """A firewall line through the syslog receiver (posted with LOGFORGE_SYSLOG_PIPELINE set, so the pipeline is
+    forced whatever service the header gives). PAN-OS's default header has no program tag."""
+    from syslog_receiver import _parser, to_event
+
+    header = "<14>1 2026-11-19T09:00:01Z PA-3220 - - - - " if rfc5424 else "<14>Nov 19 09:00:01 PA-3220 "
+    event = to_event(_parser(), (header + line).encode(), "192.0.2.1")
+    return {**event, "service": "panos"}
+
+
+RAW = {"panos": via_syslog}  # sources whose samples are text lines, not JSON
+
+
 CONVERT = {"okta": via_okta, "gworkspace": via_google, "cloudtrail": via_cloudtrail, "aws-cloudtrail": via_cloudtrail,
            "entra_id": via_entra, "github": via_github,
            "m365": via_m365, "gcp_audit": via_pubsub, "aws_findings": via_eventbridge,
@@ -85,11 +98,14 @@ def run_with_connector_events(pack_id, monkeypatch):
 
     def connector_event(line, service, now):
         convert = CONVERT.get(service)
-        if convert is None:  # a source with no connector (e.g. VPC flow): as shipped
+        if service in RAW:
+            event = RAW[service](line)
+        elif convert is None:  # a source with no connector (e.g. VPC flow): as shipped
             return original(line, service, now)
-        event = convert(json.loads(line))
+        else:
+            event = convert(json.loads(line))
         assert event["service"] in ("okta", "gworkspace", "cloudtrail", "entra_id", "github", "m365", "gcp_audit",
-                                    "aws_findings", "azure_activity", "mde")
+                                    "aws_findings", "azure_activity", "mde", "panos")
         return {**event, "ts": event.get("ts") or now.isoformat(), "attrs": dict(event.get("attrs") or {})}
 
     original = pack_ci.sample_event
@@ -97,10 +113,10 @@ def run_with_connector_events(pack_id, monkeypatch):
     return pack, pack_ci.check_pack(pack, NOW)
 
 
-@pytest.mark.parametrize("pack_id", ["identity", "aws", "entra", "github", "m365", "gcp", "aws-security", "azure", "mde"])
+@pytest.mark.parametrize("pack_id", ["identity", "aws", "entra", "github", "m365", "gcp", "aws-security", "azure", "mde", "panos"])
 def test_the_pack_handles_what_the_connector_pulls(pack_id, monkeypatch):
     pack, report = run_with_connector_events(pack_id, monkeypatch)
-    covered = [s for s in pack.samples if s.service in CONVERT]
+    covered = [s for s in pack.samples if s.service in CONVERT or s.service in RAW]
     assert covered, f"no sample of {pack_id} comes from a connector"
     assert report.ok, report.failures
     assert report.checked["rules"] >= 1 and report.checked["expectations"] >= 1
@@ -109,3 +125,10 @@ def test_the_pack_handles_what_the_connector_pulls(pack_id, monkeypatch):
 def test_connectors_use_the_packs_service_names():
     assert OktaSystemLog.service == "okta" and GoogleWorkspace.service == "gworkspace" and CloudTrail.service == "cloudtrail"
     assert Microsoft365.service == "m365"
+
+
+def test_panos_lines_parse_the_same_through_rfc5424(monkeypatch):
+    """RFC 5424 framing hands the receiver the CSV alone; the pack gives the same result."""
+    monkeypatch.setitem(RAW, "panos", lambda line: via_syslog(line, rfc5424=True))
+    pack, report = run_with_connector_events("panos", monkeypatch)
+    assert report.ok, report.failures

@@ -1,0 +1,3 @@
+name: PAN-OS denied outbound traffic by host
+description: Inside hosts whose outbound traffic the firewall denied, by application and port.
+query: '| where service = "panos" and attrs.log_type = "TRAFFIC" and attrs.to_zone = "untrust" and attrs.action in ["deny", "drop", "reset-both", "reset-client", "reset-server"] | stats count() as denied by src_ip, attrs.app, attrs.dst_port | sort -denied'
