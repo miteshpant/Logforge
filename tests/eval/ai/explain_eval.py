@@ -28,9 +28,12 @@ def load() -> list[dict[str, Any]]:
     for root in sorted(p for p in PACKS.iterdir() if (p / "pack.yml").exists() and not p.name.startswith("_")):
         pack = load_pack(root)
         report = check_pack(pack)
+        # building blocks (generate: false) only feed correlations and raise no alert: an explanation
+        # of the event has nothing of theirs to name
+        silent = {str(r.get("id")) for r in pack.rules if r.get("generate") is False}
         for sample in pack.samples:
             items.append({"id": f"{pack.id}/{sample.file}", "events": report.events.get(sample.file, []),
-                          "rules": list(sample.rules)})
+                          "rules": [r for r in sample.rules if r not in silent]})
     return items
 
 

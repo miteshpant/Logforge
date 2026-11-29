@@ -60,5 +60,10 @@ processors:
         attrs.ocsf.http_response.code = attrs.status_code
         attrs.ocsf.actor.user.name = user_id
         attrs.ocsf.disposition = 'Blocked' if attrs.action == 'Blocked' else 'Allowed'
+  - if: "exists('attrs.z.event')"
+    script:
+      source: |
+        attrs.user_agent = attrs.z.event.useragent
+        attrs.referer = attrs.z.event.refererURL if attrs.z.event.refererURL != 'None' else None
   - remove: {field: [attrs.z, attrs.nss_json], ignore_missing: true}
   - compact: {field: attrs}

@@ -1,0 +1,119 @@
+# SigmaHQ rules for this pack's sources, imported by apps/api/sigmahq_import.py from
+# https://github.com/SigmaHQ/sigma at ddf1d4f87fd283513ac1dbf7e178c8a4064047df (Detection Rule License 1.1,
+# packages/packs/SIGMAHQ-LICENSE). Generated: edit the importer, not this file.
+# Each passed the gate in docs/sigmahq.md: translatable, fires end to end on a raw
+# record through the pack's pipeline, silent in the backtest over every pack's samples.
+title: F5 BIG-IP iControl Rest API Command Execution - Webserver
+id: web-sigma-85254a62-22be-4239-b79c-2ec17e566c37
+status: stable
+description: Detects POST requests to the F5 BIG-IP iControl Rest API "bash" endpoint, which allows the execution of commands
+  on the BIG-IP
+author: Nasreddine Bencherchali (Nextron Systems), Thurein Oo (SigmaHQ, imported by Logforge)
+date: '2023-11-08'
+references:
+- https://f5-sdk.readthedocs.io/en/latest/apidoc/f5.bigip.tm.util.html#module-f5.bigip.tm.util.bash
+- https://community.f5.com/t5/technical-forum/icontrolrest-11-5-execute-bash-command/td-p/203029
+- https://community.f5.com/t5/technical-forum/running-bash-commands-via-rest-api/td-p/272516
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/web/webserver_generic/web_f5_tm_utility_bash_api_request.yml
+tags:
+- attack.execution
+- attack.t1190
+- attack.initial-access
+falsepositives:
+- Legitimate usage of the BIG IP REST API to execute command for administration purposes
+logsource:
+  category: webserver
+detection:
+  selection:
+    attrs.method: POST
+    attrs.uri|endswith: /mgmt/tm/util/bash
+  lf_source:
+    service: nginx
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: nginx
+    line: 198.51.100.23 - - [19/Nov/2026:10:00:01 +0000] "POST /mgmt/tm/util/bash HTTP/1.1" 200 512 "-" "Mozilla/5.0" 0.010
+  negative:
+    sample: samples/nginx-access.log
+    line: 1
+level: medium
+---
+title: Path Traversal Exploitation Attempts
+id: web-sigma-7745c2ea-24a5-4290-b680-04359cb84b35
+status: stable
+description: Detects path traversal exploitation attempts
+author: Subhash Popuri (@pbssubhash), Florian Roth (Nextron Systems), Thurein Oo, Nasreddine Bencherchali (Nextron Systems)
+  (SigmaHQ, imported by Logforge)
+date: '2021-09-25'
+references:
+- https://github.com/projectdiscovery/nuclei-templates
+- https://book.hacktricks.xyz/pentesting-web/file-inclusion
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/web/webserver_generic/web_path_traversal_exploitation_attempt.yml
+tags:
+- attack.initial-access
+- attack.t1190
+falsepositives:
+- Expected to be continuously seen on systems exposed to the Internet
+- Internal vulnerability scanners
+logsource:
+  category: webserver
+detection:
+  selection:
+    attrs.uri|contains:
+    - ../../../../../lib/password
+    - ../../../../windows/
+    - ../../../etc/
+    - ..%252f..%252f..%252fetc%252f
+    - ..%c0%af..%c0%af..%c0%afetc%c0%af
+    - '%252e%252e%252fetc%252f'
+  lf_source:
+    service: nginx
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: nginx
+    line: 198.51.100.23 - - [19/Nov/2026:10:00:01 +0000] "GET /../../../../../lib/password HTTP/1.1" 200 512 "-" "Mozilla/5.0"
+      0.010
+  negative:
+    sample: samples/nginx-access.log
+    line: 1
+level: medium
+---
+title: Suspicious Windows Strings In URI
+id: web-sigma-9f6a34b4-2688-4eb7-a7f5-e39fef573d0e
+status: stable
+description: Detects suspicious Windows strings in URI which could indicate possible exfiltration or webshell communication
+author: Nasreddine Bencherchali (Nextron Systems) (SigmaHQ, imported by Logforge)
+date: '2022-06-06'
+references:
+- https://thedfirreport.com/2022/06/06/will-the-real-msiexec-please-stand-up-exploit-leads-to-data-exfiltration/
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/web/webserver_generic/web_susp_windows_path_uri.yml
+tags:
+- attack.persistence
+- attack.exfiltration
+- attack.t1505.003
+falsepositives:
+- Legitimate application and websites that use windows paths in their URL
+logsource:
+  category: webserver
+detection:
+  selection:
+    attrs.uri|contains:
+    - =C:/Users
+    - =C:/Program%20Files
+    - =C:/Windows
+    - =C%3A%5CUsers
+    - =C%3A%5CProgram%20Files
+    - =C%3A%5CWindows
+  lf_source:
+    service: nginx
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: nginx
+    line: 198.51.100.23 - - [19/Nov/2026:10:00:01 +0000] "GET /=C:/Users HTTP/1.1" 200 512 "-" "Mozilla/5.0" 0.010
+  negative:
+    sample: samples/nginx-access.log
+    line: 1
+level: high

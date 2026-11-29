@@ -9,7 +9,7 @@ dashboard. Where the tool needs a configuration, the pack ships one.
 | Tool | Platforms | Pack | What the rules catch |
 |---|---|---|---|
 | **osquery** | Linux, macOS, Windows | `osquery` | programs run from /tmp, reverse shells, new SSH keys, new kernel modules, crontab downloads, new listening ports |
-| **Sysmon** | Windows | `windows` | the pack's rules and 1,489 SigmaHQ Windows rules |
+| **Sysmon** | Windows | `windows` | the pack's rules and 1,604 SigmaHQ Windows rules (115 on PowerShell script-block logs) |
 | **Falco** | Linux hosts, Kubernetes nodes | `falco` | shells in containers, credential file reads, container escapes, Falco's critical alerts |
 | **Tetragon** (eBPF) | Linux, Kubernetes | `tetragon` | programs run from writable directories in pods, downloads piped to a shell, credential file reads, namespace changes |
 | **auditd** | Linux | `linux` | invalid-user probing, root shells through sudo, execution from temporary directories, reads of /etc/shadow |

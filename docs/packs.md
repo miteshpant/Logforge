@@ -17,14 +17,14 @@ Rules marked SigmaHQ are [imported SigmaHQ rules](sigmahq.md), each proven on th
 | Pack | Covers | Send logs with service | Pipelines | Rules | Searches | Dashboards |
 |---|---|---|---|---|---|---|
 | `linux` | Linux auth.log/secure, auditd, syslog | `auth`, `auditd`, `syslog` | 3 | 4 + 18 SigmaHQ | 2 | 1 |
-| `web` | nginx and Apache access logs, nginx error log | `nginx`, `nginx-error`, `apache` | 2 | 3 | 2 | 1 |
+| `web` | nginx and Apache access logs, nginx error log | `nginx`, `nginx-error`, `apache` | 2 | 3 + 3 SigmaHQ | 2 | 1 |
 | `aws` | AWS CloudTrail and VPC Flow Logs (v2) | `cloudtrail`, `vpcflow` | 2 | 5 + 22 SigmaHQ | 2 | 1 |
 | `identity` | Okta System Log and Google Workspace audit | `okta`, `gworkspace` | 2 | 5 + 7 SigmaHQ | 2 | 1 |
 | `entra` | Microsoft Entra ID sign-ins and directory audits | `entra_id` | 1 | 5 | 2 | 1 |
 | `github` | GitHub organization audit log | `github` | 1 | 5 + 9 SigmaHQ | 1 | 1 |
 | `m365` | Microsoft 365 unified audit log (Exchange, SharePoint/OneDrive, Teams, Entra ID) | `m365` | 1 | 5 | 2 | 1 |
 | `gcp` | Google Cloud Audit Logs (Admin Activity, Data Access, Policy Denied) | `gcp_audit` | 1 | 5 + 6 SigmaHQ | 2 | 1 |
-| `windows` | Windows Security log and Sysmon (NXLog or Winlogbeat JSON) | `windows` | 1 | 5 + 1,489 SigmaHQ | 2 | 1 |
+| `windows` | Windows Security log and Sysmon (NXLog or Winlogbeat JSON) | `windows` | 1 | 5 + 1,604 SigmaHQ | 2 | 1 |
 | `kubernetes` | Kubernetes audit log and CRI container logs | `k8s-audit`, `k8s-containers` | 2 | 5 + 4 SigmaHQ | 2 | 1 |
 | `osquery` | osquery results log (differential and snapshot) | `osquery` | 1 | 6 | 1 | 1 |
 | `falco` | Falco JSON alerts (file, stdout, HTTP or Falcosidekick) | `falco` | 1 | 4 | 1 | 1 |
@@ -34,7 +34,7 @@ Rules marked SigmaHQ are [imported SigmaHQ rules](sigmahq.md), each proven on th
 | `crowdstrike` | CrowdStrike Falcon Data Replicator: process launches, network connections, logons (from the FDR bucket through S3 via SQS) | `crowdstrike_fdr` | 1 | 5 | 2 | 1 |
 | `mde` | Microsoft Defender for Endpoint Advanced Hunting (process, network, logon events and alerts, from the streaming API through an Event Hub) | `mde` | 1 | 5 | 2 | 1 |
 | `panos` | Palo Alto Networks PAN-OS TRAFFIC and THREAT logs (CSV over syslog, through the [syslog receiver](syslog.md)) | `panos` | 1 | 5 | 2 | 1 |
-| `zscaler` | Zscaler Internet Access web transactions (an NSS feed in Zscaler's JSON layout, over TCP to the [syslog receiver](syslog.md)) | `zscaler` | 1 | 5 | 2 | 1 |
+| `zscaler` | Zscaler Internet Access web transactions (an NSS feed in Zscaler's JSON layout, over TCP to the [syslog receiver](syslog.md)) | `zscaler` | 1 | 5 + 15 SigmaHQ | 2 | 1 |
 | `zeek` | Zeek JSON logs: conn, dns, http, notice, ssl | `zeek` | 1 | 6 | 2 | 1 |
 | `suricata` | Suricata EVE JSON: alert, dns, http, flow, tls | `suricata` | 1 | 6 | 2 | 1 |
 | `fortinet` | FortiGate key=value syslog: traffic, IPS, antivirus, web filter, VPN and admin events | `fortinet` | 1 | 6 | 2 | 1 |

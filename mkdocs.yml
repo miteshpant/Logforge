@@ -54,6 +54,7 @@ nav:
   - Detection lifecycle: detection-lifecycle.md
   - Response actions: response.md
   - SigmaHQ rules: sigmahq.md
+  - ATT&CK coverage per source: detection-coverage.md
   - SigmaHQ import report: sigmahq-report.md
   - Common schema: schema.md
   - Query language: query-language.md

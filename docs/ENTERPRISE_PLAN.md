@@ -297,7 +297,7 @@ searches, a dashboard, and an acceptance test in pack CI.
   asserted. Detections are proven, not just written.
 
 **Status (2026-11-29):** vetted SigmaHQ import done ([SigmaHQ rules](sigmahq.md)):
-1,575 SigmaHQ rules in the source packs (Windows 1,489; CloudTrail, Azure
+1,575 SigmaHQ rules in the source packs at first (Windows 1,489, now 1,708 with 1,604; CloudTrail, Azure
 Activity, auditd, GitHub, Okta, Google Cloud, Kubernetes), 144 ATT&CK
 techniques. Each is translated onto the fields the pack keeps (Sigma's
 wildcards, escapes, windash and base64offset as pySigma does), fired end to
@@ -311,10 +311,15 @@ SigmaHQ's regression data (Windows events recorded on real hosts while each
 technique ran) for 256 imported rules, 257 samples; each is parsed by the
 windows pack and run through the detection engine, and its rule must fire
 (all do; in 173 samples no other rule fires, at most 5 do).
-**Open:** recorded data for cloud and Linux rules (their fixtures are
-synthesised) and Atomic Red Team / Caldera runs in a lab; PowerShell
-script-block, Entra sign-in/audit, M365, proxy and web-server SigmaHQ rules;
-ATT&CK coverage per source measured against the 70% target.
+PowerShell script-block (115 rules, 59 of them also matching SigmaHQ's
+recorded events), proxy (15, on Zscaler) and web-server (3) rules are now
+imported: 1,708 in all. ATT&CK coverage per source is measured
+([ATT&CK coverage](detection-coverage.md)): Windows 76% of the techniques its
+logs can show, every other source 3–26%. **The 70% target is met for Windows
+only.** **Open:** rules for the other sources' gaps (the per-source `missing`
+lists); recorded data for cloud and Linux rules (their fixtures are
+synthesised) and Atomic Red Team / Caldera runs in a lab; Entra sign-in and
+audit and M365 SigmaHQ rules.
 
 ### 3.2 Quality
 

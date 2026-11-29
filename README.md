@@ -32,7 +32,7 @@ Measured on one 4-vCPU VM running the whole compose stack, unless noted. Each ro
 | **Log pattern clustering** | **1 M lines to templates in 8.5 s** (target 30 s) ([run](./docs/benchmarks/2026-11-20-patterns.json)) |
 | **AI with no model** | investigation copilot finds the root cause in **90%** of 20 seeded scenarios with **0 fabricated evidence**; drafted detections pass the fixture gate **90%** of the time ([evaluations](./docs/ai.md)) |
 | **API surface** | **427 paths / 515 operations**, OpenAPI 3.1 generated from code and checked in CI ([spec](./docs/api/openapi.yaml)) |
-| **Detection content** | ~1,875 Sigma rules: 1,575 SigmaHQ rules in the source packs, each proven end to end on the pack's parsed data and backtested on every pack's samples ([how](./docs/sigmahq.md)), plus the default library and Logforge's own; correlation rules across batches ([rules](./packages/rules/)) |
+| **Detection content** | ~2,060 Sigma rules: 1,708 SigmaHQ rules in the source packs, each proven end to end on the pack's parsed data and backtested on every pack's samples ([how](./docs/sigmahq.md)), plus the default library and Logforge's own; correlation rules across batches ([rules](./packages/rules/)) |
 
 ## Architecture
 

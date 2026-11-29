@@ -93,6 +93,7 @@ class Profile:
 _PLAIN_FIELD = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)*$")
 
 SYSMON = "Microsoft-Windows-Sysmon/Operational"
+POWERSHELL = "Microsoft-Windows-PowerShell/Operational"
 _SYSMON_CATEGORIES = {
     "process_creation": 1, "file_change": 2, "network_connection": 3, "process_termination": 5,
     "driver_load": 6, "image_load": 7, "create_remote_thread": 8, "raw_access_thread": 9,
@@ -114,6 +115,10 @@ def profiles() -> List[Profile]:
         out.append(Profile(("windows", None, service), "windows", "windows-eventlog", "windows", "nxlog",
                            prefix="attrs.win.", fields=dict(_WINDOWS_NAMES), channel=channel,
                            scope={"service": "windows", "attrs.channel": channel}))
+    # PowerShell script-block logging (event 4104): ScriptBlockText, Path ...
+    out.append(Profile(("windows", "ps_script", None), "windows", "windows-eventlog", "windows", "nxlog",
+                       prefix="attrs.win.", fields=dict(_WINDOWS_NAMES), channel=POWERSHELL, event_id=4104,
+                       scope={"service": "windows", "attrs.channel": POWERSHELL}))
     out += [
         Profile(("aws", None, "cloudtrail"), "aws", "aws-cloudtrail", "cloudtrail", "json", prefix="attrs.ct.",
                 scope={"service": "cloudtrail"}, arrays=("resources",)),
@@ -139,6 +144,23 @@ def profiles() -> List[Profile]:
                 scope={"service": "k8s-audit"}),
         Profile(("linux", None, "auditd"), "linux", "linux-auditd", "auditd", "kv", prefix="attrs.audit.",
                 scope={"service": "auditd"}),
+        # Proxy rules (category proxy, W3C-style field names) on Zscaler NSS web logs. ZIA's url has no
+        # scheme, so a rule that needs one fails the gate rather than matching wrongly.
+        Profile((None, "proxy", None), "zscaler", "zscaler-nss-web", "zscaler", "json",
+                fields={"c-uri": ("event.url", "attrs.url"), "c-useragent": ("event.useragent", "attrs.user_agent"),
+                        "cs-host": ("event.hostname", "attrs.url_host"), "r-dns": ("event.hostname", "attrs.url_host"),
+                        "cs-method": ("event.requestmethod", "attrs.method"),
+                        "cs-referrer": ("event.refererURL", "attrs.referer"),
+                        "sc-status": ("event.status", "attrs.status_code"), "c-ip": ("event.ClientIP", "src_ip")},
+                scope={"service": "zscaler"}),
+        # Web server rules (category webserver) on nginx / Apache access logs: the request URI holds the
+        # path and the query, so stem and query rules both read it.
+        Profile((None, "webserver", None), "web", "web-access", "nginx", "combined",
+                fields={"cs-uri-query": ("uri", "attrs.uri"), "cs-uri-stem": ("uri", "attrs.uri"),
+                        "cs-uri": ("uri", "attrs.uri"), "cs-method": ("method", "attrs.method"),
+                        "sc-status": ("status", "status"), "c-useragent": ("user_agent", "attrs.user_agent"),
+                        "c-ip": ("ip", "src_ip")},
+                scope={"service": "nginx"}),
     ]
     return out
 
@@ -392,9 +414,10 @@ def build_raw(profile: Profile, values: Dict[str, Any], base: Optional[str]) -> 
         return json.dumps({"@timestamp": "2026-11-19T10:00:00.000Z", "message": "Sysmon event", "host": {"name": "ws042"},
                            "winlog": winlog})
     if profile.build == "nxlog":
+        source = {"Security": "Microsoft-Windows-Security-Auditing", POWERSHELL: "Microsoft-Windows-PowerShell"}
         record: Dict[str, Any] = {"EventTime": "2026-11-19 10:00:00", "Hostname": "DC01", "Channel": profile.channel,
-                                  "SourceName": "Microsoft-Windows-Security-Auditing" if profile.channel == "Security"
-                                  else "Service Control Manager", "EventID": 0}
+                                  "SourceName": source.get(profile.channel, "Service Control Manager"),
+                                  "EventID": profile.event_id or 0}
         for name, value in values.items():
             raw = profile.raw_path(name)
             record[raw] = _windows_value(name, value)
@@ -407,6 +430,16 @@ def build_raw(profile: Profile, values: Dict[str, Any], base: Optional[str]) -> 
                 raw = gcp_data_field(name)[0]
             _set_path(doc, raw, value)
         return json.dumps(doc)
+    if profile.build == "combined":  # an nginx / Apache combined access log line
+        f = {profile.raw_path(k): v for k, v in values.items()}
+        uri = str(f.get("uri") or "/index.html")
+        if not uri.startswith("/"):
+            uri = "/" + uri
+        if any(c.isspace() for c in uri + str(f.get("user_agent", ""))):
+            raise Unsupported("a web log line can't carry whitespace in the request")
+        return (f'{f.get("ip", "198.51.100.23")} - - [19/Nov/2026:10:00:01 +0000] '
+                f'"{f.get("method", "GET")} {uri} HTTP/1.1" {f.get("status", 200)} 512 "-" '
+                f'"{f.get("user_agent", "Mozilla/5.0")}" 0.010')
     if profile.build == "kv":
         fields = {"type": "SYSCALL"}
         fields.update({k: str(v) for k, v in values.items()})
@@ -529,7 +562,10 @@ def vet(rule: Dict[str, Any], profile: Profile, corpus: Corpus, matches=None) ->
     fired = None
     for values in _synth_candidates(synth):
         for base in bases[:6] or [None]:
-            line = build_raw(profile, values, base)
+            try:
+                line = build_raw(profile, values, base)
+            except Unsupported:
+                continue  # this candidate can't be carried by the source's format; try the next
             parsed = corpus.run(profile.pack, profile.service, line)
             if parsed is not None and matches(detection, parsed):
                 fired = (line, parsed)

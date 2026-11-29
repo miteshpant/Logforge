@@ -1,16 +1,18 @@
 # SigmaHQ rules in the packs
 
-The source packs carry **1,575 SigmaHQ rules** (enterprise plan 3.1), each
+The source packs carry **1,708 SigmaHQ rules** (enterprise plan 3.1), each
 imported only if it is proven to fire on the pack's own parsed data and stays
-quiet in a backtest over every pack's samples. They cover 144 ATT&CK
-techniques (parent IDs) across Windows (Sysmon, Security, System), AWS
-CloudTrail, Azure Activity, Okta, GitHub, Google Cloud audit, Kubernetes audit
-and Linux auditd. Numbers per source and every reason a rule was left out are
+quiet in a backtest over every pack's samples. They cover 146 ATT&CK
+techniques (parent IDs) across Windows (Sysmon, Security, System, PowerShell
+script-block logging), AWS CloudTrail, Azure Activity, Okta, GitHub, Google
+Cloud audit, Kubernetes audit, Linux auditd, proxy logs (Zscaler) and web
+server access logs. Coverage per source against ATT&CK is measured in
+[ATT&CK coverage](detection-coverage.md). Numbers per source and every reason a rule was left out are
 in the [import report](sigmahq-report.md).
 
 | Pack | SigmaHQ rules |
 |---|---:|
-| windows | 1,489 |
+| windows | 1,604 |
 | aws | 22 |
 | azure | 20 |
 | linux (auditd) | 18 |
@@ -18,6 +20,8 @@ in the [import report](sigmahq-report.md).
 | identity (Okta) | 7 |
 | gcp | 6 |
 | kubernetes | 4 |
+| zscaler (proxy) | 15 |
+| web (web server) | 3 |
 
 They are installed with their pack (`packages/packs/<pack>/rules/sigmahq.yml`)
 and evaluated by the same engine as every other rule. The rules come from
@@ -180,8 +184,12 @@ tenants without the pack.
 - Rules that need a field a pack drops (Okta `debugContext`), a `null` check,
   keyword search, or a regex-only selection with nothing to synthesise from
   are not imported (see the report).
-- Not yet mapped: Windows PowerShell script-block logs (`ps_script`, 165
-  rules), Microsoft Entra sign-in and audit logs (the Graph API format
-  differs from the Log Analytics one SigmaHQ writes for), Microsoft 365,
-  proxy and web-server rules, and Linux `process_creation` (auditd has no
-  command line in one record).
+- PowerShell script-block rules (`ps_script`, 115 of 165) are mapped onto
+  event 4104 in the windows pack; proxy rules onto Zscaler's NSS web log
+  (ZIA's URL has no scheme, so rules that need one are left out); web-server
+  rules onto the nginx and Apache access log, whose request URI holds both
+  the path and the query.
+- Not yet mapped: Microsoft Entra sign-in and audit logs (the Graph API
+  format differs from the Log Analytics one SigmaHQ writes for), Microsoft
+  365, and Linux `process_creation` (auditd has no command line in one
+  record).
