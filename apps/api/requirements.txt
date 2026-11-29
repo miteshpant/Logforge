@@ -20,6 +20,8 @@ faker==20.1.0
 cryptography==50.0.2
 lxml==6.1.0
 signxml==5.3.1  # SAML 2.0 signatures (sso/saml.py)
+grpcio==1.85.4  # Velociraptor API (integrations/response_velociraptor.py)
+pyvelociraptor==0.1.14
 pandas==2.1.4
 pyarrow==26.0.1
 # Cloud storage clients

@@ -89,3 +89,43 @@ Containment goes through [response actions](response.md):
 - the commercial EDRs (CrowdStrike, Defender for Endpoint, SentinelOne);
 - the network (firewall block lists, Zscaler, Cloudflare);
 - Velociraptor, below, for hosts with only open tools.
+
+## Velociraptor
+
+For hosts with only open tools, containment and collection go through
+Velociraptor's server API, which is gRPC with mutual TLS.
+
+1. On the Velociraptor server, create an API client for Logforge:
+   `velociraptor --config server.config.yaml config api_client --name logforge --role investigator,api logforge.yaml`.
+2. Add a `velociraptor` integration in Logforge, with that file's contents as
+   its one secret (`api_config_yaml`) and an optional `org_id`.
+
+| Operation | What it runs | Undo |
+|---|---|---|
+| `quarantine_host` | `Windows.Remediation.Quarantine`, `Linux.Remediation.Quarantine` or `MacOS.Remediation.Quarantine`, by the client's OS | `release_host` |
+| `release_host` | the same artifact with `RemovePolicy=Y` | `quarantine_host` |
+| `collect_triage` | `params.artifact` with `params.parameters`, by default a triage collection for the OS | none; it changes nothing |
+
+The target is the host name, looked up with `clients(search="host:...")`. A
+name that matches several clients is refused. A dry run looks the host up and
+names the artifact it would run. Host names and parameters reach VQL as
+environment variables, never spliced into the query text. The quarantine
+artifacts keep the host connected to the Velociraptor server, so it can be
+released. As with every response action, the
+[guardrails](response.md#guardrails) and the audit apply.
+
+**UC2 with only open tools.** The playbook library's UC2 (ransomware
+precursors) accepts Velociraptor as its `edr`. It also triggers on Sysmon's
+`windows-lsass-access` and on Tetragon's and Falco's credential-file reads.
+`tests/test_playbook_library.py` runs it end to end:
+
+1. a Sysmon sample, and a Tetragon sample, go through their packs' pipelines
+   and rules;
+2. the playbook matches the alert, waits for approval, then quarantines the
+   host;
+3. the quarantine goes to a gRPC server that speaks Velociraptor's own API
+   definition (`pyvelociraptor`).
+
+**Not yet:** a run against a real Velociraptor server and real Windows and
+Linux hosts in a CI lab, which is the plan's exit criterion. Running the
+Velociraptor binary wasn't permitted in this development environment.

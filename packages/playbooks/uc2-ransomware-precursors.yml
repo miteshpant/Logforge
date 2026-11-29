@@ -1,11 +1,11 @@
 # UC2 Ransomware precursors (enterprise plan): credential dumping or shadow-copy deletion on an endpoint;
 # after approval, the host is isolated through the EDR. Roles: edr (CrowdStrike, Defender for Endpoint,
-# SentinelOne), chat (optional), ticket (optional).
+# SentinelOne, or Velociraptor where only open tools run), chat (optional), ticket (optional).
 name: UC2 Ransomware precursors
 description: Isolate the host through the EDR after credential dumping or shadow-copy deletion.
 trigger:
   on: alert
-  when: alert.rule_id in ["crowdstrike-shadow-copy-deletion", "crowdstrike-lsass-minidump", "mde-procdump-lsass", "windows-lsass-access", "mde-high-severity-alert"]
+  when: alert.rule_id in ["crowdstrike-shadow-copy-deletion", "crowdstrike-lsass-minidump", "mde-procdump-lsass", "windows-lsass-access", "mde-high-severity-alert", "tetragon-credential-file-read", "falco-sensitive-file-read"]
 steps:
   - id: activity
     search: {query: 'host="{{ alert.entities.hostname.0 }}" | stats count() by service, user_id', since: 6h}

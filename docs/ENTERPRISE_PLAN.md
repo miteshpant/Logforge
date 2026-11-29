@@ -629,6 +629,22 @@ CrowdStrike; Logforge doesn't start there. In order:
    events; no prevention), built on Tetragon or Falco rather than from
    scratch.
 
+**Status (2026-11-29):** step 1 is built ([endpoint visibility](endpoint.md)):
+
+- packs for osquery, Falco and Tetragon, with OCSF mapping, rules and
+  sample replay in pack CI;
+- a Sysmon configuration for the Windows pack;
+- osqueryd run and configured by the Logforge Collector per fleet group;
+- Velociraptor response actions: quarantine, release and triage collection
+  over its gRPC API.
+
+UC2 is detected from Sysmon and Tetragon samples and contained through
+Velociraptor, end to end in tests, against a fake server that speaks
+Velociraptor's API definition. Still to do:
+
+- the CI lab with real hosts and a real Velociraptor server;
+- step 3, the Logforge Sensor, which waits for partner demand.
+
 ### Exit criteria
 
 - UC2 detected and contained on Windows and Linux hosts with only open tools

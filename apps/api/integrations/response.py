@@ -397,7 +397,8 @@ def load_providers() -> None:
     import importlib
 
     _register_webhook()
-    for name in ("response_identity", "response_cloud", "response_endpoint", "response_network", "response_email"):
+    for name in ("response_identity", "response_cloud", "response_endpoint", "response_network", "response_email",
+                 "response_velociraptor"):
         try:
             importlib.import_module(f"integrations.{name}")
         except ModuleNotFoundError as e:

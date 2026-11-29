@@ -54,7 +54,8 @@ def test_the_catalogue_names_its_roles():
     assert sorted(found) == ["uc1-account-takeover", "uc2-ransomware-precursors", "uc3-cloud-control-plane",
                              "uc4-data-exfiltration", "uc5-privileged-misuse"]
     assert found["uc2-ransomware-precursors"]["required_roles"] == ["edr"]
-    assert found["uc2-ransomware-precursors"]["kinds"]["edr"] == ["crowdstrike", "defender_endpoint", "sentinelone"]
+    assert found["uc2-ransomware-precursors"]["kinds"]["edr"] == ["crowdstrike", "defender_endpoint", "sentinelone",
+                                                                  "velociraptor"]
 
 
 @pytest.mark.parametrize("library_id, role, names", [
@@ -247,3 +248,41 @@ def test_the_searches_are_valid_logforgeql():
                 query = step["search"]["query"].replace("{{ alert.entities.user.0 }}", "ana").replace(
                     "{{ alert.entities.hostname.0 }}", "ws-1").replace("{{ alert.entities.dst_ip.0 }}", "203.0.113.9")
                 assert compile_error(query) is None, (path.name, step["id"])
+
+
+@pytest.mark.parametrize("pack_id,rule_id,host,artifact", [
+    ("windows", "windows-lsass-access", "WS042", "Windows.Remediation.Quarantine"),       # Sysmon
+    ("tetragon", "tetragon-credential-file-read", "node-3", "Linux.Remediation.Quarantine"),  # eBPF
+])
+def test_uc2_contained_with_only_open_tools(monkeypatch, pack_id, rule_id, host, artifact):
+    """Phase 8 exit criterion, without the lab: UC2 detected from Sysmon or Tetragon data and the host
+    quarantined through Velociraptor (a gRPC server speaking Velociraptor's API definition)."""
+    from concurrent import futures
+
+    import grpc
+    from pyvelociraptor import api_pb2_grpc
+    from test_response_velociraptor import API_CONFIG, CLIENTS, FakeVelociraptor
+
+    from integrations import response_velociraptor as velo
+
+    monkeypatch.setattr("test_response_velociraptor.CLIENTS", CLIENTS + [
+        {"client_id": "C.ws042", "hostname": "WS042", "os": "windows"},
+        {"client_id": "C.node3", "hostname": "node-3", "os": "linux"}])
+    fake = FakeVelociraptor()
+    srv = grpc.server(futures.ThreadPoolExecutor(max_workers=4))
+    api_pb2_grpc.add_APIServicer_to_server(fake, srv)
+    port = srv.add_insecure_port("127.0.0.1:0")
+    srv.start()
+    velo.use_channel_factory(lambda cfg: grpc.insecure_channel(f"127.0.0.1:{port}"))
+    INTEGRATIONS["velo"] = {"name": "velo", "kind": "velociraptor", "config": {}, "secrets": {"api_config_yaml": API_CONFIG}}
+    try:
+        run, audit, ctx, seconds = run_scenario(monkeypatch, "uc2-ransomware-precursors", {"edr": "velo"}, pack_id,
+                                                rule_id, lambda request: httpx.Response(404))
+    finally:
+        velo.use_channel_factory(None)
+        srv.stop(None)
+        INTEGRATIONS.pop("velo")
+    assert run.status == "succeeded", [(a.get("status"), a.get("error")) for a in audit] or run.steps
+    assert audit[0]["operation"] == "quarantine_host" and audit[0]["status"] == "done" and audit[0]["reversible"]
+    assert audit[0]["target"] == host
+    assert fake.queries[-1][1]["Artifact"] == artifact and seconds < 10

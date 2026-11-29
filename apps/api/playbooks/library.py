@@ -32,7 +32,7 @@ OPERATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
         "suspend_user": {"okta": "suspend_user", "entra_id": "disable_user", "google_workspace": "suspend_user"},
     },
     "edr": {"isolate_host": {"crowdstrike": "contain_host", "defender_endpoint": "isolate_host",
-                             "sentinelone": "disconnect_host"}},
+                             "sentinelone": "disconnect_host", "velociraptor": "quarantine_host"}},
     "cloud": {"disable_access_key": {"aws": "disable_access_key", "gcp": "disable_service_account_key"},
               "start_logging": {"aws": "start_logging"},
               "block_public_access": {"aws": "block_public_access"}},
