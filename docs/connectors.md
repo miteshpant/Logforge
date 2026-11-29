@@ -13,6 +13,7 @@ the ingest meter). Settings → **Connectors**, or `/v1/connectors`.
 | Microsoft 365 audit log (`m365_audit`) | Office 365 Management Activity API: starts a subscription per content type (`Audit.AzureActiveDirectory`, `Audit.Exchange`, `Audit.SharePoint`, `Audit.General` by default; also `DLP.All`), lists its content blobs a day at a time and reads each blob once | auditing on in Microsoft Purview; the directory (tenant) ID; an app registration's client ID and secret with the Office 365 Management APIs permission `ActivityFeed.Read` (`ActivityFeed.ReadDlp` for DLP), admin-consented. Commercial, GCC, GCC High and DoD clouds. Microsoft keeps content for 7 days, so a first run reads at most that |
 | AWS CloudTrail (`aws_cloudtrail`) | the S3 bucket the trail delivers to: every account (organization trails too) and region under `AWSLogs/` | the bucket (and its key prefix, if any); an access key with `s3:ListBucket` and `s3:GetObject` on it |
 | AWS S3 via SQS (`aws_s3_sqs`) | an SQS queue receiving the bucket's `ObjectCreated` notifications (directly, through SNS or through EventBridge); reads each object named, gzip or plain: CloudTrail, VPC Flow Logs, ALB access logs, JSON lines or text, detected from the key or set | the queue URL; an access key with `sqs:ReceiveMessage`, `sqs:DeleteMessage` and `sqs:ChangeMessageVisibility` on the queue and `s3:GetObject` on the bucket (`kms:Decrypt` for KMS-encrypted objects) |
+| Google Cloud Pub/Sub (`gcp_pubsub`) | a pull subscription: GCP Cloud Audit Logs and other Cloud Logging entries a log sink routes to the topic, or any messages | the subscription (`projects/PROJECT/subscriptions/NAME`, ack deadline 60 s or more); a service account key (JSON) with `roles/pubsub.subscriber` on it |
 | GitHub audit log (`github_audit`) | `/orgs/{org}/audit-log`, oldest first | GitHub Enterprise Cloud (or Server, with its API URL); a token with `read:audit_log` |
 | JSON API (`http_json`) | any HTTPS URL returning a JSON list of events and accepting a "newer than" parameter | the URL, the time field, the parameter name; optionally an `Authorization` header |
 
@@ -65,6 +66,19 @@ object over 256 MB, or that isn't valid gzip, is skipped and reported as an
 error event under service `logforge-connectors`, so the queue keeps moving.
 Notifications for other events (deletes, `s3:TestEvent`) are deleted.
 Both the queue URL and any custom endpoint pass the SSRF guard.
+
+**Pub/Sub** works the same way: the subscription is the cursor. A run pulls
+up to 500 messages at a time and acknowledges them only once the broker
+holds their events; unacknowledged messages come back after the
+subscription's ack deadline. A message that is a Cloud Logging entry (a
+log sink's output) becomes one event: its time, severity and resource,
+and for Cloud Audit Logs (service `gcp_audit`) the method, principal
+(`user_id`), caller IP (`src_ip`) and outcome; other log entries go to
+`gcp_logging`. Other messages are read like [Kafka records](kafka-receiver.md):
+log-shaped JSON keeps its fields, anything else is text, under **Service**
+or the subscription's name, with the message attributes. To send audit logs:
+`gcloud logging sinks create logforge pubsub.googleapis.com/projects/P/topics/T --log-filter='logName:"cloudaudit.googleapis.com"'`,
+then grant the sink's writer identity `roles/pubsub.publisher` on the topic.
 
 ## Failures and health
 

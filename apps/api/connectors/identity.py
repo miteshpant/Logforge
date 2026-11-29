@@ -8,7 +8,6 @@ own window (connectors/window.py), one page per stream per fetch.
 from __future__ import annotations
 
 import json
-import time
 from datetime import timedelta
 from typing import Any, Dict, List
 
@@ -136,18 +135,9 @@ class GoogleWorkspace(Connector):
             raise ValueError("Google Workspace: the service account key must be the JSON file Google gives you") from None
 
     async def token(self, ctx: Context) -> str:
-        import jwt
+        from .gcp import google_token
 
-        key = json.loads(ctx.secrets["service_account_json"])
-        token_uri = key.get("token_uri") or "https://oauth2.googleapis.com/token"
-        now = int(time.time())
-        assertion = jwt.encode({"iss": key["client_email"], "sub": ctx.config["admin_email"], "scope": self.SCOPE,
-                                "aud": token_uri, "iat": now, "exp": now + 3600}, key["private_key"], algorithm="RS256")
-        body = await post_form(ctx, token_uri, {"grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
-                                                "assertion": assertion})
-        if not body.get("access_token"):
-            raise ConnectorError("Google didn't return an access token")
-        return body["access_token"]
+        return await google_token(ctx, ctx.secrets["service_account_json"], self.SCOPE, subject=ctx.config["admin_email"])
 
     async def fetch(self, ctx: Context, checkpoint: Dict[str, Any]) -> Page:
         apps = _streams(ctx.config.get("applications"), self.APPS, ["login", "admin"])
