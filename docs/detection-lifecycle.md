@@ -29,6 +29,25 @@ note: transitions, owner changes, and each backtest with its result. The
 evidence for a move is stored with it: "fixtures passed", or the backtest it
 relied on.
 
+## On the Rules page
+
+![Rule lifecycle](images/rule-lifecycle.png)
+
+Security → Detection Rules shows a count per stage above the list, along
+with how many reviews are due. Each rule that isn't enabled has a stage
+badge. The branch button on a row opens the rule's lifecycle:
+
+- its stage, owner and review date;
+- its staged matches per day;
+- the moves allowed from its stage;
+- **Backtest**, which replays the last 7 days and can take up to three
+  minutes on a busy tenant;
+- **Save owner**;
+- its history.
+
+When a gate refuses a move, the panel shows the reason, for example that
+the rule needs an owner or a recent backtest.
+
 ## API
 
 | | |
@@ -48,8 +67,9 @@ answer is cached for 30 seconds per tenant, so a change takes effect within
 
 - **Enabled:** the alert is published as before.
 - **Staged:** the match is added to a per-day count in
-  `rule_staged_matches_mt`. Counts are flushed every 30 seconds, so a worker
-  that stops loses up to 30 seconds of them.
+  `rule_staged_matches_mt`. Counts are written every 30 seconds, and within
+  30 seconds of the first match of a burst even if no further match comes. A
+  worker that stops loses up to 30 seconds of them.
 - **Other stages:** the match is dropped.
 
 If the lifecycle tables can't be read, rules alert: an alert is never lost
@@ -67,4 +87,14 @@ covers:
   alerting on a rule with no lifecycle;
 - the whole flow through the API: disabled → draft → testing (fixtures) →
   backtest → staged (three counted matches) → owner changed → enabled.
-  The history lists every step with who made it.
+  The history lists every step with who made it;
+- staged counts being written when no later match comes.
+
+`apps/ui/tests/35-rule-lifecycle.spec.ts` goes through the same steps on the
+Rules page:
+
+1. the owner gate's refusal;
+2. a backtest;
+3. staging with a note;
+4. the badge and count in the list;
+5. enabling the rule again.

@@ -119,7 +119,7 @@ def transition(store: LifecycleStore, tenant_id: str, rule_id: str, to: str, use
                              f"{', '.join(sorted(TRANSITIONS[current]))})")
     owner = owner if owner is not None else (now_row or {}).get("owner", "")
     if to in ("testing", "staged", "enabled") and not owner:
-        raise LifecycleError("a rule needs an owner before it leaves draft")
+        raise LifecycleError("a rule needs an owner before it is tested, staged or enabled")
     evidence: Dict[str, Any] = {}
     if to == "testing":
         document = rule_document() if rule_document else None
@@ -147,7 +147,9 @@ def transition(store: LifecycleStore, tenant_id: str, rule_id: str, to: str, use
 def record_backtest(store: LifecycleStore, tenant_id: str, rule_id: str, user: str, result: Dict[str, Any]) -> None:
     """A backtest is evidence for staging; kept in the rule's history."""
     current = store.current(tenant_id, rule_id)
-    summary = {k: result.get(k) for k in ("alerts", "events_scanned", "alerts_per_day", "start", "end") if k in result}
+    # run_backtest's result: `alerts` is the sample list; the count is alerts_total.
+    summary = {k: result.get(k) for k in ("alerts_total", "alerts_suppressed", "events_scanned", "start", "end")
+               if k in result}
     store.record(tenant_id, rule_id, (current or {}).get("stage", "enabled"), "backtest", user,
                  (current or {}).get("owner", ""),
                  date.fromisoformat(current["review_by"]) if current and current.get("review_by") else None,
@@ -207,11 +209,16 @@ def count_staged(tenant_id: str, rule_id: str, when: Optional[datetime] = None) 
     if when.tzinfo is None:
         when = when.replace(tzinfo=timezone.utc)
     with _lock:
+        first = not _pending
         n, last = _pending.get((tenant_id, rule_id), (0, when))
         _pending[(tenant_id, rule_id)] = (n + 1, max(last, when))
         due = time.monotonic() - _last_flush[0] >= FLUSH_SECONDS
     if due:
         flush()
+    elif first:  # written within FLUSH_SECONDS even if no further match comes
+        timer = threading.Timer(FLUSH_SECONDS, flush)
+        timer.daemon = True
+        timer.start()
 
 
 def flush() -> None:

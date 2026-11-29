@@ -83,9 +83,9 @@ def test_gates_and_allowed_moves(mem):
         rl.transition(mem, t, r, "enabled", "u")
     with pytest.raises(rl.LifecycleError, match="backtest the rule first"):
         rl.transition(mem, t, r, "staged", "u")
-    rl.record_backtest(mem, t, r, "u", {"alerts": 3, "events_scanned": 12000, "alerts_per_day": 0.4})
+    rl.record_backtest(mem, t, r, "u", {"alerts_total": 3, "alerts": [{"sample": 1}], "events_scanned": 12000})
     out = rl.transition(mem, t, r, "staged", "u")
-    assert out["evidence"]["backtest"]["alerts"] == 3 and out["owner"] == "dana"  # the owner is kept
+    assert out["evidence"]["backtest"] == {"alerts_total": 3, "events_scanned": 12000} and out["owner"] == "dana"  # the owner is kept
     rl.transition(mem, t, r, "enabled", "u", note="quiet for a week")
     assert [h["stage"] for h in mem.history(t, r)] == ["draft", "testing", "testing", "staged", "enabled"]
     assert mem.history(t, r)[-1]["review_by"] == "2027-03-01"  # carried along
@@ -134,6 +134,23 @@ def test_the_engine_counts_staged_matches_and_drops_drafts(mem):
     assert rl.decision("other-tenant", "staged-rule") == "publish"
 
 
+def test_staged_counts_are_written_without_a_later_match(mem, monkeypatch):
+    """A single burst of matches, then quiet: the counts still reach the store."""
+    import time as _time
+
+    monkeypatch.setattr(rl, "FLUSH_SECONDS", 0.2)
+    rl._last_flush[0] = _time.monotonic()
+    mem.record("t1", "r", "staged", "transition", "u", owner="dana")
+    for _ in range(3):
+        rl.count_staged("t1", "r")
+    assert mem.staged == {}
+    for _ in range(50):
+        if mem.staged:
+            break
+        _time.sleep(0.05)
+    assert mem.staged == {("t1", "r"): 3}
+
+
 def test_without_a_lifecycle_store_rules_alert(monkeypatch):
     rl.set_store_factory(lambda: None)
     try:
@@ -167,7 +184,8 @@ def api(monkeypatch):
         return [{"id": GOOD["id"], "rule_content": yaml.safe_dump(GOOD)}]
 
     async def backtest(db, rules, rule_id, customer_id, start, end, **kw):
-        return {"rule_id": rule_id, "alerts": 2, "events_scanned": 5000, "alerts_per_day": 0.3}
+        # run_backtest's shape: `alerts` is a sample list, alerts_total the count.
+        return {"rule_id": rule_id, "alerts_total": 2, "alerts": [{"ts": "x"}, {"ts": "y"}], "events_scanned": 5000}
 
     monkeypatch.setattr(sec, "_backtest_rules", rules)
     monkeypatch.setattr(sec, "run_backtest", backtest)
@@ -199,9 +217,10 @@ def test_the_lifecycle_through_the_api(api):
     assert r.status_code == 200 and r.json()["evidence"] == {"fixtures": "passed"}
     r = http.post(f"/v1/security/rules/{rid}/lifecycle", json={"stage": "staged"}, headers=h)
     assert r.status_code == 422 and "backtest" in r.json()["detail"]
-    assert http.post(f"/v1/security/rules/{rid}/backtest", json={}, headers=h).json()["alerts"] == 2
+    assert http.post(f"/v1/security/rules/{rid}/backtest", json={}, headers=h).json()["alerts_total"] == 2
     r = http.post(f"/v1/security/rules/{rid}/lifecycle", json={"stage": "staged", "note": "watch a week"}, headers=h)
-    assert r.status_code == 200 and r.json()["evidence"]["backtest"]["alerts"] == 2
+    assert r.status_code == 200 and r.json()["evidence"]["backtest"]["alerts_total"] == 2
+    assert "alerts" not in r.json()["evidence"]["backtest"]  # not the sample list
 
     # Staged: matches are counted per day, not raised.
     for _ in range(3):

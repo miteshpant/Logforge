@@ -65,6 +65,27 @@ describe('mutations reject on failure', () => {
     expect(res.data).toEqual({ id: 'abc' })
   })
 
+  it('post takes a longer timeout for slow calls (a backtest), not sent as a fetch option', async () => {
+    vi.useFakeTimers()
+    try {
+      fetchMock.mockImplementation((_url: string, init: RequestInit) => new Promise((resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+        setTimeout(() => resolve(jsonResponse(200, { ok: true })), 60_000)
+      }))
+      const slow = new ApiClient().post('/v1/slow', {}, { timeoutMs: 180_000 })
+      await vi.advanceTimersByTimeAsync(60_000)
+      await expect(slow).resolves.toMatchObject({ success: true })
+      expect(fetchMock.mock.calls[0][1]).not.toHaveProperty('timeoutMs')
+      // Without it, the default 30 s applies.
+      const quick = new ApiClient().post('/v1/slow', {})
+      const caught = expect(quick).rejects.toMatchObject({ name: 'ApiError' })
+      await vi.advanceTimersByTimeAsync(30_000)
+      await caught
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('delete resolves on 204 No Content even when labelled JSON', async () => {
     // FastAPI sends 204 with content-type application/json and no body.
     fetchMock.mockResolvedValue(new Response(null, { status: 204, headers: { 'content-type': 'application/json' } }))

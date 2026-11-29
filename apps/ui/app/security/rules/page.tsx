@@ -3,8 +3,11 @@
 import { useState, useEffect } from 'react'
 import DashboardLayout from '@/components/layout/DashboardLayout'
 import RuleDraftPanel from '@/components/ai/RuleDraftPanel'
+import RuleLifecyclePanel, { STAGE_STYLE } from '@/components/security/RuleLifecyclePanel'
+import { lifecycleSummary, STAGES, type LifecycleSummary, type Stage } from '@/lib/api/ruleLifecycle'
 import { apiClient } from '@/lib/api'
 import {
+  GitBranch,
   Shield,
   Plus,
   Search,
@@ -78,6 +81,17 @@ export default function SigmaRulesPage() {
   })
 
   const [showDraft, setShowDraft] = useState(false)
+  const [lifecycle, setLifecycle] = useState<LifecycleSummary | null>(null)
+  const [lifecycleRule, setLifecycleRule] = useState<{ id: string; title: string } | null>(null)
+  const loadLifecycle = async () => {
+    try {
+      setLifecycle(await lifecycleSummary())
+    } catch {
+      setLifecycle(null)  // the lifecycle is optional: the rules list works without it
+    }
+  }
+  useEffect(() => { loadLifecycle() }, [])
+  const stageOf = (id: string): Stage => (lifecycle?.rules.find(r => r.rule_id === id)?.stage as Stage) || 'enabled'
 
   const loadRules = async () => {
     try {
@@ -335,6 +349,24 @@ export default function SigmaRulesPage() {
           </div>
         </div>
 
+        {/* Detection lifecycle (enterprise plan 3.2) */}
+        {lifecycle && (lifecycle.rules.length > 0) && (
+          <div data-testid="lifecycle-summary" className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-slate-400">Lifecycle:</span>
+            {STAGES.filter(s => s !== 'enabled').map(s => (
+              <span key={s} data-testid={`lifecycle-count-${s}`} className={`px-2 py-0.5 rounded border ${STAGE_STYLE[s]}`}>
+                {lifecycle.counts[s] || 0} {s}
+              </span>
+            ))}
+            <span className="text-slate-500">· every other rule is enabled</span>
+            {lifecycle.reviews_due.length > 0 && (
+              <span data-testid="lifecycle-reviews-due" className="px-2 py-0.5 rounded border border-red-500/30 bg-red-500/10 text-red-300">
+                {lifecycle.reviews_due.length} review{lifecycle.reviews_due.length > 1 ? 's' : ''} due
+              </span>
+            )}
+          </div>
+        )}
+
         {/* Search and Filter */}
         <div className="flex gap-4">
           <div className="flex-1 relative">
@@ -426,7 +458,12 @@ export default function SigmaRulesPage() {
                     </td>
                     <td className="px-6 py-4">
                       <div>
-                        <p className="font-medium text-white">{rule.title}</p>
+                        <p className="font-medium text-white flex items-center gap-2">
+                          {rule.title}
+                          {stageOf(rule.id) !== 'enabled' && (
+                            <span data-testid="rule-stage" className={`px-2 py-0.5 rounded border text-xs ${STAGE_STYLE[stageOf(rule.id)]}`}>{stageOf(rule.id)}</span>
+                          )}
+                        </p>
                         <p className="text-sm text-slate-400 truncate max-w-md">{rule.description}</p>
                       </div>
                     </td>
@@ -461,6 +498,14 @@ export default function SigmaRulesPage() {
                     <td className="px-6 py-4">
                       <div className="flex items-center justify-end gap-2">
                         <button
+                          data-testid="rule-lifecycle"
+                          onClick={() => setLifecycleRule({ id: rule.id, title: rule.title })}
+                          className="p-2 text-slate-400 hover:text-amber-300 hover:bg-amber-500/10 rounded-lg transition-colors"
+                          title="Lifecycle: stage, owner, backtest"
+                        >
+                          <GitBranch className="w-4 h-4" />
+                        </button>
+                        <button
                           onClick={() => handleTestRule(rule.id)}
                           className="p-2 text-slate-400 hover:text-green-400 hover:bg-green-500/10 rounded-lg transition-colors"
                           title="Test Rule"
@@ -489,6 +534,11 @@ export default function SigmaRulesPage() {
             </tbody>
           </table>
         </div>
+
+        {lifecycleRule && (
+          <RuleLifecyclePanel ruleId={lifecycleRule.id} title={lifecycleRule.title}
+            onClose={() => setLifecycleRule(null)} onChanged={loadLifecycle} />
+        )}
 
         {/* Test Error Modal */}
         {testError && (
