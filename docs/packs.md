@@ -29,6 +29,7 @@ and the connector's events are mapped and detected on.
 | `crowdstrike` | CrowdStrike Falcon Data Replicator: process launches, network connections, logons (from the FDR bucket through S3 via SQS) | `crowdstrike_fdr` | 1 | 5 | 2 | 1 |
 | `mde` | Microsoft Defender for Endpoint Advanced Hunting (process, network, logon events and alerts, from the streaming API through an Event Hub) | `mde` | 1 | 5 | 2 | 1 |
 | `panos` | Palo Alto Networks PAN-OS TRAFFIC and THREAT logs (CSV over syslog, through the [syslog receiver](syslog.md)) | `panos` | 1 | 5 | 2 | 1 |
+| `zscaler` | Zscaler Internet Access web transactions (an NSS feed in Zscaler's JSON layout, over TCP to the [syslog receiver](syslog.md)) | `zscaler` | 1 | 5 | 2 | 1 |
 | `overview` | Every source above, through the OCSF fields: sign-ins, cloud and SaaS API activity, account and group changes, processes and network ([overview packs](#overview-packs)) | (none of its own) | 0 | 0 | 3 | 4 |
 
 Every rule carries an ATT&CK technique and passes its fixtures. Alert

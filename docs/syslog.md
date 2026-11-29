@@ -35,7 +35,7 @@ Secret and set `syslog.tls=6514` and `syslog.tlsSecret`.
 | `LOGFORGE_INGEST_KEY` | (required) | an API key with `logs:write`; it decides the tenant |
 | `LOGFORGE_SYSLOG_UDP`, `_TCP`, `_TLS` | 5514, 5514, off | ports; empty or 0 turns one off |
 | `LOGFORGE_SYSLOG_TLS_CERT`, `_TLS_KEY` | | PEM files for TLS |
-| `LOGFORGE_SYSLOG_PIPELINE` | | an [ingest pipeline](pipelines.md) for these logs, e.g. one that parses CEF or LEEF, or `panos` for Palo Alto Networks firewalls (the `panos` pack; PAN-OS's header has no program tag to route on, so run a receiver for them with this set) |
+| `LOGFORGE_SYSLOG_PIPELINE` | | an [ingest pipeline](pipelines.md) for these logs, e.g. one that parses CEF or LEEF, or `panos` for Palo Alto Networks firewalls (PAN-OS's header has no program tag to route on), or `zscaler-nss-web` for a Zscaler NSS feed: run a receiver per source with this set |
 | `LOGFORGE_SYSLOG_QUEUE` | 100000 | messages held while the API can't take them |
 | `LOGFORGE_SYSLOG_HEALTH` | 8514 | `GET /` returns received, sent, dropped and queued counts |
 

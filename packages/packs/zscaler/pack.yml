@@ -1,0 +1,33 @@
+id: zscaler
+name: Zscaler Internet Access
+version: 1.0.0
+description: >
+  Zscaler Internet Access (ZIA) web transactions from a Nexus Streaming
+  Service (NSS) feed in Zscaler's JSON format for SIEMs, received over TCP
+  by the syslog receiver, mapped to OCSF HTTP Activity with flat fields:
+  action, reason, method, url, url_path, status_code, url_category,
+  url_supercategory, app, page_risk, request_bytes, response_bytes,
+  threat_name, threat_category, dlp_engine, department, location. Rules
+  for detected malware, high-risk pages allowed, newly registered domains,
+  DLP matches and large uploads to file sharing.
+sources:
+  - name: >-
+      An NSS web feed (Administration → Nanolog Streaming Service, feed
+      output type JSON in the {"sourcetype": "zscalernss-web", "event": {...}}
+      layout) to the syslog receiver over TCP, with
+      LOGFORGE_SYSLOG_PIPELINE=zscaler-nss-web
+    service: zscaler
+samples:
+  - file: samples/nss-web.jsonl
+    service: zscaler
+    pipeline: zscaler-nss-web
+    expect:
+      - contains: Allowed GET intranet.acme.example/payroll/report
+        fields: {user_id: dana@acme.example, src_ip: 10.0.0.44, attrs.department: Finance, attrs.status_code: 200,
+                 attrs.url_path: /payroll/report, attrs.ocsf.class_uid: 4002, attrs.ocsf.http_request.http_method: GET}
+      - contains: Malware Detected
+        fields: {attrs.action: Blocked, attrs.threat_name: Win32.Trojan.Agent, level: warn, attrs.ocsf.disposition: Blocked}
+      - contains: transfer.example.io/upload
+        fields: {attrs.request_bytes: 260000000, attrs.url_supercategory: File Sharing}
+    rules: [zscaler-threat-detected, zscaler-high-risk-page-allowed, zscaler-newly-registered-domain,
+            zscaler-dlp-violation, zscaler-large-upload-file-sharing]
