@@ -96,8 +96,31 @@ The search box matches value, source and tag. Each indicator shows
 
 ## Matching at ingest
 
-Each batch is checked against the tenant's active indicators, held in
-memory and reloaded every 60 s or when indicators change through the API.
+Each batch is checked against the tenant's active indicators, which are
+held in one of two places:
+
+- **In memory** (`THREAT_INTEL_MATCHING=memory`, the default). Every API
+  and ingest worker process holds the indicators, reloaded every 60 s or
+  when indicators change through the API. About 12 µs per event.
+- **A ClickHouse dictionary** (`THREAT_INTEL_MATCHING=dictionary`, set in
+  the compose stack). The indicators are held once, in ClickHouse, as
+  `threat_indicators_dict`, keyed on (tenant, type, value) and reloaded
+  from the table every 30 to 60 s. API changes reload it at once. Each
+  batch's candidates go to it in a single query: every IP, domain and
+  parent domain, URL and URL host, hash and email.
+  - **Measured locally:** 1,000,000 indicators took 675 MB in ClickHouse,
+    held once instead of per process. A batch of 500 events took 62 ms
+    (0.12 ms per event).
+  - **Trade-off:** it is slower per event than in memory, and its memory
+    does not grow with the number of workers.
+  - **Pipelines:** a pipeline's `threat_intel` processor asks for one value
+    at a time, cached within the batch.
+  - **Setup:** the dictionary reads the table through the named collection
+    `logforge_local` (`infra/docker/clickhouse/config.d/local_source.xml`),
+    which takes the credentials from the ClickHouse container's
+    environment. With Helm or your own ClickHouse, add that file to the
+    server's `config.d` before setting the variable.
+
 These fields are checked, both at the top level and in `attrs`:
 
 | Type | Fields |
@@ -171,9 +194,8 @@ what an event costs end to end on the reference stack (see
   the documented API format. Only Feodo was fetched live.
 - GeoIP has been tested against DB-IP-format fixtures, not the full
   download.
-- Matching is in memory, per API process. There is no ClickHouse
-  dictionary yet, so very large indicator sets (tens of millions) need
-  memory sizing.
+- In memory, every process holds every indicator; with tens of millions,
+  use the dictionary (and size ClickHouse at about 0.7 KB per indicator).
 - TAXII, OpenCTI and MISP paging is tested against fake servers written
   from the TAXII 2.1 specification, OpenCTI's GraphQL schema and MISP's
   restSearch API. It has not yet been run against live instances.

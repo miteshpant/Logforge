@@ -347,10 +347,17 @@ class IndicatorIndex:
 _index: Optional[IndicatorIndex] = None
 
 
-def get_indicator_index() -> IndicatorIndex:
+def get_indicator_index():
+    """THREAT_INTEL_MATCHING=dictionary: the ClickHouse dictionary shared by every process
+    (threat_intel_dictionary); otherwise (memory, the default) an in-memory index per process."""
     global _index
     if _index is None:
-        _index = IndicatorIndex(ttl_seconds=int(os.getenv("THREAT_INTEL_INDEX_TTL_SECONDS", "60")))
+        if os.getenv("THREAT_INTEL_MATCHING", "memory").lower() == "dictionary":
+            from threat_intel_dictionary import DictionaryIndex
+
+            _index = DictionaryIndex()
+        else:
+            _index = IndicatorIndex(ttl_seconds=int(os.getenv("THREAT_INTEL_INDEX_TTL_SECONDS", "60")))
     return _index
 
 

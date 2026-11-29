@@ -13,6 +13,7 @@ services:
       - ./clickhouse/init_simple.sql:/docker-entrypoint-initdb.d/01-init.sql
       # Storage tiers (Phase 12): the warm S3 volume and the Parquet archive
       - ./clickhouse/config.d/s3_storage.xml:/etc/clickhouse-server/config.d/s3_storage.xml:ro
+      - ./clickhouse/config.d/local_source.xml:/etc/clickhouse-server/config.d/local_source.xml:ro
       - ./clickhouse/users.d/archive_access.xml:/etc/clickhouse-server/users.d/archive_access.xml:ro
     environment:
       LOGFORGE_S3_WARM_ENDPOINT: http://minio:9000/logforge-warm/clickhouse/
@@ -157,6 +158,7 @@ services:
       - CLICKHOUSE_HOST=clickhouse
       - CLICKHOUSE_PORT=8123
       - CLICKHOUSE_USER=logforge
+      - THREAT_INTEL_MATCHING=dictionary  # docs/threat-intel.md#matching-at-ingest
       - CLICKHOUSE_PASSWORD=logforge123
       - CLICKHOUSE_DATABASE=logforge
       - REDPANDA_BOOTSTRAP_SERVERS=redpanda:9092
@@ -208,6 +210,7 @@ services:
       - CLICKHOUSE_HOST=clickhouse
       - CLICKHOUSE_PORT=8123
       - CLICKHOUSE_USER=logforge
+      - THREAT_INTEL_MATCHING=dictionary  # docs/threat-intel.md#matching-at-ingest
       - CLICKHOUSE_PASSWORD=logforge123
       - CLICKHOUSE_DATABASE=logforge
       - REDPANDA_BOOTSTRAP_SERVERS=redpanda:9092
