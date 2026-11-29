@@ -24,11 +24,36 @@ and the connector's events are mapped and detected on.
 | `gcp` | Google Cloud Audit Logs (Admin Activity, Data Access, Policy Denied) | `gcp_audit` | 1 | 5 | 2 | 1 |
 | `windows` | Windows Security log and Sysmon (NXLog or Winlogbeat JSON) | `windows` | 1 | 5 | 2 | 1 |
 | `kubernetes` | Kubernetes audit log and CRI container logs | `k8s-audit`, `k8s-containers` | 2 | 5 | 2 | 1 |
+| `overview` | Every source above, through the OCSF fields: sign-ins, cloud and SaaS API activity, account and group changes, processes and network ([overview packs](#overview-packs)) | (none of its own) | 0 | 0 | 3 | 4 |
 
 Every rule carries an ATT&CK technique and passes its fixtures. Alert
 templates (scheduled searches with an alert) are installed **disabled**:
 enable them and add a notification channel once you know the thresholds suit
 you.
+
+### Overview packs
+
+A pack with `kind: overview` in its `pack.yml` has dashboards and searches,
+but no pipelines or samples. It shows the data that the source packs map,
+through `ocsf.*` fields only. The `overview` pack's **Sign-ins across
+sources** dashboard counts sign-ins from sshd, Windows, Okta, Google
+Workspace, Entra ID and Microsoft 365 in the same panels. Its tables list
+the users and addresses that fail in several of them.
+
+![Sign-ins across sources](images/overview-sign-ins.png)
+
+Pack CI runs an overview pack's panels on every source pack's parsed
+samples, and every panel must show data. `tests/test_pack_ci_live.py` also
+checks how far the dashboards reach. Sign-ins arrive from 5 or more sources
+and failed sign-ins from 4 or more. API calls arrive from 5 sources (AWS,
+Google Cloud, Microsoft 365, GitHub and Kubernetes) and failed calls from 3;
+the GitHub and Microsoft 365 samples have no failures. Building it showed
+that AWS CloudTrail and Kubernetes didn't set `status_id`, and that only
+Google Cloud set `cloud.provider`. Both are fixed (aws 1.0.2,
+kubernetes 1.0.1), and `api.operation`, `api.service.name`, `cloud.provider`
+and `group.name` are now schema fields.
+
+The screenshot shows the packs' sample events, written to the demo tenant.
 
 ## Installing, upgrading and removing
 

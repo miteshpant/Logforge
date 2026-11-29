@@ -57,6 +57,10 @@ is checked against it in CI.
 | `http_request.url.url_string` | url_t | `attrs.url` | `url.full` | Full URL. |
 | `http_request.user_agent` | string_t | `attrs.user_agent`, `attrs.http_user_agent` | `user_agent.original` | User agent. |
 | `http_response.code` | integer_t | `attrs.status_code`, `attrs.response`, `status` (nonzero_int) | `http.response.status_code` | HTTP status code. |
+| `api.operation` | string_t | set by the source's pipeline | `rpc.method` | The API call, e.g. ConsoleLogin, SetIamPolicy, MailItemsAccessed, create (Kubernetes verb). |
+| `api.service.name` | string_t | set by the source's pipeline | `rpc.service` | The service called, e.g. iam.amazonaws.com, storage.googleapis.com, Exchange. |
+| `cloud.provider` | string_t | set by the source's pipeline | `cloud.provider` | The cloud, e.g. AWS, GCP. |
+| `group.name` | string_t | `attrs.group`, `attrs.group_name` | — | The group in a group membership change. |
 | `process.name` | string_t | `attrs.process_name`, `attrs.Image` | `process.executable.name` | Process name or image. |
 | `process.cmd_line` | string_t | `attrs.command_line`, `attrs.CommandLine` | `process.command_line` | Command line. |
 | `process.pid` | integer_t | `attrs.process_id`, `attrs.pid` (int) | `process.pid` | Process id. |

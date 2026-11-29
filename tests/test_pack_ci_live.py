@@ -61,7 +61,10 @@ def test_pack_queries_run_on_its_samples(ch, pack):
     report = pack_ci.check_pack(pack, now=NOW)
     assert report.ok, report.failures
     rows = []
-    for events in report.events.values():
+    # An overview pack shows the source packs' data: every source pack's samples, and every panel must show data.
+    sources = [pack_ci.check_pack(p, now=NOW) for p in CATALOGUE if p.kind == "source"] \
+        if pack.kind == "overview" else [report]
+    for events in (e for r in sources for e in r.events.values()):
         for i, event in enumerate(events):
             rows.append(row(event, NOW - timedelta(minutes=50) + timedelta(seconds=i * 10 % 2400), tenant))
     client.insert(table, rows, column_names=COLUMNS)
@@ -86,7 +89,36 @@ def test_pack_queries_run_on_its_samples(ch, pack):
             for panel in dashboard["panels"]:
                 result = run(panel["query"], values)
                 shaped = dq.shape(panel["type"], result)
-                shown += bool(result["rows"]) and shaped.get("value", 1) is not None
+                has_data = bool(result["rows"]) and shaped.get("value", 1) is not None
+                shown += has_data
+                if pack.kind == "overview":
+                    assert has_data, f"{dashboard['name']} / {panel['name']}: no data from the source packs"
             assert shown, f"{dashboard['name']}: no panel shows data from the samples"
     finally:
         client.command("ALTER TABLE lookup_rows_mt DELETE WHERE tenant_id = %(t)s", {"t": tenant})
+
+
+def test_the_overview_spans_the_sources(ch):
+    """The cross-source dashboards (packages/packs/overview) see sign-ins and API calls from each source pack
+    that sends them, through the ocsf.* fields alone."""
+    client, table = ch
+    tenant = "pack-ci-overview-span"
+    rows = []
+    for source in (p for p in CATALOGUE if p.kind == "source"):
+        report = pack_ci.check_pack(source, now=NOW)
+        for events in report.events.values():
+            for i, event in enumerate(events):
+                rows.append(row(event, NOW - timedelta(minutes=50) + timedelta(seconds=i * 10 % 2400), tenant))
+    client.insert(table, rows, column_names=COLUMNS)
+
+    def services(query):
+        compiled = lp.compile_pipeline(query, customer_id=tenant, start=NOW - timedelta(hours=1), end=NOW,
+                                       table=table)
+        return {r["service"] for r in lp.execute(client, compiled)["rows"]}
+
+    sign_ins = services('| where ocsf.class_uid = 3002 | stats count() by service')
+    failed = services('| where ocsf.class_uid = 3002 and ocsf.status_id = 2 | stats count() by service')
+    api = services('| where ocsf.class_uid = 6003 | stats count() by service')
+    api_failed = services('| where ocsf.class_uid = 6003 and ocsf.status_id = 2 | stats count() by service')
+    assert len(sign_ins) >= 5 and len(failed) >= 4, (sign_ins, failed)
+    assert len(api) >= 5 and len(api_failed) >= 3, (api, api_failed)  # the GitHub and M365 samples have no failures

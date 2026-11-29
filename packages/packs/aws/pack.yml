@@ -1,6 +1,6 @@
 id: aws
 name: AWS CloudTrail and VPC Flow Logs
-version: 1.0.1
+version: 1.0.2
 description: >
   CloudTrail management events (one JSON record per line) mapped to OCSF API
   Activity, and VPC Flow Logs (version 2, space-separated) mapped to OCSF

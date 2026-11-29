@@ -12,6 +12,8 @@ export interface PackSummary {
   version: string
   description: string
   sources: PackSource[]
+  /** 'overview': dashboards across the source packs' data (ocsf.* fields), no pipelines of its own. */
+  kind?: 'source' | 'overview'
   contents: Record<string, number>
   installed_version: string | null
   update_available: boolean

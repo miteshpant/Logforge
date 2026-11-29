@@ -168,6 +168,26 @@ fields:
     description: HTTP status code.
 
   # -- process and file -----------------------------------------------------------
+  - ocsf: api.operation
+    type: string_t
+    set_by: source mapping
+    otel: rpc.method
+    description: The API call, e.g. ConsoleLogin, SetIamPolicy, MailItemsAccessed, create (Kubernetes verb).
+  - ocsf: api.service.name
+    type: string_t
+    set_by: source mapping
+    otel: rpc.service
+    description: The service called, e.g. iam.amazonaws.com, storage.googleapis.com, Exchange.
+  - ocsf: cloud.provider
+    type: string_t
+    set_by: source mapping
+    otel: cloud.provider
+    description: The cloud, e.g. AWS, GCP.
+  - ocsf: group.name
+    type: string_t
+    from: [attrs.group, attrs.group_name]
+    otel: null
+    description: The group in a group membership change.
   - ocsf: process.name
     type: string_t
     from: [attrs.process_name, attrs.Image]

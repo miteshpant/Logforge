@@ -54,7 +54,8 @@ export default function PacksPage() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="text-white font-medium">{p.name}</div>
-                    <div className="text-xs text-slate-500 font-mono">{p.id} · v{p.version}</div>
+                    <div className="text-xs text-slate-500 font-mono">{p.id} · v{p.version}{p.kind === 'overview' &&
+                      <span className="ml-2 font-sans text-sky-300" data-testid="pack-kind">all sources</span>}</div>
                   </div>
                   <span data-testid="pack-status" className={`shrink-0 text-xs px-2 py-0.5 rounded-full border ${STATUS_CLASSES[status.tone]}`}>{status.label}</span>
                 </div>

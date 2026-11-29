@@ -67,6 +67,9 @@ def test_no_shipped_pack_is_broken():
 def test_every_shipped_pack_passes(pack):
     r = pack_ci.check_pack(pack)
     assert r.ok, r.failures
+    if pack.kind == "overview":  # dashboards on the source packs' data (tests/test_pack_ci_live.py)
+        assert pack.dashboards and not pack.pipelines and not pack.samples
+        return
     assert pack.samples and pack.dashboards and pack.rules and pack.pipelines, "a pack needs all four"
     assert any(s.rules for s in pack.samples), "a sample should show a rule firing"
 
@@ -77,6 +80,8 @@ def test_every_shipped_pack_lands_in_ocsf(pack):
     class with at least 95% of the class's fields (config/schema/ocsf_classes.yml),
     measured on the pack's sample data. Samples marked `ocsf: false` (plain
     application lines) are left out."""
+    if pack.kind == "overview":
+        pytest.skip("an overview pack has no events of its own")
     r = pack_ci.check_pack(pack)
     c = pack_ci.ocsf_conformance(r, [s.file for s in pack.samples if not s.ocsf])
     assert c["unclassified"] == [], f"events without an OCSF class: {c['unclassified']}"

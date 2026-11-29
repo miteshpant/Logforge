@@ -1,0 +1,3 @@
+name: Failed and denied API calls on every platform
+description: Each failed or denied cloud and SaaS API call, newest first.
+query: '| where ocsf.class_uid = 6003 and ocsf.status_id = 2 | fields ts, service, ocsf.actor.user.name, ocsf.src_endpoint.ip, ocsf.api.operation, ocsf.status | sort -ts'
