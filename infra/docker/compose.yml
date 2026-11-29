@@ -334,10 +334,9 @@ services:
     networks:
       - logforge-network
 
-  # Kafka receiver (enterprise plan 2.1, docs/kafka-receiver.md). Off until it
-  # has an ingest key and topics: `LOGFORGE_INGEST_KEY=lf_...
-  # LOGFORGE_KAFKA_TOPICS=app-logs docker compose --profile kafka up -d
-  # kafka-receiver`. Defaults to this stack's Redpanda; point
+  # Kafka receiver (enterprise plan 2.1). Off until it has an ingest key
+  # (Settings -> API keys, logs:write) and topics; docs/kafka-receiver.md has
+  # the command. Defaults to this stack's Redpanda; point
   # LOGFORGE_KAFKA_BROKERS at your own cluster.
   kafka-receiver:
     image: logforge/api:local

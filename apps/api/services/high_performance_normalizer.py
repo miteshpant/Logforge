@@ -62,7 +62,7 @@ class BloomFilter:
         hashes = []
         for i in range(self.hash_count):
             # Use different seeds for each hash
-            h = hashlib.md5(f"{item}:{i}".encode()).hexdigest()
+            h = hashlib.md5(f"{item}:{i}".encode(), usedforsecurity=False).hexdigest()
             hashes.append(int(h, 16) % self.size)
         return hashes
 
@@ -216,7 +216,7 @@ class SchemaRegistry:
         # Sort for consistency, join with separator, hash
         sorted_names = sorted(field_names)
         content = "|".join(sorted_names)
-        return hashlib.md5(content.encode()).hexdigest()[:16]
+        return hashlib.md5(content.encode(), usedforsecurity=False).hexdigest()[:16]
 
     def _store_schema(self, customer_id: str, schema_key: str, schema: NormalizationSchema) -> None:
         """Store schema with LRU eviction per customer"""

@@ -43,7 +43,7 @@ def cache_key(*args, **kwargs) -> str:
         key_parts.append("scope=" + ",".join(scope.services))
     key_parts.extend(f"{k}={v}" for k, v in sorted(kwargs.items()))
     key_string = ":".join(key_parts)
-    return hashlib.md5(key_string.encode()).hexdigest()
+    return hashlib.md5(key_string.encode(), usedforsecurity=False).hexdigest()
 
 
 def cached(
