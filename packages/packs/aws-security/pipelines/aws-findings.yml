@@ -1,0 +1,67 @@
+# GuardDuty findings and Security Hub findings (ASFF), as EventBridge
+# delivers them: one event per line, or per SQS message through the S3/SQS
+# connector (which turns each Security Hub event into one per finding).
+name: aws-findings
+description: AWS GuardDuty and Security Hub findings
+routing: {services: [aws_findings, guardduty, securityhub]}
+processors:
+  - json: {field: msg, target: attrs.eb}
+  - date: {field: attrs.eb.time, formats: [ISO8601]}
+    ignore_failure: true
+  - if: "attrs.eb.source == 'aws.guardduty'"
+    script:
+      source: |
+        attrs.product = 'GuardDuty'
+        attrs.finding_id = attrs.eb.detail.id
+        attrs.finding_type = attrs.eb.detail.type
+        attrs.finding_title = attrs.eb.detail.title
+        attrs.severity_score = float(attrs.eb.detail.severity)
+        attrs.severity_label = 'critical' if attrs.severity_score >= 9 else ('high' if attrs.severity_score >= 7 else ('medium' if attrs.severity_score >= 4 else 'low'))
+        attrs.account = attrs.eb.detail.accountId
+        attrs.region = attrs.eb.detail.region
+        attrs.resource_type = attrs.eb.detail.resource.resourceType
+        attrs.resource_id = field('attrs.eb.detail.resource.instanceDetails.instanceId') or field('attrs.eb.detail.resource.accessKeyDetails.accessKeyId')
+        attrs.action_type = field('attrs.eb.detail.service.action.actionType')
+        attrs.api = field('attrs.eb.detail.service.action.awsApiCallAction.api')
+        user_id = field('attrs.eb.detail.resource.accessKeyDetails.userName') or ''
+        src_ip = field('attrs.eb.detail.service.action.networkConnectionAction.remoteIpDetails.ipAddressV4') or field('attrs.eb.detail.service.action.awsApiCallAction.remoteIpDetails.ipAddressV4') or field('attrs.eb.detail.service.action.portProbeAction.portProbeDetails.0.remoteIpDetails.ipAddressV4') or ''
+        host = field('attrs.eb.detail.resource.instanceDetails.instanceId') or attrs.account
+  - if: "attrs.eb.source == 'aws.securityhub'"
+    script:
+      source: |
+        attrs.finding_id = field('attrs.eb.detail.findings.0.Id')
+        attrs.product = field('attrs.eb.detail.findings.0.ProductName')
+        attrs.finding_type = field('attrs.eb.detail.findings.0.Types.0')
+        attrs.finding_title = field('attrs.eb.detail.findings.0.Title')
+        attrs.generator = field('attrs.eb.detail.findings.0.GeneratorId')
+        attrs.severity_label = lower(field('attrs.eb.detail.findings.0.Severity.Label'))
+        attrs.severity_score = float(field('attrs.eb.detail.findings.0.Severity.Normalized')) / 10
+        attrs.compliance_status = field('attrs.eb.detail.findings.0.Compliance.Status')
+        attrs.workflow_status = field('attrs.eb.detail.findings.0.Workflow.Status')
+        attrs.account = field('attrs.eb.detail.findings.0.AwsAccountId')
+        attrs.region = field('attrs.eb.detail.findings.0.Region')
+        attrs.resource_type = field('attrs.eb.detail.findings.0.Resources.0.Type')
+        attrs.resource_id = field('attrs.eb.detail.findings.0.Resources.0.Id')
+        host = attrs.account
+  - script:
+      source: |
+        level = 'error' if attrs.severity_label in ['high', 'critical'] else ('warn' if attrs.severity_label == 'medium' else 'info')
+        msg = attrs.product + ' ' + attrs.severity_label + ': ' + attrs.finding_title + ' (' + attrs.finding_type + ')'
+        service = 'aws_findings'
+        attrs.ocsf.class_uid = 2004
+        attrs.ocsf.class_name = 'Detection Finding'
+        attrs.ocsf.category_uid = 2
+        attrs.ocsf.activity_id = 1
+        attrs.ocsf.finding_info.uid = attrs.finding_id
+        attrs.ocsf.finding_info.title = attrs.finding_title
+        attrs.ocsf.finding_info.types = attrs.finding_type
+        attrs.ocsf.severity_id = 5 if attrs.severity_label == 'critical' else (4 if attrs.severity_label == 'high' else (3 if attrs.severity_label == 'medium' else (2 if attrs.severity_label == 'low' else 1)))
+        attrs.ocsf.cloud.provider = 'AWS'
+        attrs.ocsf.cloud.account.uid = attrs.account
+        attrs.ocsf.cloud.region = attrs.region
+        attrs.ocsf.resources.type = attrs.resource_type
+        attrs.ocsf.resources.name = attrs.resource_id
+        attrs.ocsf.src_endpoint.ip = src_ip if src_ip else None
+        attrs.ocsf.actor.user.name = user_id if user_id else None
+  - remove: {field: attrs.eb, ignore_missing: true}
+  - compact: {field: attrs}

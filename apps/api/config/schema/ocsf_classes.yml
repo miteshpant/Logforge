@@ -21,6 +21,9 @@ classes:
   1008:
     name: Event Log Activity
     fields: [time, actor.user.name, device.hostname]
+  2004:
+    name: Detection Finding
+    fields: [time, finding_info.uid, finding_info.title, severity_id]
   3001:
     name: Account Change
     fields: [time, actor.user.name, user.name, status, activity_name]

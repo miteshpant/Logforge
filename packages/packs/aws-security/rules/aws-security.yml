@@ -1,0 +1,87 @@
+title: GuardDuty high or critical finding
+id: aws-security-guardduty-high
+status: stable
+description: GuardDuty raised a finding of high or critical severity (7.0 and above).
+author: Logforge
+tags: [attack.initial_access, attack.t1078.004]
+logsource: {product: aws, service: guardduty}
+detection:
+  selection:
+    service: aws_findings
+    product: GuardDuty
+    severity_label: [high, critical]
+  condition: selection
+fixtures:
+  true_positive: {service: aws_findings, product: GuardDuty, severity_label: high, finding_type: "CryptoCurrency:EC2/BitcoinTool.B!DNS"}
+  true_negative: {service: aws_findings, product: GuardDuty, severity_label: low, finding_type: "Recon:EC2/PortProbeUnprotectedPort"}
+level: high
+---
+title: Instance credentials used outside AWS
+id: aws-security-credential-exfiltration
+status: stable
+description: GuardDuty saw an EC2 instance role's temporary credentials used from outside AWS or from another account, the usual sign they were stolen from the instance.
+author: Logforge
+tags: [attack.credential_access, attack.t1552.005]
+logsource: {product: aws, service: guardduty}
+detection:
+  selection:
+    service: aws_findings
+    finding_type|startswith: "UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration"
+  condition: selection
+fixtures:
+  true_positive: {service: aws_findings, finding_type: "UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.OutsideAWS"}
+  true_negative: {service: aws_findings, finding_type: "UnauthorizedAccess:IAMUser/ConsoleLoginSuccess.B"}
+level: critical
+---
+title: Cryptocurrency mining on an instance
+id: aws-security-crypto-mining
+status: stable
+description: GuardDuty saw an instance talk to cryptocurrency mining pools or domains.
+author: Logforge
+tags: [attack.impact, attack.t1496]
+logsource: {product: aws, service: guardduty}
+detection:
+  selection:
+    service: aws_findings
+    finding_type|startswith: "CryptoCurrency:"
+  condition: selection
+fixtures:
+  true_positive: {service: aws_findings, finding_type: "CryptoCurrency:EC2/BitcoinTool.B!DNS"}
+  true_negative: {service: aws_findings, finding_type: "Trojan:EC2/DNSDataExfiltration"}
+level: high
+---
+title: Root credentials used
+id: aws-security-root-credential-usage
+status: stable
+description: GuardDuty saw the account's root user call an API. Day-to-day work should never need root.
+author: Logforge
+tags: [attack.privilege_escalation, attack.t1078.004]
+logsource: {product: aws, service: guardduty}
+detection:
+  selection:
+    service: aws_findings
+    finding_type: "Policy:IAMUser/RootCredentialUsage"
+  condition: selection
+fixtures:
+  true_positive: {service: aws_findings, finding_type: "Policy:IAMUser/RootCredentialUsage"}
+  true_negative: {service: aws_findings, finding_type: "Policy:S3/BucketBlockPublicAccessDisabled"}
+level: medium
+---
+title: Critical Security Hub control failed
+id: aws-security-critical-control-failed
+status: stable
+description: A Security Hub control of critical severity failed (for example an S3 bucket open to public reads).
+author: Logforge
+tags: [attack.collection, attack.t1530]
+logsource: {product: aws, service: securityhub}
+detection:
+  selection:
+    service: aws_findings
+    product: Security Hub
+    compliance_status: FAILED
+    severity_label: critical
+  condition: selection
+fixtures:
+  true_positive: {service: aws_findings, product: Security Hub, compliance_status: FAILED, severity_label: critical}
+  true_negative: {service: aws_findings, product: Security Hub, compliance_status: PASSED, severity_label: critical}
+level: critical

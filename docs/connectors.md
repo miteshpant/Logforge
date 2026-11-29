@@ -64,6 +64,13 @@ per line. Events go to the pack's service (`cloudtrail`, `vpcflow`) unless
 **Service** says otherwise, with `attrs.s3_bucket` and `attrs.s3_key`. An
 object over 256 MB, or that isn't valid gzip, is skipped and reported as an
 error event under service `logforge-connectors`, so the queue keeps moving.
+
+**GuardDuty and Security Hub findings** come through the same connector. An
+EventBridge rule that matches `source: aws.guardduty` or `aws.securityhub`
+can send the findings to the queue, directly or through SNS. Each finding is
+then an event (service `aws_findings`) rather than an object to read; a
+Security Hub event that carries several findings becomes one event per
+finding. The `aws-security` pack maps them.
 Notifications for other events (deletes, `s3:TestEvent`) are deleted.
 Both the queue URL and any custom endpoint pass the SSRF guard.
 

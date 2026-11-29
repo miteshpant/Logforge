@@ -4,7 +4,9 @@ Objects in S3, announced on an SQS queue (enterprise plan 2.1 receivers,
 or text files, as soon as they are written instead of by listing the bucket.
 
 The bucket sends "object created" notifications to the queue directly, through
-SNS, or through EventBridge; all three are understood. Each fetch receives up
+SNS, or through EventBridge; all three are understood. GuardDuty and Security
+Hub findings an EventBridge rule sends to the queue are events themselves
+(service aws_findings, one per finding; the aws-security pack maps them). Each fetch receives up
 to ten messages, reads the objects they name (gzip or plain), and returns their
 events. The messages are deleted only once the broker holds the events (the
 page's `ack`); until then they stay hidden for VISIBILITY seconds and then come
@@ -68,6 +70,29 @@ def objects_in(body: str) -> Tuple[List[Tuple[str, str]], bool]:
         if bucket and key:
             found.append((bucket, unquote_plus(key)))  # S3 notifications URL-encode keys
     return found, False
+
+
+# EventBridge events that are the data themselves (not an S3 object to fetch), by source.
+INLINE_SOURCES = {"aws.guardduty": "aws_findings", "aws.securityhub": "aws_findings"}
+
+
+def inline_events(body: str) -> List[Dict[str, Any]]:
+    """GuardDuty and Security Hub findings an EventBridge rule sends to the queue (directly or through SNS):
+    one event per finding (a Security Hub event can carry several)."""
+    try:
+        doc = json.loads(body)
+    except ValueError:
+        return []
+    if isinstance(doc, dict) and doc.get("Type") == "Notification" and isinstance(doc.get("Message"), str):
+        return inline_events(doc["Message"])
+    if not isinstance(doc, dict) or doc.get("source") not in INLINE_SOURCES or not isinstance(doc.get("detail"), dict):
+        return []
+    service = INLINE_SOURCES[doc["source"]]
+    findings = doc["detail"].get("findings")
+    parts = [dict(doc, detail=dict(doc["detail"], findings=[f])) for f in findings if isinstance(f, dict)] \
+        if isinstance(findings, list) else [doc]
+    return [{"ts": doc.get("time"), "service": service, "host": str(doc.get("account") or "aws"),
+             "level": "info", "msg": json.dumps(part, separators=(",", ":")), "attrs": {}} for part in parts]
 
 
 def _lines(data: bytes) -> Iterator[str]:
@@ -144,6 +169,7 @@ class S3Sqs(Connector):
             events: List[Dict[str, Any]] = []
             done: List[str] = []
             for message in got:
+                events += inline_events(message.get("Body") or "")
                 found, _test = objects_in(message.get("Body") or "")
                 for bucket, key in found:
                     if pattern and not pattern.search(key):

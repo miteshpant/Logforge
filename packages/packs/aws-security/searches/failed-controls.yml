@@ -1,0 +1,3 @@
+name: Failed Security Hub controls by resource
+description: Controls that failed, per resource, with their severity.
+query: '| where service = "aws_findings" and attrs.compliance_status = "FAILED" | stats count() as findings, max(attrs.severity_score) as worst by attrs.resource_id, attrs.finding_title | sort -worst'

@@ -250,3 +250,27 @@ def test_reads_real_objects_from_minio():
         for obj in s3.list_objects_v2(Bucket=bucket).get("Contents") or []:
             s3.delete_object(Bucket=bucket, Key=obj["Key"])
         s3.delete_bucket(Bucket=bucket)
+
+
+def test_guardduty_and_security_hub_findings_arrive_on_the_queue_themselves():
+    """EventBridge rules for aws.guardduty and aws.securityhub send the findings, not S3 objects: they are
+    events (service aws_findings), one per Security Hub finding, directly or through SNS."""
+    from connectors.aws_sqs import inline_events
+
+    gd = json.dumps({"source": "aws.guardduty", "detail-type": "GuardDuty Finding", "account": "111122223333",
+                     "time": "2026-11-28T11:00:00Z", "detail": {"id": "f1", "type": "Recon:EC2/PortProbeUnprotectedPort"}})
+    sh = json.dumps({"source": "aws.securityhub", "detail-type": "Security Hub Findings - Imported",
+                     "time": "2026-11-28T11:01:00Z", "account": "111122223333",
+                     "detail": {"findings": [{"Id": "a"}, {"Id": "b"}]}})
+    [one] = inline_events(gd)
+    assert (one["service"], one["ts"], one["host"]) == ("aws_findings", "2026-11-28T11:00:00Z", "111122223333")
+    assert json.loads(one["msg"])["detail"]["id"] == "f1"
+    assert [json.loads(e["msg"])["detail"]["findings"][0]["Id"] for e in inline_events(via_sns(sh))] == ["a", "b"]
+    assert inline_events(s3_event("b", "k")) == [] and inline_events(via_eventbridge("b", "k")) == []
+    assert inline_events("not json") == []
+
+    sqs = FakeSqs([gd, s3_event("app", "events/a.jsonl")])
+    page = run(connector(sqs, FakeS3({("app", "events/a.jsonl"): b'{"event": "x"}\n'})).fetch(ctx({"service": ""}), {}))
+    assert sorted(e["service"] for e in page.events) == ["aws_findings", "s3"]
+    run(page.ack())
+    assert sqs.deleted == ["h0", "h1"]

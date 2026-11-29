@@ -60,6 +60,13 @@ is checked against it in CI.
 | `api.operation` | string_t | set by the source's pipeline | `rpc.method` | The API call, e.g. ConsoleLogin, SetIamPolicy, MailItemsAccessed, create (Kubernetes verb). |
 | `api.service.name` | string_t | set by the source's pipeline | `rpc.service` | The service called, e.g. iam.amazonaws.com, storage.googleapis.com, Exchange. |
 | `cloud.provider` | string_t | set by the source's pipeline | `cloud.provider` | The cloud, e.g. AWS, GCP. |
+| `finding_info.uid` | string_t | set by the source's pipeline | `finding.uid` | The finding's id in the product that raised it. |
+| `finding_info.title` | string_t | set by the source's pipeline | `finding.title` | The finding's title. |
+| `finding_info.types` | string_t | set by the source's pipeline | `finding.type` | The finding's type, e.g. a GuardDuty type or an ASFF type. |
+| `cloud.account.uid` | string_t | set by the source's pipeline | `cloud.account.id` | The cloud account, e.g. an AWS account id. |
+| `cloud.region` | string_t | set by the source's pipeline | `cloud.region` | The cloud region. |
+| `resources.type` | string_t | set by the source's pipeline | — | The type of the resource acted on, e.g. AwsS3Bucket, pods. |
+| `resources.name` | string_t | set by the source's pipeline | — | The resource acted on. |
 | `group.name` | string_t | `attrs.group`, `attrs.group_name` | — | The group in a group membership change. |
 | `process.name` | string_t | `attrs.process_name`, `attrs.Image` | `process.executable.name` | Process name or image. |
 | `process.cmd_line` | string_t | `attrs.command_line`, `attrs.CommandLine` | `process.command_line` | Command line. |
@@ -210,6 +217,7 @@ left out.
 | 1001 File System Activity | time, actor.user.name, process.name, device.hostname |
 | 1007 Process Activity | time, actor.user.name, process.name, device.hostname |
 | 1008 Event Log Activity | time, actor.user.name, device.hostname |
+| 2004 Detection Finding | time, finding_info.uid, finding_info.title, severity_id |
 | 3001 Account Change | time, actor.user.name, user.name, status, activity_name |
 | 3002 Authentication | time, user.name (who signed in), status, status_id, activity_id (1 Logon, 2 Logoff), src_endpoint.ip |
 | 3006 Group Management | time, actor.user.name, user.name, activity_name |

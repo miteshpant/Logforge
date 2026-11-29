@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "apps", "api"))
 
 import pack_ci  # noqa: E402
 from connectors.aws import CloudTrail  # noqa: E402
+from connectors.aws_sqs import inline_events  # noqa: E402
 from connectors.identity import EntraId, GoogleWorkspace  # noqa: E402
 from connectors.gcp import PubSub  # noqa: E402
 from connectors.m365 import Microsoft365  # noqa: E402
@@ -57,9 +58,16 @@ def via_pubsub(raw):
     return PubSub.event({"data": base64.b64encode(json.dumps(raw).encode()).decode(), "messageId": "1"}, "audit")
 
 
+def via_eventbridge(raw):
+    """A finding an EventBridge rule sent to the S3/SQS connector's queue."""
+    events = inline_events(json.dumps(raw))
+    assert len(events) == 1
+    return events[0]
+
+
 CONVERT = {"okta": via_okta, "gworkspace": via_google, "cloudtrail": via_cloudtrail, "aws-cloudtrail": via_cloudtrail,
            "entra_id": via_entra, "github": via_github,
-           "m365": via_m365, "gcp_audit": via_pubsub}
+           "m365": via_m365, "gcp_audit": via_pubsub, "aws_findings": via_eventbridge}
 
 
 def run_with_connector_events(pack_id, monkeypatch):
@@ -70,7 +78,8 @@ def run_with_connector_events(pack_id, monkeypatch):
         if convert is None:  # a source with no connector (e.g. VPC flow): as shipped
             return original(line, service, now)
         event = convert(json.loads(line))
-        assert event["service"] in ("okta", "gworkspace", "cloudtrail", "entra_id", "github", "m365", "gcp_audit")
+        assert event["service"] in ("okta", "gworkspace", "cloudtrail", "entra_id", "github", "m365", "gcp_audit",
+                                    "aws_findings")
         return {**event, "ts": event.get("ts") or now.isoformat(), "attrs": dict(event.get("attrs") or {})}
 
     original = pack_ci.sample_event
@@ -78,7 +87,7 @@ def run_with_connector_events(pack_id, monkeypatch):
     return pack, pack_ci.check_pack(pack, NOW)
 
 
-@pytest.mark.parametrize("pack_id", ["identity", "aws", "entra", "github", "m365", "gcp"])
+@pytest.mark.parametrize("pack_id", ["identity", "aws", "entra", "github", "m365", "gcp", "aws-security"])
 def test_the_pack_handles_what_the_connector_pulls(pack_id, monkeypatch):
     pack, report = run_with_connector_events(pack_id, monkeypatch)
     covered = [s for s in pack.samples if s.service in CONVERT]

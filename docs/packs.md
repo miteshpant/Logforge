@@ -9,7 +9,7 @@ checked in CI on every change.
 ## The catalogue
 
 The [pull connectors](connectors.md) for Okta, Google Workspace, Entra ID,
-Microsoft 365, GitHub, CloudTrail and Google Cloud Pub/Sub (audit logs) send exactly what these packs take: install the pack
+Microsoft 365, GitHub, CloudTrail, Google Cloud Pub/Sub (audit logs) and S3 via SQS (GuardDuty and Security Hub findings) send exactly what these packs take: install the pack
 and the connector's events are mapped and detected on.
 
 | Pack | Covers | Send logs with service | Pipelines | Rules | Searches | Dashboards |
@@ -24,6 +24,7 @@ and the connector's events are mapped and detected on.
 | `gcp` | Google Cloud Audit Logs (Admin Activity, Data Access, Policy Denied) | `gcp_audit` | 1 | 5 | 2 | 1 |
 | `windows` | Windows Security log and Sysmon (NXLog or Winlogbeat JSON) | `windows` | 1 | 5 | 2 | 1 |
 | `kubernetes` | Kubernetes audit log and CRI container logs | `k8s-audit`, `k8s-containers` | 2 | 5 | 2 | 1 |
+| `aws-security` | AWS GuardDuty findings and Security Hub findings (ASFF: also Inspector, Macie, Access Analyzer and partners) | `aws_findings` | 1 | 5 | 2 | 1 |
 | `overview` | Every source above, through the OCSF fields: sign-ins, cloud and SaaS API activity, account and group changes, processes and network ([overview packs](#overview-packs)) | (none of its own) | 0 | 0 | 3 | 4 |
 
 Every rule carries an ATT&CK technique and passes its fixtures. Alert
