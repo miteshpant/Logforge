@@ -1,0 +1,72 @@
+title: Shell in a container (Falco)
+id: falco-shell-in-container
+status: stable
+description: Falco saw an interactive shell start inside a container; production containers rarely need one.
+author: Logforge
+tags: [attack.execution, attack.t1609]
+logsource: {product: falco}
+detection:
+  selection:
+    service: falco
+    falco_rule: [Terminal shell in container, Run shell untrusted]
+  condition: selection
+fixtures:
+  true_positive: {service: falco, falco_rule: Terminal shell in container}
+  true_negative: {service: falco, falco_rule: Unexpected outbound connection destination}
+level: medium
+---
+title: Sensitive file read (Falco)
+id: falco-sensitive-file-read
+status: stable
+description: A program outside the trusted list read /etc/shadow or another credential file.
+author: Logforge
+tags: [attack.credential_access, attack.t1003.008]
+logsource: {product: falco}
+detection:
+  selection:
+    service: falco
+    falco_rule: [Read sensitive file untrusted, Read sensitive file trusted after startup]
+  condition: selection
+fixtures:
+  true_positive: {service: falco, falco_rule: Read sensitive file untrusted, file_path: /etc/shadow}
+  true_negative: {service: falco, falco_rule: Terminal shell in container}
+level: high
+---
+title: Falco critical alert
+id: falco-critical
+status: stable
+description: Falco raised an alert at Critical, Alert or Emergency priority.
+author: Logforge
+tags: [attack.execution, attack.t1610]
+logsource: {product: falco}
+detection:
+  selection:
+    service: falco
+    priority: [Critical, Alert, Emergency]
+  condition: selection
+fixtures:
+  true_positive: {service: falco, priority: Critical}
+  true_negative: {service: falco, priority: Notice}
+level: critical
+---
+title: Container escape attempt (Falco)
+id: falco-container-escape
+status: stable
+description: nsenter, unshare or a write to the host's release_agent from inside a container, the usual ways out.
+author: Logforge
+tags: [attack.privilege_escalation, attack.t1611]
+logsource: {product: falco}
+detection:
+  selection:
+    service: falco
+    proc_name: [nsenter, unshare]
+  release_agent:
+    service: falco
+    file_path|endswith: release_agent
+  filter:
+    container_name: host
+  condition: (selection or release_agent) and not filter
+fixtures:
+  true_positive: {service: falco, proc_name: nsenter, container_name: api}
+  true_negative: {service: falco, proc_name: nsenter, container_name: host}
+level: critical

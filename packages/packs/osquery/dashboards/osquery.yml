@@ -1,0 +1,15 @@
+name: osquery
+description: Host changes osquery saw (osquery pack)
+panels:
+  - name: Hosts reporting
+    type: metric
+    query: '| where service = "osquery" | stats dc(host) as hosts'
+  - name: New processes
+    type: metric
+    query: '| where service = "osquery" and attrs.query = "processes" and attrs.action = "added" | stats count() as processes'
+  - name: Changes by query
+    type: line_chart
+    query: '| where service = "osquery" and attrs.action = "added" | timechart count() by attrs.query'
+  - name: Newest listening ports
+    type: table
+    query: '| where service = "osquery" and attrs.query = "listening_ports" and attrs.action = "added" | fields ts, host, attrs.port, attrs.address, attrs.pid | sort -ts | head 50'

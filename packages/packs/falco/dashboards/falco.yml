@@ -1,0 +1,18 @@
+name: Falco
+description: Runtime alerts from Falco (Falco pack)
+panels:
+  - name: Alerts
+    type: metric
+    query: '| where service = "falco" | stats count() as alerts'
+  - name: Critical
+    type: metric
+    query: '| where service = "falco" and level = "critical" | stats count() as critical'
+  - name: Alerts by priority
+    type: line_chart
+    query: '| where service = "falco" | timechart count() by attrs.priority'
+  - name: Top rules
+    type: bar_chart
+    query: '| where service = "falco" | top limit=10 attrs.falco_rule'
+  - name: Pods with alerts
+    type: table
+    query: '| where service = "falco" and isnotnull(attrs.k8s_pod) | stats count() as alerts by attrs.k8s_namespace, attrs.k8s_pod | sort -alerts'

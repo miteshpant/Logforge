@@ -2442,6 +2442,24 @@
             "title": "Events Sent",
             "type": "integer"
           },
+          "osquery_error": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Osquery Error",
+            "type": "string"
+          },
+          "osquery_hash": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Osquery Hash",
+            "type": "string"
+          },
+          "osquery_status": {
+            "default": "off",
+            "maxLength": 32,
+            "title": "Osquery Status",
+            "type": "string"
+          },
           "restarts": {
             "default": 0,
             "minimum": 0.0,
@@ -4030,6 +4048,29 @@
           "log_records"
         ],
         "title": "OTLPScopeLogs",
+        "type": "object"
+      },
+      "OsqueryBody": {
+        "properties": {
+          "config": {
+            "anyOf": [
+              {
+                "maxLength": 262144,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config"
+          },
+          "use_pack_default": {
+            "default": false,
+            "title": "Use Pack Default",
+            "type": "boolean"
+          }
+        },
+        "title": "OsqueryBody",
         "type": "object"
       },
       "OwnerRequest": {
@@ -20172,6 +20213,142 @@
           }
         },
         "summary": "Put Config",
+        "tags": [
+          "fleet"
+        ]
+      }
+    },
+    "/v1/fleet/configs/{group}/osquery": {
+      "delete": {
+        "description": "Stop osqueryd on the group's collectors.",
+        "operationId": "delete_osquery_v1_fleet_configs__group__osquery_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group",
+            "required": true,
+            "schema": {
+              "title": "Group",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Delete Osquery V1 Fleet Configs  Group  Osquery Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Osquery",
+        "tags": [
+          "fleet"
+        ]
+      },
+      "get": {
+        "operationId": "get_osquery_v1_fleet_configs__group__osquery_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group",
+            "required": true,
+            "schema": {
+              "title": "Group",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Osquery V1 Fleet Configs  Group  Osquery Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Osquery",
+        "tags": [
+          "fleet"
+        ]
+      },
+      "put": {
+        "description": "Run osqueryd on the group's collectors with this configuration (osquery's JSON format), or with the\nosquery pack's (use_pack_default). They check it with osqueryd --config_check before switching.",
+        "operationId": "put_osquery_v1_fleet_configs__group__osquery_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group",
+            "required": true,
+            "schema": {
+              "title": "Group",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OsqueryBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Osquery",
         "tags": [
           "fleet"
         ]

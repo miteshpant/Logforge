@@ -26,6 +26,9 @@ Rules marked SigmaHQ are [imported SigmaHQ rules](sigmahq.md), each proven on th
 | `gcp` | Google Cloud Audit Logs (Admin Activity, Data Access, Policy Denied) | `gcp_audit` | 1 | 5 + 6 SigmaHQ | 2 | 1 |
 | `windows` | Windows Security log and Sysmon (NXLog or Winlogbeat JSON) | `windows` | 1 | 5 + 1,489 SigmaHQ | 2 | 1 |
 | `kubernetes` | Kubernetes audit log and CRI container logs | `k8s-audit`, `k8s-containers` | 2 | 5 + 4 SigmaHQ | 2 | 1 |
+| `osquery` | osquery results log (differential and snapshot) | `osquery` | 1 | 6 | 1 | 1 |
+| `falco` | Falco JSON alerts (file, stdout, HTTP or Falcosidekick) | `falco` | 1 | 4 | 1 | 1 |
+| `tetragon` | Cilium Tetragon export: process and kernel probe events | `tetragon` | 1 | 4 | 1 | 1 |
 | `aws-security` | AWS GuardDuty findings and Security Hub findings (ASFF: also Inspector, Macie, Access Analyzer and partners) | `aws_findings` | 1 | 5 | 2 | 1 |
 | `azure` | Azure Activity Log (exported by Azure Monitor to an Event Hub, read by the [Kafka receiver](kafka-receiver.md)) | `azure_activity` | 1 | 5 + 20 SigmaHQ | 2 | 1 |
 | `crowdstrike` | CrowdStrike Falcon Data Replicator: process launches, network connections, logons (from the FDR bucket through S3 via SQS) | `crowdstrike_fdr` | 1 | 5 | 2 | 1 |

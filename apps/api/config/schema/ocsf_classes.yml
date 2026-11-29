@@ -15,6 +15,12 @@ classes:
   1001:
     name: File System Activity
     fields: [time, actor.user.name, process.name, device.hostname]
+  1002:
+    name: Kernel Extension Activity
+    fields: [time, device.hostname, driver.file.name]
+  1006:
+    name: Scheduled Job Activity
+    fields: [time, device.hostname, job.cmd_line]
   1007:
     name: Process Activity
     fields: [time, actor.user.name, process.name, device.hostname]

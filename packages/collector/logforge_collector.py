@@ -2,7 +2,8 @@
 """
 Logforge Collector supervisor (enterprise plan 2.1, docs/fleet.md).
 
-Runs Vector on a host and keeps it under Logforge's fleet management:
+Runs Vector on a host, and osqueryd when its group has an osquery configuration (enterprise plan
+Phase 8, docs/endpoint.md#osquery), and keeps them under Logforge's fleet management:
 enrolls once with an enrollment token, then every 30 seconds sends a
 heartbeat (versions, the configuration it runs, status, restarts) and
 applies the configuration its group is given. A new configuration is
@@ -64,9 +65,12 @@ def _post(url: str, body: Dict[str, Any], token: str, timeout: float = 20) -> Tu
 
 
 class Supervisor:
-    def __init__(self, state_dir: str = DEFAULT_STATE, vector: str = "vector", log=print):
+    def __init__(self, state_dir: str = DEFAULT_STATE, vector: str = "vector", log=print, osqueryd: str = "osqueryd"):
         self.dir = Path(state_dir)
         self.vector = vector
+        self.osqueryd = osqueryd
+        self.osq: Optional[subprocess.Popen] = None
+        self.osq_status, self.osq_error = "off", ""
         self.log = log
         self.child: Optional[subprocess.Popen] = None
         self.restarts = 0
@@ -179,6 +183,76 @@ class Supervisor:
         if time.monotonic() >= self.next_start:
             self.start(state)
 
+    # -- osquery ------------------------------------------------------------
+    @property
+    def osquery_dir(self) -> Path:
+        return self.dir / "osquery"
+
+    @property
+    def osquery_config(self) -> Path:
+        return self.osquery_dir / "osquery.conf"
+
+    def osquery_args(self, config: Path) -> List[str]:
+        d = self.osquery_dir
+        return [self.osqueryd, f"--config_path={config}", f"--database_path={d / 'db'}", f"--logger_path={d / 'log'}",
+                f"--pidfile={d / 'osqueryd.pid'}", "--logger_plugin=filesystem", "--disable_extensions=true",
+                f"--extensions_socket={d / 'osquery.em'}"]
+
+    def apply_osquery(self, config: Optional[str], config_hash: str, state: Dict[str, Any]) -> bool:
+        """Run osqueryd with the group's configuration (None: stop it). Checked with --config_check first;
+        a rejected one leaves the running one alone. Results: <state>/osquery/log/osqueryd.results.log."""
+        if config is None:
+            self.stop_osquery()
+            if self.osquery_config.exists():
+                self.osquery_config.unlink()
+            state["osquery_hash"], self.osq_status, self.osq_error = "", "off", ""
+            return True
+        (self.osquery_dir / "log").mkdir(parents=True, exist_ok=True)
+        candidate = self.osquery_dir / "osquery.conf.new"
+        candidate.write_text(config)
+        try:
+            out = subprocess.run(self.osquery_args(candidate) + ["--config_check"], capture_output=True, text=True,
+                                 timeout=60)
+            ok, text = out.returncode == 0, (out.stdout + out.stderr).strip()
+        except (OSError, subprocess.SubprocessError) as e:
+            ok, text = False, f"could not run {self.osqueryd}: {e}"
+        if not ok:
+            candidate.unlink()
+            self.osq_status, self.osq_error = "config_error", "\n".join(text.splitlines()[-8:])[:2000]
+            self.log(f"osquery configuration {config_hash} rejected; keeping the current one")
+            return False
+        os.replace(candidate, self.osquery_config)
+        self.stop_osquery()
+        self.start_osquery()
+        state["osquery_hash"] = config_hash
+        self.log(f"applied osquery configuration {config_hash}")
+        return True
+
+    def start_osquery(self) -> None:
+        self.osq = subprocess.Popen(self.osquery_args(self.osquery_config), stdout=subprocess.DEVNULL,
+                                    stderr=open(self.osquery_dir / "osqueryd.stderr.log", "ab"))
+        self.osq_status, self.osq_error = "running", ""
+
+    def stop_osquery(self) -> None:
+        if self.osq and self.osq.poll() is None:
+            self.osq.terminate()
+            try:
+                self.osq.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                self.osq.kill()
+                self.osq.wait()
+        self.osq = None
+
+    def supervise_osquery(self) -> None:
+        """Restart a crashed osqueryd (it has its own watchdog for its workers)."""
+        if not self.osquery_config.exists() or (self.osq is not None and self.osq.poll() is None):
+            return
+        if self.osq is not None:
+            self.restarts += 1
+            self.osq_status, self.osq_error = "restarting", f"osqueryd exited with code {self.osq.returncode}"
+            self.log(self.osq_error)
+        self.start_osquery()
+
     def _log_tail(self) -> str:
         try:
             return " | ".join((self.dir / "vector.log").read_text(errors="replace").strip().splitlines()[-3:])[:500]
@@ -191,13 +265,16 @@ class Supervisor:
         if not state.get("key"):
             raise SystemExit("not enrolled: run `logforge-collector enroll` first")
         self.supervise(state)
+        self.supervise_osquery()
         status, body = _post(f"{state['url']}/v1/fleet/agent/heartbeat", {
             "agent_version": self.agent_version(), "supervisor_version": VERSION,
             "config_hash": state.get("config_hash") or "", "status": self.status, "error": self.error,
-            "restarts": self.restarts}, state["key"])
+            "restarts": self.restarts, "osquery_hash": state.get("osquery_hash") or "",
+            "osquery_status": self.osq_status, "osquery_error": self.osq_error}, state["key"])
         if status == 401:
             self.log("this collector was revoked in Logforge: stopping vector")
             self.stop()
+            self.stop_osquery()
             state.pop("key", None)
             self.save({**state, "revoked": True})
             raise Revoked()
@@ -209,6 +286,8 @@ class Supervisor:
         applied = False
         if body.get("config") is not None and body.get("config_hash") != state.get("config_hash"):
             applied = self.apply(body["config"], body["config_hash"], state)
+        if isinstance(body.get("osquery"), dict):
+            self.apply_osquery(body["osquery"].get("config"), body["osquery"].get("config_hash") or "", state)
         state["heartbeat_seconds"] = body.get("heartbeat_seconds", 30)
         self.save(state)
         return {"applied": applied, "status": status, "config_hash": state.get("config_hash")}
@@ -253,6 +332,7 @@ class Supervisor:
                     self.supervise(self.state())
         finally:
             self.stop()
+            self.stop_osquery()
         return 0
 
 
@@ -260,6 +340,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p = argparse.ArgumentParser(prog="logforge-collector", description=__doc__.split("\n\n")[0])
     p.add_argument("--state-dir", default=os.getenv("LOGFORGE_COLLECTOR_STATE", DEFAULT_STATE))
     p.add_argument("--vector", default=os.getenv("LOGFORGE_VECTOR_BIN") or shutil.which("vector") or "vector")
+    p.add_argument("--osqueryd", default=os.getenv("LOGFORGE_OSQUERYD_BIN") or shutil.which("osqueryd") or "osqueryd")
     sub = p.add_subparsers(dest="command", required=True)
     e = sub.add_parser("enroll")
     e.add_argument("--url", required=True)
@@ -268,7 +349,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub.add_parser("run")
     sub.add_parser("status")
     a = p.parse_args(argv)
-    sup = Supervisor(a.state_dir, a.vector)
+    sup = Supervisor(a.state_dir, a.vector, osqueryd=a.osqueryd)
     if a.command == "enroll":
         if not a.token:
             raise SystemExit("--token (or LOGFORGE_ENROLLMENT_TOKEN) is required")

@@ -1,0 +1,27 @@
+id: falco
+name: Falco
+version: 1.0.0
+description: >
+  Falco's alerts as JSON (json_output: true, from the file, stdout or HTTP
+  output, or Falcosidekick's webhook), for Linux hosts and Kubernetes nodes.
+  Each alert keeps Falco's rule, priority, tags and the process, container
+  and pod it is about. Logforge rules raise Falco's critical alerts and the
+  ones that matter most in containers (a shell, a sensitive file read, a
+  write below /etc, a container escape attempt) as alerts of their own.
+sources:
+  - name: Falco JSON alerts
+    service: falco
+    paths: [/var/log/falco/events.log]
+samples:
+  - file: samples/alerts.jsonl
+    service: falco
+    pipeline: falco-alerts
+    expect:
+      - contains: Terminal shell in container
+        fields: {host: node-3, attrs.falco_rule: Terminal shell in container, attrs.priority: Notice,
+                 attrs.container_name: api, attrs.k8s_namespace: payments, attrs.k8s_pod: api-7d9f,
+                 attrs.ocsf.class_uid: 2004, level: info}
+      - contains: Read sensitive file untrusted
+        fields: {attrs.file_path: /etc/shadow, level: warn, user_id: root}
+      - fields: {attrs.priority: Critical, level: critical, attrs.proc_name: nsenter}
+    rules: [falco-shell-in-container, falco-sensitive-file-read, falco-critical, falco-container-escape]

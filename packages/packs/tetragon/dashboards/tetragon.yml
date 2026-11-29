@@ -1,0 +1,15 @@
+name: Tetragon
+description: Process and kernel events from Tetragon (Tetragon pack)
+panels:
+  - name: Executions
+    type: metric
+    query: '| where service = "tetragon" and attrs.event_type = "process_exec" | stats count() as execs'
+  - name: Credential file reads
+    type: metric
+    query: '| where service = "tetragon" and attrs.event_type = "process_kprobe" and isnotnull(attrs.file_path) | stats count() as reads'
+  - name: Events by type
+    type: line_chart
+    query: '| where service = "tetragon" | timechart count() by attrs.event_type'
+  - name: Busiest workloads
+    type: bar_chart
+    query: '| where service = "tetragon" and isnotnull(attrs.k8s_pod) | top limit=10 attrs.k8s_namespace'

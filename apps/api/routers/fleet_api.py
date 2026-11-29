@@ -179,6 +179,46 @@ async def put_config(group: str, body: ConfigBody, request: Request,
     return {**out, "warnings": warnings}
 
 
+class OsqueryBody(BaseModel):
+    config: Optional[str] = Field(None, max_length=256 * 1024)  # osquery.conf JSON; omitted: the osquery pack's
+    use_pack_default: bool = False
+
+
+def _pack_osquery_conf() -> str:
+    from source_packs import default_packs_dir
+
+    return (default_packs_dir() / "osquery" / "config" / "logforge.conf").read_text()
+
+
+@router.get("/configs/{group}/osquery")
+async def get_osquery(group: str, customer_id: str = MiddlewareTenant) -> Dict[str, Any]:
+    found = await asyncio.to_thread(_store().get_osquery, customer_id, group)
+    return found or {"group": group, "config": None, "enabled": False}
+
+
+@router.put("/configs/{group}/osquery")
+async def put_osquery(group: str, body: OsqueryBody, request: Request, customer_id: str = MiddlewareTenant):
+    """Run osqueryd on the group's collectors with this configuration (osquery's JSON format), or with the
+    osquery pack's (use_pack_default). They check it with osqueryd --config_check before switching."""
+    config = _pack_osquery_conf() if body.use_pack_default or body.config is None else body.config
+    try:
+        parsed = json.loads(config)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=f"not JSON: {e}")
+    if not isinstance(parsed, dict) or not (parsed.get("schedule") or parsed.get("packs")):
+        raise HTTPException(status_code=422, detail="an osquery configuration needs a schedule or packs")
+    out = await asyncio.to_thread(_store().put_config, customer_id, f"{group}#osquery", "osquery", config,
+                                  _user(request))
+    return {**out, "group": group}
+
+
+@router.delete("/configs/{group}/osquery")
+async def delete_osquery(group: str, request: Request, customer_id: str = MiddlewareTenant) -> Dict[str, Any]:
+    """Stop osqueryd on the group's collectors."""
+    await asyncio.to_thread(_store().put_config, customer_id, f"{group}#osquery", "osquery", "", _user(request), True)
+    return {"group": group, "osquery": "off"}
+
+
 @router.delete("/configs/{group}")
 async def delete_config(group: str, request: Request, customer_id: str = MiddlewareTenant) -> Dict[str, Any]:
     """Back to the built-in default configuration."""
@@ -228,6 +268,9 @@ class HeartbeatBody(BaseModel):
     error: str = Field("", max_length=2000)
     restarts: int = Field(0, ge=0)
     events_sent: int = Field(0, ge=0)
+    osquery_hash: str = Field("", max_length=64)
+    osquery_status: str = Field("off", max_length=32)
+    osquery_error: str = Field("", max_length=2000)
 
 
 @router.post("/agent/heartbeat")
@@ -242,12 +285,19 @@ async def agent_heartbeat(body: HeartbeatBody, request: Request) -> Dict[str, An
     if row is None:
         raise HTTPException(status_code=401, detail="Unknown or revoked collector")
     remote = request.client.host if request.client else ""
-    await asyncio.to_thread(store.heartbeat, tenant, collector_id, body.model_dump(), remote)
+    beat = body.model_dump()
+    if body.osquery_status == "config_error" and body.osquery_error:
+        beat["error"] = (beat["error"] + " | " if beat["error"] else "") + "osquery: " + body.osquery_error
+    await asyncio.to_thread(store.heartbeat, tenant, collector_id, beat, remote)
     config = await asyncio.to_thread(store.get_config, tenant, row["group"])
     out = {"collector_id": collector_id, "group": row["group"], "config_hash": config["config_hash"],
            "heartbeat_seconds": HEARTBEAT_SECONDS}
     if body.config_hash != config["config_hash"]:
         out.update(agent=config["agent"], config=config["config"])
+    # Phase 8: the group's osquery configuration, when it changed ({"config": null} stops osqueryd)
+    osq = await asyncio.to_thread(store.get_osquery, tenant, row["group"])
+    if body.osquery_hash != (osq["config_hash"] if osq else ""):
+        out["osquery"] = {"config": osq["config"] if osq else None, "config_hash": osq["config_hash"] if osq else ""}
     return out
 
 

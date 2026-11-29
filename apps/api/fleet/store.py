@@ -261,6 +261,13 @@ class FleetStore:
         return {"group": group, "agent": "vector", "config": DEFAULT_CONFIG,
                 "config_hash": config_hash("vector", DEFAULT_CONFIG), "revision": 0, "default": True}
 
+    def get_osquery(self, tenant_id: str, group: str) -> Optional[Dict[str, Any]]:
+        """The group's osquery configuration (stored as "<group>#osquery"), or None: osqueryd off."""
+        for c in self.list_configs(tenant_id):
+            if c["group"] == f"{group}#osquery":
+                return {**c, "group": group}
+        return None
+
     def put_config(self, tenant_id: str, group: str, agent: str, config: str, user_id: str,
                    deleted: bool = False) -> Dict[str, Any]:
         current = self.get_config(tenant_id, group)
