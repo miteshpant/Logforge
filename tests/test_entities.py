@@ -104,6 +104,15 @@ def api(monkeypatch):
         return [{"kind": "hour", "label": "4 event(s) at 03:00 UTC", "severity": "medium", "ts": T.isoformat()}]
 
     monkeypatch.setattr(module, "_baseline", baseline)
+
+    async def history(tenant, entity_type, value):
+        return [{"day": "2026-11-19", "score": 12, "alerts": 1, "tactics": [], "top_factor": "x", "source": "live"}]
+
+    async def week_ago(tenant):
+        return {("host", "web-1"): 40}
+
+    monkeypatch.setattr(module, "_risk_history", history)
+    monkeypatch.setattr(module, "_week_ago", week_ago)
     app = FastAPI()
     app.include_router(module.router)
     return TestClient(app)
@@ -123,3 +132,4 @@ def test_the_entities_api(api):
     assert body["anomalies"][0]["kind"] == "hour" and body["flags"] == []
     risk = api.get("/v1/entities/risk", headers=h).json()
     assert risk["entities"][0]["value"] == "web-1" and risk["window_days"] == 14
+    assert body["risk_history"][0]["score"] == 12 and risk["entities"][0]["score_7d_ago"] == 40

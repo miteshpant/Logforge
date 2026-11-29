@@ -450,6 +450,14 @@ async def initialize_engines():
             except Exception as e:
                 logger.error(f"Failed to start playbooks: {e}")
 
+            # Stored daily risk (enterprise plan 3.3): hourly, LOGFORGE_RISK_HISTORY_JOB.
+            try:
+                from entity_risk_history import start as start_risk_history
+                if start_risk_history():
+                    logger.info("Risk history job started")
+            except Exception as e:
+                logger.error(f"Failed to start the risk history job: {e}")
+
             # Pull connectors (enterprise plan 2.1): one replica per tick (lease).
             if os.getenv("LOGFORGE_PULL_CONNECTORS", "on").lower() not in ("off", "false", "0"):
                 try:

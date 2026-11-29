@@ -111,6 +111,7 @@ For a full assessment (architecture, security posture, code quality and prioriti
 | **Roles & access** (custom roles add permissions and can limit which services' logs their holders see, enforced by ClickHouse on every query)<br>![Roles and access](./docs/images/roles.png) | **Single sign-on and SCIM** (OIDC per tenant with groups mapped to roles; SCIM 2.0 provisioning)<br>![SSO and SCIM](./docs/images/sso.png) |
 | **Self-monitoring** (Prometheus and Grafana for Logforge's own API and ingest: rates, errors, latency, queue, log loss)<br>![Self-monitoring](./docs/images/self-monitoring.png) | **Cancel a running query** (each organization's queries share its plan's slots and memory limit; cancel from the search page or `DELETE /v1/query/running/{id}`)<br>![Cancel a running query](./docs/images/query-cancel.png) |
 | **Fleet** (Logforge Collectors: health, Vector and supervisor versions, whether each runs its group's configuration and why not; enrollment tokens; a configuration per group)<br>![Fleet](./docs/images/fleet.png) | **Detection lifecycle** (draft, testing, staged, enabled; an owner and a backtest before staging; staged rules count matches instead of paging; history per rule)<br>![Detection lifecycle](./docs/images/rule-lifecycle.png) |
+| **Risk over time** (each entity's risk stored per day; the entity page charts 30 days, the risk list shows the change over a week)<br>![Risk over time](./docs/images/entity-risk-history.png) | |
 
 ## Contents
 

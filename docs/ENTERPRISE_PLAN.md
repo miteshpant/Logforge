@@ -310,7 +310,9 @@ searches, a dashboard, and an acceptance test in pack CI.
 draft → testing (owner, fixtures pass) → staged (backtest in the last 7
 days; matches counted per day, not raised) → enabled, any stage → disabled;
 owner, review date and every change and backtest kept; rules without a
-lifecycle keep alerting. **Open:** false-positive rates from design
+lifecycle keep alerting. On the Rules page: counts per stage, a stage badge
+per rule, and a lifecycle panel (moves, backtest, owner, staged matches,
+history). **Open:** false-positive rates from design
 partners; the 10× triage reduction measured with partners.
 
 ### 3.3 Analytics
@@ -320,6 +322,12 @@ partners; the 10× triage reduction measured with partners.
 - **Stored daily risk** per entity, so pages show how it moved.
 - **Log patterns at scale**: templates kept per service by a background job,
   so `| patterns` covers months, not 1 M lines.
+
+**Status (2026-11-29):** stored daily risk done ([risk over time](entities.md#risk-over-time)):
+an hourly job keeps each entity's score per day for 400 days; days without a
+run are replayed from the alerts; the entity page charts 30 days and the
+risk list shows the change over a week. **Open:** UEBA baselines computed in
+background jobs, learned peer groups, log patterns kept per service.
 
 ### 3.4 Threat intelligence
 

@@ -62,6 +62,38 @@ whole window, met it in 0 of 10. The scenarios were written by the same
 author as the scoring, so they show the method works on these noise
 patterns, not on every environment.
 
+### Risk over time
+
+![Risk over 30 days](images/entity-risk-history.png)
+
+Risk is computed when a page asks for it. To show how it moved, a
+background job also stores each entity's score per day (migration 049,
+`apps/api/entity_risk_history.py`):
+
+- **Hourly**, for each tenant with alerts in the last 14 days, the job
+  writes today's ranking: the score, alerts, tactics and main factor of up
+  to 5,000 entities, highest first. A day keeps its last run.
+- **Days without a run** are replayed from the stored alerts as each day
+  ended. This covers the last 13 days, so a new install or a tenant the job
+  hasn't seen before doesn't start with an empty history, and a stretch the
+  job was off doesn't leave gaps. The replay reads at most 20,000
+  alerts, newest first, so on a very busy tenant the oldest replayed days
+  can be lower than they were.
+- Stored scores come from alerts and intel, today's as well as replayed
+  days, so the series is consistent. Baseline anomalies aren't stored: they
+  would cost queries per entity type for every tenant each hour. So an
+  entity's current score on its page can be higher than today's stored one.
+- On a day the job ran, an entity without a row had no alert risk, so its
+  score is 0. Below the top 5,000 it is also stored as 0.
+
+The entity page charts the last 30 days. Hovering a day shows its score,
+alerts and main factor. The risk list shows the change since a week ago.
+
+The job runs in the API process, in its own thread so it doesn't hold up
+requests. With several API replicas, each one runs it. The rows they write
+are the same and replace each other, so this costs extra work but gives
+the same result. `LOGFORGE_RISK_HISTORY_JOB=off` turns it off on a replica.
+
 ## Behaviour baselines
 
 For a user, host or address, its last 24 hours against its last 30 days:
@@ -114,7 +146,7 @@ All need `security:read` (tenant admins, security analysts):
 | Call | Returns |
 |---|---|
 | `GET /v1/entities?type=&q=` | entities, most recently seen first |
-| `GET /v1/entities/risk?type=&limit=` | entities ranked by risk, each with its top factors |
-| `GET /v1/entities/{type}/{value}` | summary, risk and rank, factors, anomalies, alerts, cases, related entities, and the query for its events |
+| `GET /v1/entities/risk?type=&limit=` | entities ranked by risk, each with its top factors and `score_7d_ago` (null when the job didn't run that day) |
+| `GET /v1/entities/{type}/{value}` | summary, risk and rank, factors, `risk_history` (score per day over 30 days), anomalies, alerts, cases, related entities, and the query for its events |
 
 `| patterns` runs through `POST /v1/query/logql` like any query.

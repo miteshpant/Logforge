@@ -95,7 +95,14 @@ export default function EntitiesPage() {
               )}
               {risk?.map(r => (
                 <tr key={`${r.entity_type}:${r.value}`} className="border-t border-white/5" data-testid="entity-risk-row">
-                  <td className="p-3"><span className={`px-2 py-0.5 rounded border text-xs font-semibold ${TONE[riskTone(r.score)]}`}>{r.score}</span></td>
+                  <td className="p-3">
+                    <span className={`px-2 py-0.5 rounded border text-xs font-semibold ${TONE[riskTone(r.score)]}`}>{r.score}</span>
+                    {r.score_7d_ago != null && r.score !== r.score_7d_ago && (
+                      <span className="block text-[11px] text-slate-400 mt-1" data-testid="entity-risk-change" title={`${r.score_7d_ago} a week ago`}>
+                        {r.score > r.score_7d_ago ? '▲' : '▼'} {Math.abs(r.score - r.score_7d_ago)} in 7 days
+                      </span>
+                    )}
+                  </td>
                   <td className="p-3">
                     <Link href={entityHref(r.entity_type, r.value)} className="text-blue-300 hover:underline">{r.value}</Link>
                     <span className="block text-xs text-slate-500">{entityLabel(r.entity_type)}</span>
