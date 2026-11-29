@@ -27,6 +27,7 @@ and the connector's events are mapped and detected on.
 | `aws-security` | AWS GuardDuty findings and Security Hub findings (ASFF: also Inspector, Macie, Access Analyzer and partners) | `aws_findings` | 1 | 5 | 2 | 1 |
 | `azure` | Azure Activity Log (exported by Azure Monitor to an Event Hub, read by the [Kafka receiver](kafka-receiver.md)) | `azure_activity` | 1 | 5 | 2 | 1 |
 | `crowdstrike` | CrowdStrike Falcon Data Replicator: process launches, network connections, logons (from the FDR bucket through S3 via SQS) | `crowdstrike_fdr` | 1 | 5 | 2 | 1 |
+| `mde` | Microsoft Defender for Endpoint Advanced Hunting (process, network, logon events and alerts, from the streaming API through an Event Hub) | `mde` | 1 | 5 | 2 | 1 |
 | `overview` | Every source above, through the OCSF fields: sign-ins, cloud and SaaS API activity, account and group changes, processes and network ([overview packs](#overview-packs)) | (none of its own) | 0 | 0 | 3 | 4 |
 
 Every rule carries an ATT&CK technique and passes its fixtures. Alert

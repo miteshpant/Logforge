@@ -1,0 +1,3 @@
+name: Defender for Endpoint alerts
+description: Every alert, with its category, source and ATT&CK techniques, newest first.
+query: '| where service = "mde" and attrs.table = "AlertInfo" | fields ts, attrs.severity_label, attrs.alert_title, attrs.alert_category, attrs.detection_source, attrs.attack_techniques | sort -ts'

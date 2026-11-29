@@ -1,0 +1,35 @@
+id: mde
+name: Microsoft Defender for Endpoint
+version: 1.0.0
+description: >
+  Microsoft Defender for Endpoint Advanced Hunting records from the
+  streaming API (to an Event Hub, read by the Kafka receiver): process
+  launches, network connections, logons and alerts, mapped to OCSF Process
+  Activity, Network Activity, Authentication and Detection Finding with flat
+  fields: table, action, process_name, parent_process, command_line,
+  sha256, dst_ip, dst_port, logon_type, outcome, alert_title,
+  severity_label. Rules for certutil downloads, LSASS dumps with procdump,
+  high severity alerts, PowerShell connecting to public addresses and
+  remote desktop logons from public addresses.
+sources:
+  - name: >-
+      Defender streaming API (Settings → Microsoft Defender XDR → Streaming
+      API) to an Event Hub, read by the Kafka receiver with
+      LOGFORGE_KAFKA_SERVICE=mde; tables DeviceProcessEvents,
+      DeviceNetworkEvents, DeviceLogonEvents and AlertInfo
+    service: mde
+samples:
+  - file: samples/mde.jsonl
+    service: mde
+    pipeline: mde-advanced-hunting
+    expect:
+      - contains: process certutil.exe started by cmd.exe
+        fields: {attrs.table: DeviceProcessEvents, user_id: dana, host: ws-044.acme.local, attrs.ocsf.class_uid: 1007}
+      - contains: (powershell.exe) to 198.51.100.77:443
+        fields: {attrs.dst_port: 443, attrs.remote_url: cdn-update.example.net, attrs.ocsf.class_uid: 4001}
+      - contains: logon FAILURE for administrator
+        fields: {attrs.outcome: FAILURE, src_ip: 203.0.113.50, attrs.ocsf.status_id: 2}
+      - contains: Suspicious access to LSASS
+        fields: {attrs.severity_label: high, level: error, attrs.ocsf.class_uid: 2004, attrs.ocsf.severity_id: 4}
+    rules: [mde-certutil-download, mde-procdump-lsass, mde-high-severity-alert, mde-powershell-public-connection,
+            mde-rdp-logon-public]

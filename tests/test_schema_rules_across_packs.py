@@ -61,13 +61,15 @@ def test_failed_logon_fires_on_every_failed_sign_in_of_every_pack(events, hits):
               and str(_ocsf(e, "status")).lower() == "failure"]
     got = [(p, f) for p, f, _ in hits["lf-schema-failed-logon"]]
     assert sorted(got) == sorted(failed)
-    assert {p for p, _ in got} == {"crowdstrike", "entra", "identity", "linux", "m365", "windows"}  # one rule, six packs
+    assert {p for p, _ in got} >= {"crowdstrike", "entra", "identity", "linux", "m365", "mde", "windows"}  # one rule, every pack with sign-ins
     assert {f for p, f in got if p == "identity"} == {"samples/okta.jsonl", "samples/gworkspace.jsonl"}
 
 
 def test_process_from_temp_fires_on_linux_and_windows_only_there(hits):
     got = hits["lf-schema-process-from-temp"]
-    assert {(p, str(_ocsf(e, "process.name"))) for p, _, e in got} == {("linux", "xmrig"), ("windows", "winupdate.exe")}
+    assert {(p, str(_ocsf(e, "process.name"))) for p, _, e in got} == {
+        ("linux", "xmrig"), ("windows", "winupdate.exe"),
+        ("mde", "procdump64.exe")}  # Defender: procdump run from AppData\Local\Temp
 
 
 def test_cloud_audit_logging_disabled_fires_on_aws_and_gcp(hits):

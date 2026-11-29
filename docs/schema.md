@@ -261,9 +261,9 @@ describes, from at least two sources.
 
 | Rule | Class | Fires on (pack samples) |
 |---|---|---|
-| `lf-schema-failed-logon`: a failed logon | Authentication: activity Logon, status Failure | every failed sign-in in entra, identity (Okta and Google Workspace), linux (sshd), m365 and windows |
+| `lf-schema-failed-logon`: a failed logon | Authentication: activity Logon, status Failure | every failed sign-in in crowdstrike, entra, identity (Okta and Google Workspace), linux (sshd), m365, mde and windows |
 | `lf-schema-logon-brute-force`: 5 or more failed logons from one address in 5 minutes, counted across sources | the rule above | (a correlation, see `tests/test_schema_detection_across_sources.py`) |
-| `lf-schema-process-from-temp`: a process started from a temporary directory | Process Activity | Linux auditd (`/tmp/.cache/xmrig`), Windows Sysmon (`AppData\Local\Temp\winupdate.exe`) |
+| `lf-schema-process-from-temp`: a process started from a temporary directory | Process Activity | Linux auditd (`/tmp/.cache/xmrig`), Windows Sysmon (`AppData\Local\Temp\winupdate.exe`), Defender for Endpoint (`AppData\Local\Temp\procdump64.exe`) |
 | `lf-schema-cloud-audit-logging-disabled`: a cloud audit trail stopped or deleted | API Activity | AWS CloudTrail `StopLogging`, GCP `DeleteSink` |
 
 Before this check, the failed-logon rule fired only on Linux among the

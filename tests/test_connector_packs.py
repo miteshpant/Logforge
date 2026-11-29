@@ -66,10 +66,10 @@ def via_eventbridge(raw):
     return events[0]
 
 
-def via_event_hub(raw):
-    """An Azure Monitor export, {"records": [...]}, read from an Event Hub by the Kafka receiver."""
-    events = to_events("insights-activity-logs", 0, 7, json.dumps({"records": [raw]}).encode(), None,
-                       service="azure_activity")
+def via_event_hub(raw, service="azure_activity"):
+    """An Azure Monitor or Defender streaming export, {"records": [...]}, read from an Event Hub by the Kafka
+    receiver."""
+    events = to_events("event-hub", 0, 7, json.dumps({"records": [raw]}).encode(), None, service=service)
     assert len(events) == 1
     return events[0]
 
@@ -77,7 +77,7 @@ def via_event_hub(raw):
 CONVERT = {"okta": via_okta, "gworkspace": via_google, "cloudtrail": via_cloudtrail, "aws-cloudtrail": via_cloudtrail,
            "entra_id": via_entra, "github": via_github,
            "m365": via_m365, "gcp_audit": via_pubsub, "aws_findings": via_eventbridge,
-           "azure_activity": via_event_hub}
+           "azure_activity": via_event_hub, "mde": lambda raw: via_event_hub(raw, "mde")}
 
 
 def run_with_connector_events(pack_id, monkeypatch):
@@ -89,7 +89,7 @@ def run_with_connector_events(pack_id, monkeypatch):
             return original(line, service, now)
         event = convert(json.loads(line))
         assert event["service"] in ("okta", "gworkspace", "cloudtrail", "entra_id", "github", "m365", "gcp_audit",
-                                    "aws_findings", "azure_activity")
+                                    "aws_findings", "azure_activity", "mde")
         return {**event, "ts": event.get("ts") or now.isoformat(), "attrs": dict(event.get("attrs") or {})}
 
     original = pack_ci.sample_event
@@ -97,7 +97,7 @@ def run_with_connector_events(pack_id, monkeypatch):
     return pack, pack_ci.check_pack(pack, NOW)
 
 
-@pytest.mark.parametrize("pack_id", ["identity", "aws", "entra", "github", "m365", "gcp", "aws-security", "azure"])
+@pytest.mark.parametrize("pack_id", ["identity", "aws", "entra", "github", "m365", "gcp", "aws-security", "azure", "mde"])
 def test_the_pack_handles_what_the_connector_pulls(pack_id, monkeypatch):
     pack, report = run_with_connector_events(pack_id, monkeypatch)
     covered = [s for s in pack.samples if s.service in CONVERT]
