@@ -1,6 +1,6 @@
 id: m365
 name: Microsoft 365
-version: 1.0.1
+version: 1.0.2
 description: >
   The Microsoft 365 unified audit log (Exchange, SharePoint and OneDrive,
   Teams, Entra ID, DLP), as the Microsoft 365 audit log connector pulls it

@@ -26,7 +26,7 @@ classes:
     fields: [time, actor.user.name, user.name, status, activity_name]
   3002:
     name: Authentication
-    fields: [time, user.name, status, src_endpoint.ip]
+    fields: [time, user.name, status, status_id, activity_id, src_endpoint.ip]  # the schema rules match on activity_id and status_id
   3006:
     name: Group Management
     fields: [time, actor.user.name, user.name, activity_name]

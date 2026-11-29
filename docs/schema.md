@@ -207,7 +207,7 @@ left out.
 | 1007 Process Activity | time, actor.user.name, process.name, device.hostname |
 | 1008 Event Log Activity | time, actor.user.name, device.hostname |
 | 3001 Account Change | time, actor.user.name, user.name, status, activity_name |
-| 3002 Authentication | time, user.name (who signed in), status, src_endpoint.ip |
+| 3002 Authentication | time, user.name (who signed in), status, status_id, activity_id (1 Logon, 2 Logoff), src_endpoint.ip |
 | 3006 Group Management | time, actor.user.name, user.name, activity_name |
 | 4001 Network Activity | time, src_endpoint.ip, dst_endpoint.ip, dst_endpoint.port, connection_info.protocol_name |
 | 4002 HTTP Activity | time, src_endpoint.ip, http_request.http_method, http_request.url.path, http_response.code |
@@ -239,3 +239,26 @@ The first measurement found 63% to 91% on six packs. The fixes:
   Authentication;
 - Sysmon events carry the process name, and Windows group changes the member
   and the activity.
+
+## Rules on the schema
+
+These rules name OCSF fields only, so one rule covers every source mapped to
+the class. `tests/test_schema_rules_across_packs.py` runs each one over
+every pack's parsed samples. Each must fire on exactly the events it
+describes, from at least two sources.
+
+| Rule | Class | Fires on (pack samples) |
+|---|---|---|
+| `lf-schema-failed-logon`: a failed logon | Authentication: activity Logon, status Failure | every failed sign-in in entra, identity (Okta and Google Workspace), linux (sshd), m365 and windows |
+| `lf-schema-logon-brute-force`: 5 or more failed logons from one address in 5 minutes, counted across sources | the rule above | (a correlation, see `tests/test_schema_detection_across_sources.py`) |
+| `lf-schema-process-from-temp`: a process started from a temporary directory | Process Activity | Linux auditd (`/tmp/.cache/xmrig`), Windows Sysmon (`AppData\Local\Temp\winupdate.exe`) |
+| `lf-schema-cloud-audit-logging-disabled`: a cloud audit trail stopped or deleted | API Activity | AWS CloudTrail `StopLogging`, GCP `DeleteSink` |
+
+Before this check, the failed-logon rule fired only on Linux among the
+packs. The Entra, Okta, Google Workspace, Microsoft 365 and Windows
+mappings didn't set `activity_id`, and Windows didn't set `status_id`.
+Authentication now requires both, so pack CI catches it if they go missing.
+
+Each pack's own rules still use its flat fields (`event_type`, `outcome`
+and so on), which its pipeline writes next to the OCSF ones. Both keep
+working.

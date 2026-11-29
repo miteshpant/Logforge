@@ -1,6 +1,6 @@
 id: entra
 name: Microsoft Entra ID
-version: 1.0.0
+version: 1.0.1
 description: >
   Microsoft Entra ID (Azure AD) sign-ins and directory audit events, as the
   Entra ID connector pulls them from Microsoft Graph (one event per line),

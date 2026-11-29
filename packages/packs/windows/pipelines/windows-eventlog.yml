@@ -68,6 +68,8 @@ processors:
         attrs.ocsf.process.cmd_line = attrs.command_line
         attrs.ocsf.actor.process.file.path = attrs.parent_image if attrs.event_id == 1 else attrs.source_image
         attrs.ocsf.status = 'Failure' if attrs.logon_failure == 'yes' else 'Success'
+        attrs.ocsf.status_id = 2 if attrs.logon_failure == 'yes' else 1
+        attrs.ocsf.activity_id = (2 if attrs.event_id == 4634 else 1) if attrs.ocsf.class_uid == 3002 else None
   # The process's name: the last part of its path (C:\Windows\System32\cmd.exe -> cmd.exe).
   - regex:
       field: attrs.ocsf.process.file.path

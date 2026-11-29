@@ -36,6 +36,8 @@ processors:
         attrs.ocsf.user.name = user_id
         attrs.ocsf.src_endpoint.ip = src_ip
         attrs.ocsf.status = 'Success' if attrs.outcome == 'SUCCESS' else 'Failure'
+        attrs.ocsf.status_id = 1 if attrs.outcome == 'SUCCESS' else 2
+        attrs.ocsf.activity_id = 1
         service = 'entra_id'
   - if: "exists('attrs.entra.activityDateTime')"
     script:

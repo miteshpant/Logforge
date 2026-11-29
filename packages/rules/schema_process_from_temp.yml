@@ -1,0 +1,29 @@
+# Rules on the common schema (enterprise plan 2.3). Like the authentication
+# rules in correlations/schema_authentication.yml they name OCSF fields
+# only, so one rule covers every source mapped to the class: pack CI shows
+# each firing on more than one source (tests/test_schema_rules_across_packs.py).
+
+title: Process started from a temporary directory (any source)
+id: lf-schema-process-from-temp
+status: stable
+description: >
+  A process ran from a world-writable temporary directory (/tmp, /var/tmp,
+  /dev/shm, a user's AppData\Local\Temp, C:\Windows\Temp): where droppers
+  and miners land. OCSF Process Activity from any mapped source: Linux
+  auditd, Windows Sysmon.
+author: Logforge Security Team
+date: 2026/11/29
+references: [https://attack.mitre.org/techniques/T1204/002/]
+tags: [attack.execution, attack.t1204.002, schema.ocsf]
+falsepositives:
+    - Installers and updaters that unpack to a temporary directory and run from there
+logsource: {category: process_creation}
+detection:
+    selection:
+        ocsf.class_uid: 1007
+        ocsf.process.file.path|contains: ['/tmp/', '/var/tmp/', '/dev/shm/', '\AppData\Local\Temp\', '\Windows\Temp\']
+    condition: selection
+fixtures:
+    true_positive: {attrs: {ocsf: {class_uid: 1007, process: {name: xmrig, file: {path: /tmp/.cache/xmrig}}}}}
+    true_negative: {attrs: {ocsf: {class_uid: 1007, process: {name: curl, file: {path: /usr/bin/curl}}}}}
+level: medium

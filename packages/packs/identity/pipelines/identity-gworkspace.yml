@@ -38,5 +38,7 @@ processors:
         attrs.ocsf.user.name = user_id if attrs.app == 'login' else attrs.target_user  # Authentication: who signed in
         attrs.ocsf.src_endpoint.ip = src_ip
         attrs.ocsf.status = 'Failure' if attrs.outcome == 'FAILURE' else 'Success'
+        attrs.ocsf.status_id = 2 if attrs.outcome == 'FAILURE' else 1
+        attrs.ocsf.activity_id = (2 if attrs.event_name == 'logout' else 1) if attrs.app == 'login' else None
         service = 'gworkspace'
   - compact: {field: attrs}
