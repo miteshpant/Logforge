@@ -27,6 +27,9 @@ upgrade.
 - **Helm on kind in CI**: install, ingest and query back, then a rolling
   upgrade under traffic with no acknowledged event lost; workers restart
   when their Kafka consumer stalls (`/health/consumers`).
+- **Syslog receiver** (`python -m syslog_receiver`, compose profile `syslog`,
+  Helm `syslog.enabled`): RFC 3164/5424 over UDP, TCP and TLS, posted with an
+  ingest key.
 - **Pull connectors** (migration 045, `/v1/connectors`, Settings →
   Connectors): Okta System Log, Microsoft Entra ID (sign-ins, directory
   audits), Google Workspace (login, admin …), GitHub audit log and any JSON
@@ -35,6 +38,9 @@ upgrade.
   write-only; private addresses refused.
 
 ### Fixed
+
+- RFC 5424 structured data was cut at its first space, losing it and part
+  of the message; it's parsed properly now (`attrs.sd`).
 
 - Helm: a first install with chart-managed secrets hung (the migrations
   hook read a Secret Helm hadn't created yet).

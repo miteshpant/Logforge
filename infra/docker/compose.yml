@@ -308,6 +308,32 @@ services:
     networks:
       - logforge-network
 
+  # Syslog receiver (enterprise plan 2.1, docs/syslog.md): UDP and TCP 5514.
+  # Off until it has an ingest key: create one (Settings -> API keys,
+  # logs:write), then `LOGFORGE_INGEST_KEY=lf_... docker compose --profile
+  # syslog up -d syslog`.
+  syslog:
+    image: logforge/api:local
+    profiles: ["syslog"]
+    command: ["python", "-m", "syslog_receiver"]
+    volumes:
+      - ../../apps/api:/app
+    environment:
+      - PYTHONPATH=/app
+      - LOGFORGE_API_URL=http://api:8080
+      - LOGFORGE_INGEST_KEY=${LOGFORGE_INGEST_KEY:-}
+      - LOGFORGE_SYSLOG_UDP=5514
+      - LOGFORGE_SYSLOG_TCP=5514
+      - LOGFORGE_SYSLOG_PIPELINE=${LOGFORGE_SYSLOG_PIPELINE:-}
+    ports:
+      - "5514:5514/udp"
+      - "5514:5514/tcp"
+    depends_on:
+      - api
+    restart: unless-stopped
+    networks:
+      - logforge-network
+
 volumes:
   clickhouse-data:
   minio-data:

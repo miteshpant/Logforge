@@ -239,7 +239,8 @@ content. **Duration:** months 2–8.
 | Deliverable | State |
 |---|---|
 | Pull connectors framework | Done ([connectors](connectors.md)): checkpoints saved only after ingest, exponential back-off honouring `Retry-After`, sealed write-only secrets, health per connector, Settings → Connectors, SSRF guard. Okta System Log, Microsoft Entra ID (sign-ins, directory audits), Google Workspace (login, admin and other Reports API applications), GitHub audit log, generic JSON API. **Open:** M365 unified audit, CloudTrail via S3/SQS and the rest of 2.2 |
-| Collector and fleet management, receivers | **Open** |
+| Receivers | Syslog done ([syslog](syslog.md)): RFC 3164/5424 over UDP, TCP (both RFC 6587 framings) and TLS, posted with an ingest key; TCP backpressure, counted UDP drops; compose profile and Helm. RFC 5424 structured data now parsed correctly (it was cut at the first space). **Open:** Windows Event Forwarding, Kafka, S3/SQS, Event Hub, Pub/Sub |
+| Collector and fleet management | **Open** |
 
 ### 2.2 Sources, in priority order
 

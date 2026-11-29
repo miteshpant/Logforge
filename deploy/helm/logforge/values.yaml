@@ -61,6 +61,25 @@ worker:
   tolerations: []
   topologySpread: true
 
+# Syslog receiver (docs/syslog.md): RFC 3164/5424 over UDP, TCP and TLS,
+# posted to the API with an ingest key (an API key with logs:write) kept in
+# a Secret: kubectl create secret generic logforge-syslog --from-literal=ingest-key=lf_...
+syslog:
+  enabled: false
+  replicas: 2
+  ingestKeySecret: logforge-syslog      # key: ingest-key
+  udp: 5514
+  tcp: 5514
+  tls: 0                                # e.g. 6514, with tlsSecret
+  tlsSecret: ""                         # a kubernetes.io/tls Secret
+  pipeline: ""                          # an ingest pipeline for these logs (CEF, LEEF, ...)
+  service:
+    type: LoadBalancer                  # syslog senders are usually outside the cluster
+    annotations: {}
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 512Mi}
+
 ui:
   enabled: true
   replicas: 2

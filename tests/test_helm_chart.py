@@ -130,3 +130,15 @@ def test_the_secret_exists_before_the_migrations_hook_runs():
     job = objs[("Job", "t-logforge-migrations")]["metadata"]["annotations"]
     assert "pre-install" in secret["helm.sh/hook"] and "pre-upgrade" in secret["helm.sh/hook"]
     assert int(secret["helm.sh/hook-weight"]) < int(job.get("helm.sh/hook-weight", "0"))
+
+
+def test_the_syslog_receiver_is_optional_and_takes_its_key_from_a_secret():
+    assert ("Deployment", "t-logforge-syslog") not in render("secrets.jwtSecret=x")
+    objs = render("secrets.jwtSecret=x", "syslog.enabled=true", "syslog.tls=6514", "syslog.tlsSecret=syslog-tls")
+    dep = objs[("Deployment", "t-logforge-syslog")]["spec"]["template"]["spec"]
+    env = {e["name"]: e for e in dep["containers"][0]["env"]}
+    assert env["LOGFORGE_INGEST_KEY"]["valueFrom"]["secretKeyRef"] == {"name": "logforge-syslog", "key": "ingest-key"}
+    assert env["LOGFORGE_API_URL"]["value"] == "http://t-logforge-api:8080"
+    ports = {(p["port"], p["protocol"]) for p in objs[("Service", "t-logforge-syslog")]["spec"]["ports"]}
+    assert ports == {(5514, "UDP"), (5514, "TCP"), (6514, "TCP")}
+    assert dep["volumes"][0]["secret"]["secretName"] == "syslog-tls"
