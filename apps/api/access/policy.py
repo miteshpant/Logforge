@@ -168,11 +168,30 @@ class PolicyStore:
     def __init__(self, client):
         self.client = client
 
-    def get(self, tenant_id: str) -> Dict[str, Any]:
+    def own(self, tenant_id: str) -> Optional[Dict[str, Any]]:
         rows = self.client.query("SELECT argMax(policy, updated_at) FROM access_policies_mt "
                                  "WHERE customer_id = {t:String} GROUP BY customer_id",
                                  parameters={"t": tenant_id}).result_rows
-        return validate(json.loads(rows[0][0])) if rows else validate({})
+        return validate(json.loads(rows[0][0])) if rows else None
+
+    def get(self, tenant_id: str) -> Dict[str, Any]:
+        """The tenant's policy; without one, the nearest ancestor's in an MSSP hierarchy (msp/hierarchy.py)."""
+        return self.resolve(tenant_id)[0]
+
+    def resolve(self, tenant_id: str) -> tuple:
+        """(policy, the tenant it was set on, or "" for the defaults)."""
+        own = self.own(tenant_id)
+        if own is not None:
+            return own, tenant_id
+        try:
+            from msp import hierarchy
+
+            nodes = hierarchy.tree(lambda: hierarchy.HierarchyStore(self.client).all())
+            value, source = hierarchy.effective(nodes, tenant_id, "session_policy",
+                                                lambda t, _k: self.own(t) if t != tenant_id else None)
+        except Exception:  # noqa: BLE001 - no hierarchy table: the tenant's own or the defaults
+            value, source = None, ""
+        return (value, source) if value is not None else (validate({}), "")
 
     def save(self, tenant_id: str, policy: Dict[str, Any], user_id: str) -> Dict[str, Any]:
         checked = validate(policy)

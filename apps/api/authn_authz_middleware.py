@@ -416,6 +416,12 @@ def get_endpoint_permission(path: str, method: str) -> str:
     elif path == "/v1/access/policy":
         # Phase 6 session policies: a tenant admin's setting.
         return "settings:write:tenant" if method in WRITE_METHODS else "settings:read:tenant"
+    elif path == "/v1/msp/consent":
+        # Phase 7: what the parent's staff may do here is this tenant's admins' decision.
+        return "settings:write:tenant"
+    elif path.startswith("/v1/msp/"):
+        # Phase 7 cross-tenant views: each target tenant's delegated roles are checked in routers/msp_api.
+        return "tenant_profile:read:tenant"
     elif path == "/v1/residency":
         return "tenant_profile:read:tenant"
     elif path == "/v1/keys" or path.startswith("/v1/keys/"):
@@ -631,6 +637,26 @@ def tenant_path_denied(path: str, tenant_id: str, user_roles: List[Dict[str, Any
 # Routes a user with masked fields may still call although their requests or answers
 # name fields: their own account and access, and signing out.
 _MASKING_EXEMPT = ("/v1/auth/",)
+
+
+async def _delegated_roles(user_service, user_id: str, tenant_id: str):
+    """(roles, ancestor) when the user holds roles in an ancestor that tenant_id delegated to."""
+    import asyncio
+
+    from msp import hierarchy
+
+    def load():
+        from dependencies import get_clickhouse_client
+
+        return hierarchy.HierarchyStore(get_clickhouse_client()).all()
+
+    nodes = await asyncio.to_thread(hierarchy.tree, load)
+    if tenant_id not in nodes:
+        return [], ""
+    held: Dict[str, List[Dict[str, Any]]] = {}
+    for ancestor in hierarchy.ancestors(nodes, tenant_id):
+        held[ancestor] = await user_service.get_user_tenant_roles(user_id, ancestor)
+    return hierarchy.delegated(nodes, tenant_id, lambda t: held.get(t, []))
 
 
 async def _residency_refusal(tenant_id: str):
@@ -1059,6 +1085,11 @@ class UnifiedAuthMiddleware(BaseHTTPMiddleware):
                     )
                     if platform_roles:
                         user_roles = platform_roles
+                    else:
+                        # Phase 7: provider staff in a customer's tenant, with the roles it delegated (msp/hierarchy.py)
+                        user_roles, from_tenant = await _delegated_roles(self.user_service, user.id, tenant_id)
+                        if user_roles:
+                            request.state.delegated_from = from_tenant
 
                 # Phase 6: a just-in-time grant ends at its expires_at, even if the roles came from the cache.
                 from access.policy import list_unexpired
@@ -1142,8 +1173,10 @@ class UnifiedAuthMiddleware(BaseHTTPMiddleware):
                     self._track_api_usage(request, response, user, tenant_id, start_time)
                 )
 
-            # Step 9: Audit Logging - Track admin activities for platform admins
-            if user_roles and any(role["tenant_id"] == "platform" for role in user_roles):
+            # Step 9: Audit Logging - Track admin activities for platform admins, and every request
+            # provider staff make in a customer's tenant through delegation (Phase 7)
+            if user_roles and (any(role["tenant_id"] == "platform" for role in user_roles)
+                               or getattr(request.state, "delegated_from", None)):
                 asyncio.create_task(
                     self._track_audit_activity(request, response, user, tenant_id, user_roles)
                 )
@@ -1567,7 +1600,8 @@ class UnifiedAuthMiddleware(BaseHTTPMiddleware):
                 "response_status": getattr(response, "status_code", 200),
                 "user_agent": request.headers.get("user-agent", ""),
                 "target_tenant": tenant_id,
-                "platform_roles": [role["role"] for role in user_roles if role["tenant_id"] == "platform"]
+                "platform_roles": [role["role"] for role in user_roles if role["tenant_id"] == "platform"],
+                "delegated_from": getattr(request.state, "delegated_from", None),
             }
 
             # Add query parameters if present
