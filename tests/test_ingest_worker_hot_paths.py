@@ -179,3 +179,37 @@ def test_quiet_rule_evaluations_are_written_once_a_minute_with_their_count(monke
     clock[0] += ap.RULE_STATE_EVERY_S
     asyncio.run(evaluate())                      # a minute later: written
     assert len(writes) == 3 and writes[2]["evaluation_count"] == 7
+
+
+def test_null_fields_are_written_as_empty_not_failing_the_batch():
+    """A pipeline sets fields it can't fill to null (the windows pack: src_ip for an event without an IP). The
+    columns aren't Nullable: one None failed the whole batch's insert, and after the retry budget the batch
+    was skipped."""
+    from events.management.processors import log_processor as lp
+    from models import LogEntry
+
+    rows = []
+
+    class Client:
+        def insert(self, table, data, column_names=None, settings=None):
+            rows.extend(dict(zip(column_names, r)) for r in data)
+
+    log = LogEntry(msg="Process Create", service="windows", host="WS1", src_ip=None, user_id=None)
+    assert log.src_ip is None
+    asyncio.run(lp.process_log_batch_internal([log], Client(), "t"))
+    assert rows[0]["src_ip"] == "" and rows[0]["user_id"] == ""
+    assert lp._str(None) == "" and lp._str("10.0.0.1") == "10.0.0.1" and lp._num(None) == 0 and lp._num(7) == 7
+
+
+def test_a_message_skipped_after_its_retry_budget_is_kept(tmp_path, monkeypatch):
+    import json
+    import types
+
+    from events.subscribers import park_skipped_message
+
+    monkeypatch.setenv("LOGFORGE_DLQ_DIR", str(tmp_path))
+    message = types.SimpleNamespace(topic="log-events", partition=3, offset=42, value=b'{"logs": [1]}')
+    path = park_skipped_message(message, "log_subscriber")
+    record = json.loads(open(path).read())
+    assert (record["topic"], record["partition"], record["offset"], record["value"]) == \
+        ("log-events", 3, 42, '{"logs": [1]}')

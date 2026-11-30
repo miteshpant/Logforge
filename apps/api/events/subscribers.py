@@ -410,9 +410,10 @@ class KafkaEventSubscriber(EventSubscriber):
                     success = await process_until_done(
                         lambda: self._process_event(event, message, worker_id), self.config.retry_budget_s)
                     if not success:
+                        kept = park_skipped_message(message, self.config.name)
                         logger.error("Event still failing after its retry budget; skipped",
                                      subscriber=self.config.name, event_id=event.metadata.event_id,
-                                     budget_s=self.config.retry_budget_s)
+                                     budget_s=self.config.retry_budget_s, kept_in=kept)
                     self._offsets.done((message.topic, message.partition), message.offset)
                 else:
                     success = await self._process_event(event, message, worker_id)
@@ -541,6 +542,34 @@ class KafkaEventSubscriber(EventSubscriber):
 
 
 # MockEventSubscriber removed - using only real Kafka subscribers
+
+
+def park_skipped_message(message, subscriber: str) -> Optional[str]:
+    """Keep a message skipped after its retry budget, so committing its offset doesn't lose it: one JSON line
+    (topic, partition, offset, the message's value) in $LOGFORGE_DLQ_DIR/skipped/<subscriber>.jsonl. A message
+    that fails every time (a batch the database refuses) can be inspected and replayed from there. Returns the
+    file, or None if it couldn't be written (the error is logged; the consumer goes on)."""
+    import json
+    import os
+    from datetime import datetime, timezone
+    from pathlib import Path
+
+    try:
+        directory = Path(os.getenv("LOGFORGE_DLQ_DIR") or "./dlq") / "skipped"
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / f"{subscriber}.jsonl"
+        value = getattr(message, "value", None)
+        if isinstance(value, (bytes, bytearray)):
+            value = value.decode("utf-8", errors="replace")
+        record = {"skipped_at": datetime.now(timezone.utc).isoformat(), "topic": getattr(message, "topic", None),
+                  "partition": getattr(message, "partition", None), "offset": getattr(message, "offset", None),
+                  "value": value}
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(record, default=str) + "\n")
+        return str(path)
+    except Exception as e:  # never stop the consumer over the dead-letter file
+        logger.error("Could not keep a skipped message", subscriber=subscriber, error=str(e))
+        return None
 
 
 async def process_until_done(attempt: Callable, budget_s: float, delay_s: float = 1.0) -> bool:

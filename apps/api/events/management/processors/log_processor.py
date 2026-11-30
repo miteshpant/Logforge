@@ -20,6 +20,17 @@ from models import LogEntry
 logger = logging.getLogger(__name__)
 
 
+
+def _str(value, default: str = "") -> str:
+    """A String column's value: `default` for None (a pipeline sets absent fields to null; logs_raw_mt and
+    logs_normalized_mt columns aren't Nullable, and one None failed the whole batch's insert)."""
+    return default if value is None else value
+
+
+def _num(value, default: int = 0):
+    """A number column's value: `default` for None."""
+    return default if value is None else value
+
 def _attrs_json(log) -> str:
     """JSON for logs_raw_mt.attrs: the caller's attributes only.
 
@@ -153,8 +164,8 @@ async def process_log_batch_internal(logs: List[LogEntry], client, customer_id: 
             log.span_id or "",  # span_id
             _attrs_json(log),  # attrs: the caller's attributes only
             _status(log),  # status
-            getattr(log, 'src_ip', ''),  # src_ip
-            getattr(log, 'user_id', ''),  # user_id
+            _str(getattr(log, 'src_ip', None)),  # src_ip (None -> '': the column isn't Nullable)
+            _str(getattr(log, 'user_id', None)),  # user_id
             log.ingested_at or datetime.now(timezone.utc),  # ingested_at
             0,  # severity_num (UInt8, default 0)
             16,  # facility (UInt8, default 16)
@@ -218,8 +229,8 @@ async def process_log_batch(logs: List[LogEntry], customer_id: str) -> bool:
                     log.span_id or "",  # span_id
                     _attrs_json(log),  # attrs: the caller's attributes only
                     _status(log),  # status
-                    getattr(log, 'src_ip', ''),  # src_ip
-                    getattr(log, 'user_id', ''),  # user_id
+                    _str(getattr(log, 'src_ip', None)),  # src_ip (None -> '': the column isn't Nullable)
+                    _str(getattr(log, 'user_id', None)),  # user_id
                     log.ingested_at or datetime.now(timezone.utc),  # ingested_at
                     0,  # severity_num (UInt8, default 0)
                     16,  # facility (UInt8, default 16)
@@ -322,20 +333,20 @@ async def process_dual_write_optimized(
                 for raw_data in raw_table_data:
                     row = [
                         raw_data.get("ts", datetime.now(timezone.utc)),
-                        raw_data.get("host", ""),
-                        raw_data.get("service", "unknown"),
-                        raw_data.get("level", "info"),
-                        raw_data.get("msg", ""),
-                        raw_data.get("trace_id", ""),
-                        raw_data.get("span_id", ""),
+                        _str(raw_data.get("host"), ""),
+                        _str(raw_data.get("service"), "unknown"),
+                        _str(raw_data.get("level"), "info"),
+                        _str(raw_data.get("msg"), ""),
+                        _str(raw_data.get("trace_id"), ""),
+                        _str(raw_data.get("span_id"), ""),
                         json.dumps(raw_data.get("attrs", {}), default=str),
-                        raw_data.get("status", 0),
-                        raw_data.get("src_ip", ""),
-                        raw_data.get("user_id", ""),
+                        _num(raw_data.get("status"), 0),
+                        _str(raw_data.get("src_ip"), ""),
+                        _str(raw_data.get("user_id"), ""),
                         raw_data.get("ingested_at", datetime.now(timezone.utc)),
-                        raw_data.get("severity_num", 0),
-                        raw_data.get("facility", 16),
-                        raw_data.get("parser_version", "smart_v1"),
+                        _num(raw_data.get("severity_num"), 0),
+                        _num(raw_data.get("facility"), 16),
+                        _str(raw_data.get("parser_version"), "smart_v1"),
                         customer_id
                     ]
                     raw_rows.append(row)
@@ -374,17 +385,17 @@ async def process_dual_write_optimized(
                         ts_value,  # ts
                         ts_value.date(),  # date (derived from ts)
                         ts_value.hour,  # hour (derived from ts)
-                        norm_data.get("host", ""),  # host
-                        norm_data.get("service", "unknown"),  # service
-                        norm_data.get("level", "info"),  # level
-                        norm_data.get("msg", ""),  # msg
-                        norm_data.get("trace_id", ""),  # trace_id
-                        norm_data.get("span_id", ""),  # span_id
-                        norm_data.get("status", 0),  # status
-                        norm_data.get("src_ip", ""),  # src_ip (using normalized field name)
-                        norm_data.get("user", ""),  # user_id (using normalized field name)
-                        norm_data.get("severity_num", 0),  # severity_num
-                        norm_data.get("facility", 16),  # facility
+                        _str(norm_data.get("host"), ""),  # host
+                        _str(norm_data.get("service"), "unknown"),  # service
+                        _str(norm_data.get("level"), "info"),  # level
+                        _str(norm_data.get("msg"), ""),  # msg
+                        _str(norm_data.get("trace_id"), ""),  # trace_id
+                        _str(norm_data.get("span_id"), ""),  # span_id
+                        _num(norm_data.get("status"), 0),  # status
+                        _str(norm_data.get("src_ip"), ""),  # src_ip (using normalized field name)
+                        _str(norm_data.get("user"), ""),  # user_id (using normalized field name)
+                        _num(norm_data.get("severity_num"), 0),  # severity_num
+                        _num(norm_data.get("facility"), 16),  # facility
                         norm_data.get("ingested_at", datetime.now(timezone.utc)),  # ingested_at
                         customer_id  # customer_id
                     ]
@@ -486,17 +497,17 @@ async def process_normalized_write_only(
                     ts_value,  # ts
                     ts_value.date(),  # date (derived from ts)
                     ts_value.hour,  # hour (derived from ts)
-                    norm_data.get("host", ""),  # host
-                    norm_data.get("service", "unknown"),  # service
-                    norm_data.get("level", "info"),  # level
-                    norm_data.get("msg", ""),  # msg
-                    norm_data.get("trace_id", ""),  # trace_id
-                    norm_data.get("span_id", ""),  # span_id
-                    norm_data.get("status", 0),  # status
-                    norm_data.get("src_ip", ""),  # src_ip (normalized field name from field mapping)
-                    norm_data.get("user", "") or norm_data.get("user_id", ""),  # user_id (field mapping creates 'user', fallback to 'user_id')
-                    norm_data.get("severity_num", 0),  # severity_num
-                    norm_data.get("facility", 16),  # facility
+                    _str(norm_data.get("host"), ""),  # host
+                    _str(norm_data.get("service"), "unknown"),  # service
+                    _str(norm_data.get("level"), "info"),  # level
+                    _str(norm_data.get("msg"), ""),  # msg
+                    _str(norm_data.get("trace_id"), ""),  # trace_id
+                    _str(norm_data.get("span_id"), ""),  # span_id
+                    _num(norm_data.get("status"), 0),  # status
+                    _str(norm_data.get("src_ip"), ""),  # src_ip (normalized field name from field mapping)
+                    _str(norm_data.get("user"), "") or _str(norm_data.get("user_id"), ""),  # user_id (field mapping creates 'user', fallback to 'user_id')
+                    _num(norm_data.get("severity_num"), 0),  # severity_num
+                    _num(norm_data.get("facility"), 16),  # facility
                     ingested_at_value,  # ingested_at
                     customer_id  # customer_id
                 ]
