@@ -461,11 +461,15 @@ class _RuleIndex:
             for combo in product(*(keys[f] for f in fields)):
                 table.setdefault(combo, []).append(entry)
 
+        self.presence = _PresenceFilter(compiled_rules)
+
     def candidates(self, event, get_value) -> list:
-        """The rules to evaluate on `event`, in their original order."""
+        """The rules to evaluate on `event`, in their original order, without those the event can't match
+        for lack of fields (_PresenceFilter)."""
+        impossible, unindexed = self.presence.for_event(event, get_value, self.unindexed)
         if not self.groups:
-            return self.unindexed
-        found = list(self.unindexed)
+            return unindexed
+        found = list(unindexed)
         for fields, table in self.groups.items():
             values = []
             for f in fields:
@@ -474,9 +478,101 @@ class _RuleIndex:
                     break
                 values.append(str(v).lower())
             else:
-                found.extend(table.get(tuple(values), ()))
+                found.extend(e for e in table.get(tuple(values), ()) if e[0] not in impossible)
         found.sort(key=lambda e: e[0])
         return found
+
+
+class _PresenceFilter:
+    """Rules an event can't match because it lacks fields every match needs.
+
+    A selection block needs a field when the matcher, given no value (what the evaluator gets for an absent field),
+    says no for that key: `command_line|contains: x` needs command_line, `field: null` doesn't. Which selections
+    can't match follows from the event's absent fields; the condition is then evaluated in three-valued logic
+    (false, true, unknown), so `not`, `1 of` and `all of` stay sound, and a rule is dropped only when its condition
+    is false whatever its other selections do. Values are looked up with the evaluator's own lookup, so a field
+    is absent here exactly when the evaluator would see None. Events of one source share their absent fields:
+    the result is kept per set of absent fields. A rule whose condition doesn't parse, or with a block that isn't
+    a mapping, is never dropped (it's evaluated, and reported, as before)."""
+
+    MEMO = 4096
+
+    def __init__(self, compiled_rules):
+        from sigma_condition import SigmaConditionError, parse_condition
+
+        matcher = SigmaFieldMatcher()
+        self.rules = []  # (position, condition AST, selection names, {selection: needed fields})
+        fields = set()
+        for position, (_, rule) in enumerate(compiled_rules):
+            detection = getattr(rule, "detection", None) or {}
+            names = [n for n, b in detection.items() if n != "condition" and isinstance(b, (dict, list))]
+            try:
+                ast = parse_condition(str(detection.get("condition", "selection")))
+            except SigmaConditionError:
+                continue
+            if not names or any(n not in names for n in ast.identifiers()):
+                continue
+            needs = {}
+            for name in names:
+                block = detection[name]
+                if not isinstance(block, dict):
+                    continue
+                need = set()
+                for key, expected in block.items():
+                    base, _, op = str(key).partition("|")
+                    try:
+                        if not matcher.match_field(None, expected, op or "eq"):
+                            need.add(base)
+                    except Exception:
+                        pass  # undecided: not needed
+                if need:
+                    needs[name] = frozenset(need)
+                    fields |= need
+            if needs:
+                self.rules.append((position, ast, names, needs))
+        self.fields = sorted(fields)
+        self._memo: Dict[frozenset, tuple] = {}
+
+    def for_event(self, event, get_value, unindexed) -> tuple:
+        """(positions of the rules `event` can't match, `unindexed` without them)."""
+        if not self.rules:
+            return frozenset(), unindexed
+        absent = frozenset(f for f in self.fields if get_value(event, f) is None)
+        hit = self._memo.get(absent)
+        if hit is None:
+            impossible = frozenset(
+                position for position, ast, names, needs in self.rules
+                if _kleene(ast, names, {n for n, need in needs.items() if need & absent}) is False)
+            hit = (impossible, [e for e in unindexed if e[0] not in impossible] if impossible else unindexed)
+            if len(self._memo) >= self.MEMO:
+                self._memo.clear()
+            self._memo[absent] = hit
+        return hit
+
+
+def _kleene(node, names, failed) -> Optional[bool]:
+    """The condition's value when the selections in `failed` are false and the others unknown: True, False, or
+    None (unknown). Quantifiers as Quantifier.evaluate: no target is false."""
+    from sigma_condition import And, Identifier, Not, Or, Quantifier
+
+    if isinstance(node, Identifier):
+        return False if node.name in failed else None
+    if isinstance(node, Not):
+        v = _kleene(node.operand, names, failed)
+        return None if v is None else not v
+    if isinstance(node, (And, Or)):
+        values = (_kleene(node.left, names, failed), _kleene(node.right, names, failed))
+    elif isinstance(node, Quantifier):
+        targets = node._targets(names)
+        if not targets:
+            return False
+        values = tuple(False if t in failed else None for t in targets)
+        node = And if node.mode == "all" else Or
+    else:
+        return None
+    if node is And or isinstance(node, And):
+        return False if False in values else (True if all(v is True for v in values) else None)
+    return True if True in values else (False if all(v is False for v in values) else None)
 
 
 def compile_correlation_rules(correlation_dicts, count_rules):
