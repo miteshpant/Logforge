@@ -23,6 +23,19 @@ upgrade.
   goes through detection at 2,045 events/s on one worker (2,220/s spread over
   two). Alert rule state is written once a minute for quiet evaluations; the
   storage-quota job no longer scans the log table.
+- **Windows ingest benchmark**: `ingest_bench.py --events windows
+  --install-pack` sends raw Windows events through the windows pack's
+  pipeline and rules (828 events/s through detection on one worker). A
+  tenant's rule list is kept for 5 s (`LOGFORGE_SIGMA_RULES_LOCAL_TTL_S`) and
+  prepared once.
+
+### Fixed
+
+- **Log batches with a null field were lost**: a pipeline that sets a field to
+  null (the windows pack's `src_ip` for events without an IP) failed the whole
+  batch's insert, and the batch was skipped after its retries. Null fields are
+  written as empty values, and a message skipped after its retry budget is
+  kept in `$LOGFORGE_DLQ_DIR/skipped/`.
 
 ### Added
 

@@ -205,6 +205,30 @@ insert of ~100 ms; and the storage-quota job's `SELECT DISTINCT customer_id FROM
   here. From `docker stats` samples (rough): **~2,500–3,000 web events/s per worker core**, so 50,000 events/s
   would need on the order of 17–20 worker cores plus ClickHouse to match, which is a dedicated-node run.
 
+#### Windows events end to end
+
+`ingest_bench.py --events windows --install-pack` sends raw Windows records as a collector would (nxlog Security
+and Winlogbeat Sysmon JSON in `msg`, parsed by the windows pack's pipeline): routine activity (logons, process
+creation by common programs, Sysmon process / network / file events) with 1% of the pack's 1,604 raw attack
+records, against the full pack (~1,600 rules plus the tenant's ~315). API + 1 worker, same host.
+
+| After | Accepted | Stored | Fully processed | Detection caught up |
+|---|---|---|---|---|
+| Null-field fix (below) | 3,100/s | 850/s | **718/s** | 17.0 s after storage |
+| Rule list kept 5 s and prepared once | 3,108/s | 858/s | **828/s** | 0.1 s |
+
+- **A data-loss bug, found by this benchmark.** The pack's pipeline sets `src_ip` to null for events without an
+  IP (Sysmon process and file events, 4688); the writer passed the None to a non-Nullable column, the whole
+  batch's insert failed, and after its retry budget the message was skipped: 36 batches lost in the first run.
+  Null fields are now written as the column's empty value, and a message skipped after its retry budget is kept
+  in `$LOGFORGE_DLQ_DIR/skipped/` instead of vanishing.
+- **Per-batch rule handling.** With ~1,900 rules every batch read the rule list from Redis and decoded it (~8% of
+  the worker) and turned each rule into a SigmaRule (~14%). The rule cache now keeps the list for
+  `LOGFORGE_SIGMA_RULES_LOCAL_TTL_S` (5 s; invalidating in this process drops it at once) and the engine prepares
+  a list once. Detection went from 37% to 19% of the worker.
+- The worker averages 83% of a core: on Windows events it is the limit, with the pack's parsing pipeline (~25%)
+  now its largest stage, then detection (~19%) and storage.
+
 **Still open** (enterprise plan 1.1): numbers on dedicated nodes, a spread tenant over several workers, and the
 50,000 events/s per node target, which this profile says needs detection for Windows-heavy tenants outside Python's
 single core per process (more worker processes per node, or the rule matcher compiled).
@@ -565,6 +589,7 @@ The time is the system's part of the 15-minute target in
 
 | Date | Setup | Ingest (events/s) | Ingest → searchable | Slowest query p95 @ 10 M |
 |---|---|---|---|---|
+| 2026-11-30 | single node, 4 vCPU; Windows events through the windows pack (pipeline, ~1,900 rules), 1 worker | 3,108 accepted, 858 stored, **828 through detection** | — | — |
 | 2026-11-30 | single node, 4 vCPU; ingest speed round 2 (required selections and suffix/prefix/substring index, rule state once a minute), one tenant | 1 worker: 2,045 through detection; 2 workers, tenant spread: 2,220 (workers at 45% / 29% of a core) | — | — |
 | 2026-11-30 | single node, 4 vCPU; ingest speed (rules skipped for lack of fields, per-event work once, pooled clients), one tenant, API + 1 worker | 3,243 accepted, 2,663 stored, **1,869 through detection** (was 622 on the same host) | — | — |
 | 2026-11-17 | single node, 4 vCPU | 277 | 36.8 s | 311 ms (full-text search) |

@@ -115,6 +115,44 @@
         44.7,
         28.7
       ]
+    },
+    "windows_one_worker": {
+      "events": "windows",
+      "writers": 8,
+      "batch": 500,
+      "api_replicas": 1,
+      "seconds_sending": 30.5,
+      "accepted_events": 94500,
+      "failed_requests": 0,
+      "accepted_per_second": 3100,
+      "request_bytes": 67473232,
+      "stored_events": 94500,
+      "seconds_until_stored": 111.2,
+      "stored_per_second": 850,
+      "machine": "4 vCPUs, every service on one host",
+      "label": "Windows events (--events windows: routine raw Security/Sysmon records, 1% attack records), windows pack installed (pipeline + ~1,600 rules), API + 1 worker, after the null-field fix (faed96a)",
+      "seconds_after_stored_until_detection_caught_up": 17.0,
+      "seconds_until_fully_processed": 131.6,
+      "fully_processed_per_second": 718
+    },
+    "windows_one_worker_rule_list_kept": {
+      "events": "windows",
+      "writers": 8,
+      "batch": 500,
+      "api_replicas": 1,
+      "seconds_sending": 30.7,
+      "accepted_events": 95500,
+      "failed_requests": 0,
+      "accepted_per_second": 3108,
+      "request_bytes": 68188373,
+      "stored_events": 95500,
+      "seconds_until_stored": 111.3,
+      "stored_per_second": 858,
+      "machine": "4 vCPUs, every service on one host",
+      "label": "Same, after the tenant's rule list is kept 5 s and prepared once (d9892eb)",
+      "seconds_after_stored_until_detection_caught_up": 0.1,
+      "seconds_until_fully_processed": 115.3,
+      "fully_processed_per_second": 828
     }
   },
   "windows_sigma_stage": {
