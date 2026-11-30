@@ -213,3 +213,50 @@ def test_a_message_skipped_after_its_retry_budget_is_kept(tmp_path, monkeypatch)
     record = json.loads(open(path).read())
     assert (record["topic"], record["partition"], record["offset"], record["value"]) == \
         ("log-events", 3, 42, '{"logs": [1]}')
+
+
+def test_rule_lists_are_kept_locally_for_a_few_seconds_and_dropped_on_invalidation(monkeypatch):
+    from events.management.cache import sigma_rule_cache as src
+
+    reads = []
+
+    class Redis:
+        async def get(self, key, default=None):
+            reads.append(key)
+            return [{"id": "r1", "detection": {"sel": {"a": 1}, "condition": "sel"}}] if "default" not in key else []
+
+        async def delete(self, key):
+            return 1
+
+    cache = src.SigmaRuleCache.__new__(src.SigmaRuleCache)
+    cache.redis_manager = Redis()
+    cache.cache_prefix, cache.default_rules_key = "sigma:", "sigma:default"
+    src._LOCAL.clear()
+    clock = [100.0]
+    monkeypatch.setattr(src.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(src, "LOCAL_TTL_S", 5.0)
+
+    first = asyncio.run(cache.get_customer_rules("t"))
+    assert asyncio.run(cache.get_customer_rules("t")) is first and len(reads) == 2  # one Redis read of each key
+    clock[0] += 5
+    assert asyncio.run(cache.get_customer_rules("t")) is not first  # expired: read again
+    second = asyncio.run(cache.get_customer_rules("t"))
+    asyncio.run(cache.invalidate_customer_cache("t"))
+    assert asyncio.run(cache.get_customer_rules("t")) is not second  # invalidated here: read at once
+    monkeypatch.setattr(src, "LOCAL_TTL_S", 0.0)
+    src._LOCAL.clear()
+    a = asyncio.run(cache.get_customer_rules("t"))
+    assert asyncio.run(cache.get_customer_rules("t")) is not a  # 0 turns it off
+
+
+def test_the_engine_prepares_a_rule_list_once():
+    from sigma_engine import SigmaConditionEvaluator, SigmaRuleEngine
+
+    engine = SigmaRuleEngine.__new__(SigmaRuleEngine)
+    engine.condition_evaluator = SigmaConditionEvaluator()
+    rules = [{"id": "r", "title": "t", "detection": {"sel": {"x|contains": "y"}, "condition": "sel"}}]
+    one = engine._prepare_rules(rules)
+    assert engine._prepare_rules(rules) is one
+    copy = [dict(rules[0], title="changed")]
+    other = engine._prepare_rules(copy)
+    assert other is not one and other[3][0][1].title == "changed"

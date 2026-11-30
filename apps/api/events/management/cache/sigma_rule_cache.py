@@ -5,7 +5,9 @@ Manages Redis cache for Sigma security rules with event-driven updates.
 Supports both customer-specific rules and default rules.
 """
 
+import os
 import re
+import time
 import json
 import logging
 from typing import List, Dict, Any, Optional
@@ -38,6 +40,14 @@ def without_replaced_defaults(default_rules: List[Dict[str, Any]], tenant_rules:
         return list(default_rules)
     return [r for r in default_rules if str(r.get("id") or "").removeprefix("sigma_default_") not in replaced]
 
+
+
+# The rules a process last read per (tenant, include_defaults), for LOCAL_TTL_S: every batch within it gets the
+# same list (read-only for callers), which saves the Redis read and JSON decode of ~1,900 rules a batch and lets
+# the engine keep its prepared index. Invalidating in this process drops it at once; other processes see a
+# change within LOCAL_TTL_S. 0 turns it off.
+LOCAL_TTL_S = float(os.getenv("LOGFORGE_SIGMA_RULES_LOCAL_TTL_S", "5"))
+_LOCAL: Dict[tuple, tuple] = {}
 
 class SigmaRuleCache:
     """
@@ -147,6 +157,10 @@ class SigmaRuleCache:
         Returns:
             List of rule dictionaries (customer rules + default rules if requested)
         """
+        local_key = (customer_id, include_defaults)
+        hit = _LOCAL.get(local_key)
+        if hit is not None and time.monotonic() - hit[0] < LOCAL_TTL_S:
+            return hit[1]
         try:
             customer_cache_key = f"{self.cache_prefix}{customer_id}"
             service = None
@@ -179,7 +193,10 @@ class SigmaRuleCache:
                     if default_rules:
                         await self._cache_default_rules(default_rules)
 
-            return list(customer_rules) + without_replaced_defaults(default_rules or [], customer_rules)
+            result = list(customer_rules) + without_replaced_defaults(default_rules or [], customer_rules)
+            if LOCAL_TTL_S > 0:
+                _LOCAL[local_key] = (time.monotonic(), result)
+            return result
 
         except Exception as e:
             logger.error(f"❌ Failed to get Sigma rules for customer {customer_id}: {e}")
@@ -357,6 +374,8 @@ class SigmaRuleCache:
         """
         try:
             cache_key = f"{self.cache_prefix}{customer_id}"
+            for key in [k for k in _LOCAL if k[0] == customer_id]:
+                _LOCAL.pop(key, None)
             deleted_count = await self.redis_manager.delete(cache_key)
 
             # Also invalidate compiled rules in high-performance matcher
@@ -381,6 +400,7 @@ class SigmaRuleCache:
             bool: True if successful
         """
         try:
+            _LOCAL.clear()
             deleted_count = await self.redis_manager.delete(self.default_rules_key)
 
             # Also invalidate all compiled rules (default rules affect all customers)

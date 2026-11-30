@@ -942,37 +942,10 @@ class SigmaRuleEngine:
 
             # Separate rules: correlation rules (Sigma correlation format),
             # count() rules and per-event rules.
-            count_rules = []
-            simple_rules = []
-            correlation_dicts = []
-
-            for rule_dict in rules:
-                if rule_dict.get('correlation'):
-                    correlation_dicts.append(rule_dict)
-                    continue
-                detection = rule_dict.get('detection', {})
-                condition = detection.get('condition', 'selection')
-
-                # Check if this is a count-based rule
-                count_condition = CountCondition.parse(condition)
-                if count_condition:
-                    count_rules.append((rule_dict, count_condition))
-                else:
-                    simple_rules.append(rule_dict)
-
-            # Each rule becomes a SigmaRule once per batch, not once per event
-            # (this was ~25% of a batch's CPU with ~300 rules).
-            compiled_rules = []
-            for rule_dict in simple_rules:
-                try:
-                    compiled_rules.append((rule_dict, self._dict_to_sigma_rule(rule_dict)
-                                           if isinstance(rule_dict, dict) else rule_dict))
-                except Exception as e:
-                    logger.error(f"Error compiling rule {rule_dict.get('id', 'unknown')}: {e}")
+            count_rules, simple_rules, correlation_dicts, compiled_rules, rule_index = self._prepare_rules(rules)
 
             correlation_rules, correlation_meta = self._compile_correlations(correlation_dicts, count_rules)
             tuning = await self._tuning(customer_id)
-            rule_index = _RuleIndex.for_batch(compiled_rules)
 
             for original_log, normalized_log in normalized_logs:
                 # Names of the base rules this event matched (rule `name` and
@@ -1049,6 +1022,45 @@ class SigmaRuleEngine:
         except Exception as e:
             logger.error(f"Error in Sigma rule evaluation: {e}")
             return []
+
+    _PREPARED_MAX = 64
+
+    def _prepare_rules(self, rules) -> tuple:
+        """The batch's rules split (count() rules, per-event rules, correlations), the per-event ones as
+        SigmaRules, and their index. Kept for the same list object: the rule cache hands every batch within its
+        local TTL the same list (sigma_rule_cache.LOCAL_TTL_S), and preparing ~1,900 rules took ~50 ms a batch.
+        The entry holds the list itself, so its id can't be reused while it's kept."""
+        prepared = getattr(self, "_prepared", None)
+        if prepared is None:
+            prepared = self._prepared = {}
+        hit = prepared.get(id(rules))
+        if hit is not None and hit[0] is rules:
+            return hit[1]
+        count_rules, simple_rules, correlation_dicts = [], [], []
+        for rule_dict in rules:
+            if rule_dict.get('correlation'):
+                correlation_dicts.append(rule_dict)
+                continue
+            detection = rule_dict.get('detection', {})
+            count_condition = CountCondition.parse(detection.get('condition', 'selection'))
+            if count_condition:
+                count_rules.append((rule_dict, count_condition))
+            else:
+                simple_rules.append(rule_dict)
+        # Each rule becomes a SigmaRule once, not once per event (~25% of a batch's CPU with ~300 rules).
+        compiled_rules = []
+        for rule_dict in simple_rules:
+            try:
+                compiled_rules.append((rule_dict, self._dict_to_sigma_rule(rule_dict)
+                                       if isinstance(rule_dict, dict) else rule_dict))
+            except Exception as e:
+                logger.error(f"Error compiling rule {rule_dict.get('id', 'unknown')}: {e}")
+        result = (count_rules, simple_rules, correlation_dicts, compiled_rules, _RuleIndex.for_batch(compiled_rules))
+        if isinstance(rules, list):
+            if len(prepared) >= self._PREPARED_MAX:
+                prepared.clear()
+            prepared[id(rules)] = (rules, result)
+        return result
 
     async def _tuning(self, customer_id: str):
         """The tenant's tuning; never lets a tuning failure stop detection."""
