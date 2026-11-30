@@ -96,3 +96,13 @@ def test_logs_are_converted_once_per_batch_not_per_rule():
     logs = [{"message": "a"}, {"message": "b"}]
     assert asyncio.run(p.process_log_batch({"customer_id": "t", "logs": logs})) is True
     assert len(conversions) == 2 and len(seen) == 3 and all(s is seen[0] for s in seen)
+
+
+def test_session_activity_is_written_at_most_every_five_minutes():
+    from services import user_service as us
+
+    us._activity_written.clear()
+    assert us._activity_due("tok", now=1000.0) is True
+    assert us._activity_due("tok", now=1000.0 + us.SESSION_ACTIVITY_EVERY_S - 1) is False
+    assert us._activity_due("other", now=1001.0) is True
+    assert us._activity_due("tok", now=1000.0 + us.SESSION_ACTIVITY_EVERY_S) is True
