@@ -130,6 +130,58 @@ Two bugs were found on the way, and these runs include both fixes:
   rebalancing. The consumer now uses a 45 s session, 60 s rebalance and
   300 s poll limit (`LOGFORGE_KAFKA_*`).
 
+### Ingest speed: 2026-11-30
+
+The worker was the limit again: at 100% of its core, with the Sigma stage about half of it. Each step below was
+profiled under load (py-spy on the worker, ClickHouse's query and part logs), fixed, tested and measured again.
+Same setup each time: one tenant with ~315 Sigma rules and correlation, API + 1 worker, 8 writers for 30 s, every
+service on one 4-vCPU host whose `logs_raw_mt` already held 109 M rows. "Fully processed" counts until the
+detection consumer group's lag was back at 0. Raw results:
+[2026-11-30-ingest-speed.json](./2026-11-30-ingest-speed.json).
+
+| After | Accepted | Stored | Fully processed | Detection caught up |
+|---|---|---|---|---|
+| Before | 2,764/s | 1,684/s | **622/s** | 86.5 s after storage |
+| 1. Rules skipped for lack of fields | 2,989/s | 1,755/s | 1,483/s | 8.6 s |
+| 2. Field names mapped once; alert logs converted once per batch | 2,402/s | 2,154/s | 1,804/s | 6.5 s |
+| 3. Pooled ClickHouse write clients; session activity every 5 min | 3,243/s | 2,663/s | **1,869/s** | 15.1 s |
+
+1. **Rules an event can't match are skipped.** 273 of the tenant's 299 per-event rules couldn't be indexed by
+   value (`contains`/`endswith` on `command_line`, `process_name`, ...), so every event was checked against all
+   of them. The engine's own matcher now says which fields each selection needs; the condition is evaluated in
+   three-valued logic, and a rule is dropped only when it's false whatever its other selections do. Every
+   shipped rule on every event we have gives identical matches with and without it
+   (`tests/test_rule_presence_filter.py`); the detection suites and evaluation baseline are unchanged. Sigma
+   stage per 500 events:
+
+   | Events | Rules | Without | With |
+   |---|---|---|---|
+   | Web (the benchmark's) | 315 | 0.419 s | 0.013 s (32×) |
+   | Network (replay corpus) | 1,924 | 0.456 s | 0.178 s (2.6×) |
+   | Other sources (replay corpus) | 1,924 | 0.486 s | 0.316 s (1.5×) |
+   | Windows (replay corpus) | 1,924 | 1.885 s | 1.312 s (1.4×) |
+
+   **Windows events against the full SigmaHQ Windows pack stay the heaviest case**: ~380 events/s per core for
+   detection alone. They carry the fields the rules test, so few rules can be skipped.
+2. **Per-event work done once.** Field mapping worked out each field name's standard name for every field of
+   every event (up to ten `re.sub` per unmapped name): now once per name (12.0 → 3.1 ms per 500 events, same
+   output). The alert processor turned every log into a dict again for each alert rule, and converted batches
+   before checking whether the tenant had any alert rules.
+3. **Per-batch and per-request round trips.** The worker created a ClickHouse client for every write (a
+   connection and two queries; 2,060 times in one run): clients are now pooled. Every request with a session
+   token ran `ALTER TABLE user_sessions_mt UPDATE last_activity`, a mutation that rewrites parts: now at most
+   once per 5 minutes per session (idle sign-out keeps its own clock).
+
+The worker now averages 62% of a core. ClickHouse (104% mean, peaks of 334%), the API (51%) and MinIO share the
+same 4 vCPUs, so this host is the limit, not the worker. What the ClickHouse logs still show per batch, for later:
+about ten single-row inserts (usage, quota, rule state, audit, stats), each a new part to merge; an `entities_mt`
+insert of ~100 ms; and the storage-quota job's `SELECT DISTINCT customer_id FROM logs_raw_mt`, a full scan
+(2.4 s of CPU) that runs every 30 minutes in each process.
+
+**Still open** (enterprise plan 1.1): numbers on dedicated nodes, a spread tenant over several workers, and the
+50,000 events/s per node target, which this profile says needs detection for Windows-heavy tenants outside Python's
+single core per process (more worker processes per node, or the rule matcher compiled).
+
 ### Query latency
 
 | Query | 1 M rows p50 / p95 | 10 M rows p50 / p95 |
@@ -486,6 +538,7 @@ The time is the system's part of the 15-minute target in
 
 | Date | Setup | Ingest (events/s) | Ingest → searchable | Slowest query p95 @ 10 M |
 |---|---|---|---|---|
+| 2026-11-30 | single node, 4 vCPU; ingest speed (rules skipped for lack of fields, per-event work once, pooled clients), one tenant, API + 1 worker | 3,243 accepted, 2,663 stored, **1,869 through detection** (was 622 on the same host) | — | — |
 | 2026-11-17 | single node, 4 vCPU | 277 | 36.8 s | 311 ms (full-text search) |
 | 2026-11-18 | single node, 4 vCPU; enrichment, in process | +12 µs per event with 100k indicators (request acceptance only was timed live; see the correction) | — | — |
 | 2026-11-28 | single node, 4 vCPU; promoted attributes, 30 analyst questions, 100 M rows | — | — | over 5 s: 14 → 5 of 30; attrs questions 2.5–10× faster |

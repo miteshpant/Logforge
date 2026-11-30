@@ -7,6 +7,16 @@ upgrade.
 
 ## [Unreleased]
 
+### Changed
+
+- **Ingest speed**: one tenant on one 4-vCPU host now goes through storage and
+  detection at 1,869 events/s (was 622/s): rules an event can't match for
+  lack of fields are skipped (identical matches on every shipped rule and
+  event), field names are mapped once, alert logs converted once per batch,
+  ClickHouse write clients pooled, and session activity written at most
+  every 5 minutes instead of a mutation per request
+  ([benchmarks](docs/benchmarks/README.md#ingest-speed-2026-11-30)).
+
 ### Added
 
 - **Separate ingest workers** (`LOGFORGE_ROLE=api|worker|all`): an
