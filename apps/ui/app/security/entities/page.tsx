@@ -61,7 +61,7 @@ export default function EntitiesPage() {
           <form className="ml-auto flex items-center gap-2" onSubmit={e => { e.preventDefault(); search() }}>
             <input value={q} onChange={e => setQ(e.target.value)} placeholder="Find an entity" data-testid="entity-search"
               className="px-3 py-1.5 rounded-lg bg-slate-900 border border-white/10 text-sm text-white" />
-            <button type="submit" className="p-2 rounded-lg border border-white/10 text-slate-300 hover:bg-white/5"><Search className="w-4 h-4" /></button>
+            <button type="submit" aria-label="Search entities" title="Search entities" className="p-2 rounded-lg border border-white/10 text-slate-300 hover:bg-white/5"><Search className="w-4 h-4" /></button>
           </form>
         </div>
         {error && <p className="text-sm text-red-400">{error}</p>}
@@ -95,7 +95,14 @@ export default function EntitiesPage() {
               )}
               {risk?.map(r => (
                 <tr key={`${r.entity_type}:${r.value}`} className="border-t border-white/5" data-testid="entity-risk-row">
-                  <td className="p-3"><span className={`px-2 py-0.5 rounded border text-xs font-semibold ${TONE[riskTone(r.score)]}`}>{r.score}</span></td>
+                  <td className="p-3">
+                    <span className={`px-2 py-0.5 rounded border text-xs font-semibold ${TONE[riskTone(r.score)]}`}>{r.score}</span>
+                    {r.score_7d_ago != null && r.score !== r.score_7d_ago && (
+                      <span className="block text-[11px] text-slate-400 mt-1" data-testid="entity-risk-change" title={`${r.score_7d_ago} a week ago`}>
+                        {r.score > r.score_7d_ago ? '▲' : '▼'} {Math.abs(r.score - r.score_7d_ago)} in 7 days
+                      </span>
+                    )}
+                  </td>
                   <td className="p-3">
                     <Link href={entityHref(r.entity_type, r.value)} className="text-blue-300 hover:underline">{r.value}</Link>
                     <span className="block text-xs text-slate-500">{entityLabel(r.entity_type)}</span>

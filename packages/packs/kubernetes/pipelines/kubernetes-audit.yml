@@ -41,6 +41,7 @@ processors:
         attrs.ocsf.actor.user.name = user_id
         attrs.ocsf.src_endpoint.ip = src_ip
         attrs.ocsf.status = 'Failure' if level == 'warn' else 'Success'
+        attrs.ocsf.status_id = 2 if level == 'warn' else 1
         service = 'k8s-audit'
   - remove: {field: attrs.k8s}
   - compact: {field: attrs}

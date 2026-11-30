@@ -1,0 +1,3 @@
+name: Programs started on only one device
+description: Programs seen on a single device in the window, with their command lines.
+query: '| where service = "mde" and attrs.table = "DeviceProcessEvents" | stats count() as launches, dc(host) as devices by attrs.process_name, attrs.process_path | where devices = 1 | sort launches'

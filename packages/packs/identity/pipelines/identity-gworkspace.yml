@@ -35,8 +35,10 @@ processors:
         attrs.ocsf.class_uid = 3002 if attrs.app == 'login' else 3001
         attrs.ocsf.class_name = 'Authentication' if attrs.app == 'login' else 'Account Change'
         attrs.ocsf.actor.user.name = user_id
-        attrs.ocsf.user.name = attrs.target_user
+        attrs.ocsf.user.name = user_id if attrs.app == 'login' else attrs.target_user  # Authentication: who signed in
         attrs.ocsf.src_endpoint.ip = src_ip
         attrs.ocsf.status = 'Failure' if attrs.outcome == 'FAILURE' else 'Success'
+        attrs.ocsf.status_id = 2 if attrs.outcome == 'FAILURE' else 1
+        attrs.ocsf.activity_id = (2 if attrs.event_name == 'logout' else 1) if attrs.app == 'login' else None
         service = 'gworkspace'
   - compact: {field: attrs}

@@ -7,6 +7,9 @@ knowledge of the system.
 
 The long-range product plan (phased path to a unified, AI-assisted security
 and observability platform) is in [PLATFORM_ROADMAP.md](./PLATFORM_ROADMAP.md).
+Where it goes next, to an enterprise product (scale, data coverage,
+response, enterprise readiness, MSSP), is in the
+[enterprise plan](./ENTERPRISE_PLAN.md).
 This file lists the short, claimable tasks.
 
 A full code analysis (architecture, security, quality, priorities) is in
@@ -34,15 +37,14 @@ These can't be finished by changing code alone. Each is also tagged
 
 ## Bugs and gaps
 
-- **Sustained ingest is slow: 277 events/s, 37 s until searchable**
+- **One tenant's ingest: 591 events/s through detection on one 4-vCPU host**
   (the measured numbers on dedicated nodes are **Blocked:** dedicated
-  hardware)
-  ([benchmarks](./benchmarks/README.md)). A single 1,000-event batch takes
-  60–95 ms, but under sustained load the API container is CPU-bound (~100%)
-  while ClickHouse idles, and requests slow to seconds. Profile the ingest
-  path, move post-ingest work (normalisation, detection) out of the
-  request-serving process into separate workers, and run the API with
-  multiple workers instead of a single `--reload` process.
+  hardware) ([benchmarks](./benchmarks/README.md#worker-fixes-2026-11-28)).
+  Done: separate workers (`LOGFORGE_ROLE=worker`); the API only queues
+  ingest; rules compiled once per batch; inserts off the worker's event loop
+  (was 188/s). Correlation state can be shared in Redis, so one tenant
+  can use many workers (`LOGFORGE_SPREAD_TENANTS`,
+  [deployment](./deployment.md)).
 - ~~**The normalizer maps `hostname` onto the DNS `query` field**~~: done;
   the mapping is gone and the detection evaluation in CI still passes.
 - **Detection engine follow-ups from Phase 1**
@@ -169,8 +171,10 @@ These can't be finished by changing code alone. Each is also tagged
     calls `now()` again.
   - **Three Keepers and three Redpanda brokers in the HA compose**, and the
     chaos test killing them too.
-  - **Install the Helm chart on a real cluster in CI** (kind), and publish
-    the images it names.
+  - ~~**Install the Helm chart on a real cluster in CI** (kind)~~: done
+    (`.github/workflows/helm-kind.yml`: install, ingest and query back,
+    rolling upgrade under traffic with 424/424 events stored). Open:
+    publish the images the chart names.
   - **Exact per-tenant hot/warm sizes:** tenants share parts, so they're
     estimated from rows by age.
 - **Entity analytics follow-ups from Phase 11** ([guide](./entities.md)):
@@ -244,11 +248,12 @@ These can't be finished by changing code alone. Each is also tagged
   Cisco ASA, Palo Alto, Fortinet, Microsoft 365, Azure activity, GCP audit,
   GitHub audit, Cloudflare), each from `packages/packs/_template`.
 - **Query language follow-ups from Phase 6** ([reference](./query-language.md)):
-  questions that read `attrs` over 100 M events take 6–16 s on 4 vCPUs,
-  because every event's JSON is decompressed and scanned
-  ([benchmarks](./benchmarks/README.md)). Frequently queried attributes
-  need typed columns materialized from `attrs` (or ClickHouse's JSON type),
-  which the compiler would then read instead. The hourly counts cover only
+  done: frequently queried attributes are promoted to columns the compiler
+  reads instead of the JSON (2.5–10× faster at 100 M events,
+  [benchmarks](./benchmarks/README.md#promoted-attributes-at-100-m-rows-2026-11-28)).
+  Open: keys that aren't promoted still scan every event's JSON; choose
+  promoted keys per tenant from query statistics; 5 of the 30 analyst
+  questions (joins, `eventstats`, lookups) still take over 5 s. The hourly counts cover only
   service, level and status (not host or attributes). `join` reads at most
   50,000 subsearch rows and keeps one row per key. ~~The saved-search
   scheduler runs inside each API process~~ (done: saved searches, scheduled

@@ -1,0 +1,21 @@
+name: Suricata IDS
+description: Alerts, flows, DNS, HTTP and TLS from Suricata sensors (suricata pack)
+panels:
+  - name: Alerts
+    type: metric
+    query: '| where service = "suricata" and attrs.event_type = "alert" | stats count() as alerts'
+  - name: High-severity alerts
+    type: metric
+    query: '| where service = "suricata" and attrs.event_type = "alert" and attrs.alert_severity = 1 | stats count() as alerts'
+  - name: Alerts over time by category
+    type: line_chart
+    query: '| where service = "suricata" and attrs.event_type = "alert" | timechart count() by attrs.alert_category'
+  - name: Records by type
+    type: bar_chart
+    query: '| where service = "suricata" | stats count() as records by attrs.event_type | sort -records'
+  - name: Top signatures
+    type: table
+    query: '| where service = "suricata" and attrs.event_type = "alert" | stats count() as alerts, values(attrs.alert_action) as actions by attrs.signature, attrs.alert_severity | sort -alerts | head 15'
+  - name: Flows by application protocol
+    type: table
+    query: '| where service = "suricata" and attrs.event_type = "flow" | stats sum(attrs.bytes) as bytes, count() as flows by attrs.app_proto | sort -bytes'

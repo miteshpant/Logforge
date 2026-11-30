@@ -1,0 +1,21 @@
+name: GitHub audit
+description: Organization audit events from GitHub (github pack)
+panels:
+  - name: Audit events
+    type: metric
+    query: '| where service = "github" | stats count() as events'
+  - name: Repositories made public
+    type: metric
+    query: '| where service = "github" and attrs.action = "repo.access" and attrs.visibility = "public" | stats count() as made_public'
+  - name: Branch protections removed
+    type: metric
+    query: '| where service = "github" and attrs.action = "protected_branch.destroy" | stats count() as removed'
+  - name: Events over time by category
+    type: line_chart
+    query: '| where service = "github" | timechart count() by attrs.category'
+  - name: Top actions
+    type: bar_chart
+    query: '| where service = "github" | top limit=10 attrs.action'
+  - name: Most active people
+    type: table
+    query: '| where service = "github" | stats count() as events, dc(attrs.action) as actions by user_id | sort -events | head 10'

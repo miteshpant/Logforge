@@ -63,6 +63,21 @@ SCOPED_TABLES: Dict[str, Optional[str]] = {
     "traces": "service_name",
     "metrics": "service_name",
     "alert_instances_mt": None,
+    # Per-service summaries: the field catalogue (047) and metric anomalies (013).
+    "field_index_mt": "service",
+    "multi_metric_anomalies_mt": "service",
+    "seasonal_baselines_mt": "service",
+    "anomaly_detection_configs_mt": "service",
+    # Log patterns kept per service (050).
+    "log_patterns_hourly_mt": "service",
+    # Entity activity per hour, for behaviour baselines (051).
+    "entity_activity_hourly_mt": "service",
+}
+
+# Tables with a service column that aren't read as such (tests/test_data_scope_tables.py).
+UNSCOPED_TABLES: Dict[str, str] = {
+    "logs_raw_mt_new": "renamed to logs_raw_mt by migration 011",
+    "logs_normalized_mt_new": "renamed to logs_normalized_mt by migration 011",
 }
 
 

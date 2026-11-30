@@ -1,0 +1,3 @@
+name: AWS findings of high and critical severity
+description: Every high or critical GuardDuty and Security Hub finding, newest first.
+query: '| where service = "aws_findings" and attrs.severity_label in ["high", "critical"] | fields ts, attrs.product, attrs.severity_label, attrs.finding_title, attrs.account, attrs.resource_id, src_ip | sort -ts'

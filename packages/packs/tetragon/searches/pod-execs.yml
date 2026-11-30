@@ -1,0 +1,3 @@
+name: Programs run in pods (Tetragon)
+description: Every binary executed per workload; new names in a stable workload are worth a look.
+query: '| where service = "tetragon" and attrs.event_type = "process_exec" and isnotnull(attrs.k8s_pod) | stats count() as execs, dc(attrs.k8s_pod) as pods by attrs.k8s_namespace, attrs.binary | sort execs'

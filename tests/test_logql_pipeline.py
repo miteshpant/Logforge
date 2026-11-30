@@ -76,8 +76,10 @@ def test_errors_are_explained(query, message):
 def test_expressions_compile_with_types():
     q = compile_('| where (service = "api" or service = "web") and not level in ["debug", "info"] '
                  '| eval slow = if(attrs.duration_ms > 1000, "slow", "ok"), kb = round(attrs.bytes / 1024, 1)')
-    # attrs values are text: numeric comparisons and arithmetic convert them
-    assert "toFloat64OrNull(" in q.sql
+    # attrs values are text: numeric comparisons and arithmetic convert them, or read the typed
+    # promoted column that holds exactly that conversion (promoted_attrs.NUMERIC)
+    assert "attr_duration_ms_num > " in q.sql and "attr_bytes_num / " in q.sql
+    assert "toFloat64OrNull(" in compile_('| eval slow = if(attrs.latency > 1000, "slow", "ok")').sql
     assert {"api", "web", "debug", "info", "slow", "ok"} <= set(q.params.values())
     assert q.result_type == "events" and q.columns[-2:] == ["slow", "kb"]
 
@@ -153,7 +155,8 @@ LOOKUPS = {"users": lp.LookupMeta(name="users", version=3, columns=["user_id", "
 
 def test_lookup_joins_the_current_version_of_the_tenants_table():
     q = compile_("| lookup users user_id output department as dept | stats count() by dept", lookups=LOOKUPS)
-    assert "lookup_rows_mt" in q.sql and "ANY LEFT JOIN" in q.sql and "version = 3" in q.sql
+    # read once as a scalar and matched with transform(), not joined per event
+    assert "lookup_rows_mt" in q.sql and "transform(" in q.sql and "JOIN" not in q.sql and "version = 3" in q.sql
     assert {"acme", "users", "department"} <= set(q.params.values())
     assert q.columns == ["dept", "count"]
     # every output column by default, and a field matched to a differently named key
@@ -265,19 +268,27 @@ def test_function_results_are_single_operands():
 def test_an_attrs_field_is_parsed_once_in_the_common_case():
     """JSONHas + JSONExtractString parsed every row's JSON twice; reading the
     key and falling back only when it is empty parses it once."""
-    q = compile_("| stats count() by attrs.outcome")
+    q = compile_("| stats count() by attrs.team")  # not promoted: read from the JSON
     assert "JSONHas" not in q.sql
     assert q.sql.count("JSONExtractString(attrs, 'attrs'") >= 1  # the legacy envelope is still read
 
 
 @pytest.mark.parametrize("query, prefilter", [
-    ('| where attrs.outcome = "failure" | stats count() as n', "position(attrs, %("),
-    ('| where attrs.country in ["DE", "FR"] | stats count() as n', "multiSearchAny(attrs, ["),
+    ('| where attrs.result = "failure" | stats count() as n', "position(attrs, %("),
+    ('| where attrs.region in ["DE", "FR"] | stats count() as n', "multiSearchAny(attrs, ["),
 ])
 def test_string_equality_on_attrs_is_prefiltered_by_a_substring_scan(query, prefilter):
     q = compile_(query)
     assert prefilter in q.sql
     assert "failure" in q.params.values() or "DE" in q.params.values()
+
+
+@pytest.mark.parametrize("query", ['| where attrs.outcome = "failure" | stats count() as n',
+                                   '| where attrs.country in ["DE", "FR"] | stats count() as n'])
+def test_promoted_keys_are_not_prefiltered(query):
+    """The promoted column is read instead of the JSON; scanning the JSON as well would undo that."""
+    q = compile_(query)
+    assert "position(attrs" not in q.sql and "multiSearchAny(attrs" not in q.sql
 
 
 @pytest.mark.parametrize("query", [

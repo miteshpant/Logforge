@@ -1,0 +1,74 @@
+# CrowdStrike Falcon Data Replicator (FDR) telemetry: one JSON event per
+# line, as FDR writes it to its S3 bucket (read by the S3/SQS connector with
+# service crowdstrike_fdr). Process launches, network connections and logons.
+name: crowdstrike-fdr
+description: CrowdStrike Falcon Data Replicator events (ProcessRollup2, NetworkConnectIP4, UserLogon, UserLogonFailed2)
+routing: {services: [crowdstrike_fdr, crowdstrike, falcon]}
+processors:
+  - json: {field: msg, target: attrs.cs}
+  - date: {field: attrs.cs.timestamp, formats: [UNIX_MS]}
+    ignore_failure: true
+  # The file name, from the NT path in ImageFileName.
+  - regex:
+      field: attrs.cs.ImageFileName
+      patterns: ['(?P<process_name>[^\\]+)$']
+    ignore_failure: true
+  - script:
+      source: |
+        attrs.event_type = attrs.cs.event_simpleName
+        attrs.sensor_id = attrs.cs.aid
+        attrs.platform = attrs.cs.event_platform
+        attrs.external_ip = attrs.cs.aip
+        host = attrs.cs.ComputerName or attrs.cs.aid
+        service = 'crowdstrike_fdr'
+        attrs.ocsf.device.hostname = host
+  - if: "attrs.event_type == 'ProcessRollup2'"
+    script:
+      source: |
+        attrs.process_name = lower(attrs.process_name)
+        attrs.parent_process = lower(attrs.cs.ParentBaseFileName)
+        attrs.command_line = attrs.cs.CommandLine
+        attrs.sha256 = attrs.cs.SHA256HashData
+        user_id = attrs.cs.UserName or attrs.cs.UserSid
+        msg = 'process ' + attrs.process_name + ' started by ' + attrs.parent_process + ' on ' + host + ': ' + str(attrs.command_line)
+        attrs.ocsf.class_uid = 1007
+        attrs.ocsf.class_name = 'Process Activity'
+        attrs.ocsf.activity_id = 1
+        attrs.ocsf.actor.user.name = user_id
+        attrs.ocsf.process.name = attrs.process_name
+        attrs.ocsf.process.cmd_line = attrs.command_line
+        attrs.ocsf.actor.process.name = attrs.parent_process
+  - if: "attrs.event_type == 'NetworkConnectIP4'"
+    script:
+      source: |
+        src_ip = attrs.cs.LocalAddressIP4
+        attrs.dst_ip = attrs.cs.RemoteAddressIP4
+        attrs.dst_port = int(attrs.cs.RemotePort)
+        attrs.protocol = 'tcp' if attrs.cs.Protocol == '6' else ('udp' if attrs.cs.Protocol == '17' else attrs.cs.Protocol)
+        msg = 'connection from ' + host + ' (' + src_ip + ') to ' + attrs.dst_ip + ':' + str(attrs.dst_port) + '/' + attrs.protocol
+        attrs.ocsf.class_uid = 4001
+        attrs.ocsf.class_name = 'Network Activity'
+        attrs.ocsf.activity_id = 1
+        attrs.ocsf.src_endpoint.ip = src_ip
+        attrs.ocsf.dst_endpoint.ip = attrs.dst_ip
+        attrs.ocsf.dst_endpoint.port = attrs.dst_port
+        attrs.ocsf.connection_info.protocol_name = attrs.protocol
+  - if: "attrs.event_type in ['UserLogon', 'UserLogonFailed2']"
+    script:
+      source: |
+        attrs.outcome = 'SUCCESS' if attrs.event_type == 'UserLogon' else 'FAILURE'
+        attrs.logon_type = int(attrs.cs.LogonType)
+        attrs.domain = attrs.cs.LogonDomain
+        user_id = attrs.cs.UserName
+        src_ip = attrs.cs.RemoteAddressIP4
+        level = 'warn' if attrs.outcome == 'FAILURE' else 'info'
+        msg = 'logon ' + attrs.outcome + ' for ' + str(user_id) + ' on ' + host + ' from ' + str(src_ip) + ' (type ' + str(attrs.logon_type) + ')'
+        attrs.ocsf.class_uid = 3002
+        attrs.ocsf.class_name = 'Authentication'
+        attrs.ocsf.activity_id = 1
+        attrs.ocsf.user.name = user_id
+        attrs.ocsf.src_endpoint.ip = src_ip
+        attrs.ocsf.status = 'Success' if attrs.outcome == 'SUCCESS' else 'Failure'
+        attrs.ocsf.status_id = 1 if attrs.outcome == 'SUCCESS' else 2
+  - remove: {field: attrs.cs, ignore_missing: true}
+  - compact: {field: attrs}

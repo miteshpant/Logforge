@@ -1,0 +1,184 @@
+# SigmaHQ rules for this pack's sources, imported by apps/api/sigmahq_import.py from
+# https://github.com/SigmaHQ/sigma at ddf1d4f87fd283513ac1dbf7e178c8a4064047df (Detection Rule License 1.1,
+# packages/packs/SIGMAHQ-LICENSE). Generated: edit the importer, not this file.
+# Each passed the gate in docs/sigmahq.md: translatable, fires end to end on a raw
+# record through the pack's pipeline, silent in the backtest over every pack's samples.
+title: Kubernetes Events Deleted
+id: kubernetes-sigma-3132570d-cab2-4561-9ea6-1743644b2290
+status: stable
+description: 'Detects when events are deleted in Kubernetes.
+
+  An adversary may delete Kubernetes events in an attempt to evade detection.'
+author: Leo Tsaousis (@laripping) (SigmaHQ, imported by Logforge)
+date: '2024-03-26'
+references:
+- https://microsoft.github.io/Threat-Matrix-for-Kubernetes/techniques/Delete%20K8S%20events/
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/application/kubernetes/audit/kubernetes_audit_events_deleted.yml
+tags:
+- attack.stealth
+- attack.t1070
+falsepositives:
+- Unknown
+logsource:
+  category: application
+  product: kubernetes
+  service: audit
+detection:
+  selection:
+    attrs.verb: delete
+    attrs.resource: events
+  lf_source:
+    service: k8s-audit
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: k8s-audit
+    line: '{"kind": "Event", "apiVersion": "audit.k8s.io/v1", "level": "Metadata", "auditID": "e1", "stage": "ResponseComplete",
+      "requestURI": "/api/v1/namespaces/payments/pods/api-7d9f/exec?command=sh", "verb": "delete", "user": {"username": "dev@acme.example",
+      "groups": ["developers", "system:authenticated"]}, "sourceIPs": ["10.0.9.14"], "userAgent": "kubectl/v1.30.2", "objectRef":
+      {"resource": "events", "namespace": "payments", "name": "api-7d9f", "apiVersion": "v1", "subresource": "exec"}, "responseStatus":
+      {"metadata": {}, "code": 101}, "requestReceivedTimestamp": "2026-11-19T10:30:00.100000Z", "stageTimestamp": "2026-11-19T10:31:12.000000Z",
+      "annotations": {"authorization.k8s.io/decision": "allow", "authorization.k8s.io/reason": "RBAC: allowed by RoleBinding
+      \"dev-exec/payments\""}}'
+  negative:
+    sample: samples/audit.jsonl
+    line: 2
+level: medium
+---
+title: Potential Remote Command Execution In Pod Container
+id: kubernetes-sigma-a1b0ca4e-7835-413e-8471-3ff2b8a66be6
+status: stable
+description: Detects attempts to execute remote commands, within a Pod's container using e.g. the "kubectl exec" command.
+author: Leo Tsaousis (@laripping) (SigmaHQ, imported by Logforge)
+date: '2024-03-26'
+references:
+- https://microsoft.github.io/Threat-Matrix-for-Kubernetes/techniques/Exec%20into%20container/
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/application/kubernetes/audit/kubernetes_audit_exec_into_container.yml
+tags:
+- attack.t1609
+- attack.execution
+falsepositives:
+- Legitimate debugging activity. Investigate the identity performing the requests and their authorization.
+logsource:
+  category: application
+  product: kubernetes
+  service: audit
+detection:
+  selection:
+    attrs.verb: create
+    attrs.resource: pods
+    attrs.subresource: exec
+  lf_source:
+    service: k8s-audit
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: k8s-audit
+    line: '{"kind": "Event", "apiVersion": "audit.k8s.io/v1", "level": "Metadata", "auditID": "e1", "stage": "ResponseComplete",
+      "requestURI": "/api/v1/namespaces/payments/pods/api-7d9f/exec?command=sh", "verb": "create", "user": {"username": "dev@acme.example",
+      "groups": ["developers", "system:authenticated"]}, "sourceIPs": ["10.0.9.14"], "userAgent": "kubectl/v1.30.2", "objectRef":
+      {"resource": "pods", "namespace": "payments", "name": "api-7d9f", "apiVersion": "v1", "subresource": "exec"}, "responseStatus":
+      {"metadata": {}, "code": 101}, "requestReceivedTimestamp": "2026-11-19T10:30:00.100000Z", "stageTimestamp": "2026-11-19T10:31:12.000000Z",
+      "annotations": {"authorization.k8s.io/decision": "allow", "authorization.k8s.io/reason": "RBAC: allowed by RoleBinding
+      \"dev-exec/payments\""}}'
+  negative:
+    sample: samples/audit.jsonl
+    line: 3
+level: medium
+---
+title: Creation Of Pod In System Namespace
+id: kubernetes-sigma-a80d927d-ac6e-443f-a867-e8d6e3897318
+status: stable
+description: 'Detects deployments of pods within the kube-system namespace, which could be intended to imitate system pods.
+
+  System pods, created by controllers such as Deployments or DaemonSets have random suffixes in their names.
+
+  Attackers can use this fact and name their backdoor pods as if they were created by these controllers to avoid detection.
+
+  Deployment of such a backdoor container e.g. named kube-proxy-bv61v, could be attempted in the kube-system namespace alongside
+  the other administrative containers.'
+author: Leo Tsaousis (@laripping) (SigmaHQ, imported by Logforge)
+date: '2024-03-26'
+references:
+- https://microsoft.github.io/Threat-Matrix-for-Kubernetes/techniques/Pod%20or%20container%20name%20similarily/
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/application/kubernetes/audit/kubernetes_audit_pod_in_system_namespace.yml
+tags:
+- attack.stealth
+- attack.t1036.005
+falsepositives:
+- System components such as daemon-set-controller and kube-scheduler also create pods in the kube-system namespace
+logsource:
+  category: application
+  product: kubernetes
+  service: audit
+detection:
+  selection:
+    attrs.verb: create
+    attrs.resource: pods
+    attrs.namespace: kube-system
+  lf_source:
+    service: k8s-audit
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: k8s-audit
+    line: '{"kind": "Event", "apiVersion": "audit.k8s.io/v1", "level": "Metadata", "auditID": "e1", "stage": "ResponseComplete",
+      "requestURI": "/api/v1/namespaces/payments/pods/api-7d9f/exec?command=sh", "verb": "create", "user": {"username": "dev@acme.example",
+      "groups": ["developers", "system:authenticated"]}, "sourceIPs": ["10.0.9.14"], "userAgent": "kubectl/v1.30.2", "objectRef":
+      {"resource": "pods", "namespace": "kube-system", "name": "api-7d9f", "apiVersion": "v1", "subresource": "exec"}, "responseStatus":
+      {"metadata": {}, "code": 101}, "requestReceivedTimestamp": "2026-11-19T10:30:00.100000Z", "stageTimestamp": "2026-11-19T10:31:12.000000Z",
+      "annotations": {"authorization.k8s.io/decision": "allow", "authorization.k8s.io/reason": "RBAC: allowed by RoleBinding
+      \"dev-exec/payments\""}}'
+  negative:
+    sample: samples/audit.jsonl
+    line: 2
+level: medium
+---
+title: Potential Sidecar Injection Into Running Deployment
+id: kubernetes-sigma-ad9012a6-e518-4432-9890-f3b82b8fc71f
+status: stable
+description: 'Detects attempts to inject a sidecar container into a running deployment.
+
+  A sidecar container is an additional container within a pod, that resides alongside the main container.
+
+  One way to add containers to running resources like Deployments/DeamonSets/StatefulSets, is via a "kubectl patch" operation.
+
+  By injecting a new container within a legitimate pod, an attacker can run their code and hide their activity, instead of
+  running their own separated pod in the cluster.'
+author: Leo Tsaousis (@laripping) (SigmaHQ, imported by Logforge)
+date: '2024-03-26'
+references:
+- https://kubernetes.io/docs/tasks/manage-kubernetes-objects/update-api-object-kubectl-patch
+- https://microsoft.github.io/Threat-Matrix-for-Kubernetes/techniques/Sidecar%20Injection/
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/application/kubernetes/audit/kubernetes_audit_sidecar_injection.yml
+tags:
+- attack.t1609
+- attack.execution
+falsepositives:
+- Unknown
+logsource:
+  category: application
+  product: kubernetes
+  service: audit
+detection:
+  selection:
+    attrs.verb: patch
+    attrs.api_group: apps
+    attrs.resource: deployments
+  lf_source:
+    service: k8s-audit
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: k8s-audit
+    line: '{"kind": "Event", "apiVersion": "audit.k8s.io/v1", "level": "Metadata", "auditID": "e1", "stage": "ResponseComplete",
+      "requestURI": "/api/v1/namespaces/payments/pods/api-7d9f/exec?command=sh", "verb": "patch", "user": {"username": "dev@acme.example",
+      "groups": ["developers", "system:authenticated"]}, "sourceIPs": ["10.0.9.14"], "userAgent": "kubectl/v1.30.2", "objectRef":
+      {"resource": "deployments", "namespace": "payments", "name": "api-7d9f", "apiVersion": "v1", "subresource": "exec",
+      "apiGroup": "apps"}, "responseStatus": {"metadata": {}, "code": 101}, "requestReceivedTimestamp": "2026-11-19T10:30:00.100000Z",
+      "stageTimestamp": "2026-11-19T10:31:12.000000Z", "annotations": {"authorization.k8s.io/decision": "allow", "authorization.k8s.io/reason":
+      "RBAC: allowed by RoleBinding \"dev-exec/payments\""}}'
+  negative:
+    sample: samples/audit.jsonl
+    line: 2
+level: medium

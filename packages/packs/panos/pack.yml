@@ -1,0 +1,34 @@
+id: panos
+name: Palo Alto Networks PAN-OS
+version: 1.0.0
+description: >
+  Palo Alto Networks next-generation firewall TRAFFIC and THREAT logs in
+  the default CSV syslog format (PAN-OS 10 and 11), received by the syslog
+  receiver, mapped to OCSF Network Activity and Detection Finding with flat
+  fields: log_type, subtype, action, rule, app, from_zone, to_zone, dst_ip,
+  src_port, dst_port, protocol, bytes, packets, session_end_reason,
+  threat_name, threat_target, severity_label, direction. Rules for high and
+  critical threats, command-and-control traffic, exploit attempts that were
+  only alerted, inbound RDP from the internet and outbound SMB.
+sources:
+  - name: >-
+      Device → Server Profiles → Syslog (BSD or IETF format) to the syslog
+      receiver, which runs with LOGFORGE_SYSLOG_PIPELINE=panos (PAN-OS's
+      header has no program tag to route on)
+    service: panos
+samples:
+  - file: samples/panos.log
+    service: panos
+    pipeline: panos
+    expect:
+      - contains: TRAFFIC allow 10.0.0.44:51544 -> 198.51.100.20:443/tcp
+        fields: {attrs.log_type: TRAFFIC, attrs.app: ssl, attrs.from_zone: trust, attrs.to_zone: untrust,
+                 attrs.bytes: 18320, user_id: "acme\\dana", attrs.ocsf.class_uid: 4001, attrs.ocsf.disposition: Allowed}
+      - contains: TRAFFIC deny
+        fields: {level: warn, attrs.dst_port: 445, attrs.ocsf.disposition: Blocked}
+      - contains: Cobalt Strike
+        fields: {attrs.log_type: THREAT, attrs.subtype: spyware, attrs.severity_label: critical,
+                 attrs.threat_target: cdn-update.example.net/beacon, level: error, attrs.ocsf.class_uid: 2004,
+                 attrs.ocsf.severity_id: 5}
+    rules: [panos-high-severity-threat, panos-c2-traffic, panos-vulnerability-not-blocked, panos-inbound-rdp-allowed,
+            panos-outbound-smb]

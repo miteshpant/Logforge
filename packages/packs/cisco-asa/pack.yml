@@ -1,0 +1,59 @@
+id: cisco-asa
+name: Cisco ASA
+version: 1.0.0
+description: >
+  Cisco ASA (and Firepower Threat Defense) syslog messages, received by the
+  syslog receiver: access-list denies (106023), TCP and UDP connections
+  built and torn down (302013 to 302016), AAA authentication (113004,
+  113005), management logins (605004, 605005), AnyConnect sessions and
+  tunnels (113039, 722022, 722023) and basic threat detection (733100).
+  Mapped to OCSF Network Activity, Authentication and Detection Finding,
+  with flat fields: message_id, asa_severity, asa_family, action,
+  direction, src_intf, dst_intf, src_port, dst_ip, dst_port, src_nat_ip,
+  dst_nat_ip, protocol, connection_id, acl, icmp_type, bytes, duration,
+  teardown_reason, aaa_server, reason, outcome, group, mgmt_service,
+  threat_object, burst_rate, avg_rate, total_count. A teardown message
+  doesn't say which side opened the connection; the side with the lower
+  port is taken as the server. Rules for scanning found by threat
+  detection, AAA rejections, denied management logins, inbound RDP,
+  outbound SMB and AnyConnect sessions for default admin accounts.
+sources:
+  - name: >-
+      logging host <interface> <receiver> with logging timestamp and logging
+      device-id hostname, to the syslog receiver, which runs with
+      LOGFORGE_SYSLOG_PIPELINE=cisco-asa
+    service: cisco-asa
+samples:
+  - file: samples/asa.log
+    service: cisco-asa
+    pipeline: cisco-asa
+    expect:
+      - contains: "%ASA-6-302013: Built outbound TCP connection 3875"
+        fields: {host: asa01, src_ip: 192.0.2.10, attrs.src_port: 51544, attrs.dst_ip: 198.51.100.20, attrs.dst_port: 443,
+                 attrs.src_intf: inside, attrs.dst_intf: outside, attrs.src_nat_ip: 203.0.113.2, attrs.direction: outbound,
+                 attrs.ocsf.class_uid: 4001, attrs.ocsf.activity_id: 1}
+      - contains: "Teardown TCP connection 3875"
+        fields: {src_ip: 192.0.2.10, attrs.dst_port: 443, attrs.bytes: 18320, attrs.duration: 12,
+                 attrs.teardown_reason: TCP FINs from inside}
+      - contains: "Built inbound TCP connection 3881"
+        fields: {src_ip: 203.0.113.50, attrs.dst_ip: 192.0.2.40, attrs.dst_port: 3389, attrs.dst_nat_ip: 198.51.100.40}
+      - contains: "%ASA-4-106023"
+        fields: {attrs.message_id: "106023", attrs.action: deny, level: warn, attrs.ocsf.disposition: Blocked}
+        min: 3
+      - contains: Deny icmp
+        fields: {src_ip: 203.0.113.9, attrs.protocol: icmp, attrs.icmp_type: "8", attrs.acl: outside_access_in}
+      - contains: "%ASA-4-733100"
+        fields: {attrs.threat_object: Scanning, attrs.burst_rate: 10, attrs.total_count: 3021,
+                 attrs.ocsf.class_uid: 2004}
+      - contains: Rejected
+        fields: {attrs.aaa_server: 192.0.2.5, src_ip: 203.0.113.77, attrs.reason: AAA failure, attrs.outcome: failure,
+                 attrs.ocsf.class_uid: 3002, attrs.ocsf.status_id: 2}
+        min: 2
+      - contains: AnyConnect parent session started
+        fields: {user_id: dana, src_ip: 198.51.100.140, attrs.group: GroupPolicy_AnyConnect, attrs.outcome: success}
+      - contains: "%ASA-6-722023"
+        fields: {attrs.action: tunnel-down, attrs.ocsf.activity_id: 2}
+      - contains: Login denied
+        fields: {user_id: admin, src_ip: 203.0.113.66, attrs.mgmt_service: ssh, attrs.dst_intf: outside}
+    rules: [cisco-asa-scanning-threat, cisco-asa-aaa-auth-failure, cisco-asa-mgmt-login-denied,
+            cisco-asa-inbound-rdp-allowed, cisco-asa-outbound-smb, cisco-asa-vpn-default-account]

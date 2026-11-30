@@ -44,6 +44,109 @@ does the work and the others skip it. If Redis is down, every replica runs
 every tick, which can send a report or a search's alert twice. The hourly
 retention job is a CronJob in Kubernetes instead (one runner per cluster).
 
+## API and ingest workers
+
+The API container runs in one of three roles (`LOGFORGE_ROLE`):
+
+| Role | Does | Scale on |
+|---|---|---|
+| `api` | HTTP API and ingest gateway: authenticates, meters and queues ingest to Redpanda (answering once the broker has it), queries, the UIs' live streams, schedulers | requests |
+| `worker` | ingest processing: consumes the ingest, alert and usage topics, runs pipelines and detection, writes to ClickHouse | ingest volume (up to 10 replicas: the log topic's partitions) |
+| `all` | both, in one process (the default for a bare `uvicorn main:app`) | |
+
+The compose stack and the Helm chart run `api` and `worker` separately
+(`worker.replicas`, default 2, with an optional autoscaler); Helm's
+`worker.enabled=false` goes back to one `all` process. Scale workers in
+compose with `docker compose up -d --scale ingest-worker=3`.
+
+Splitting them keeps ingest processing from competing with the API for CPU:
+in one process, sustained ingest made the API CPU-bound (requests slowed to
+seconds and some failed) while ClickHouse idled. Kafka delivers each batch to
+one worker of the consumer group; a worker that stops mid-batch leaves it
+uncommitted, so another worker processes it, and storage deduplicates
+(migration 038).
+
+Measured on one 4-vCPU host with everything else on it, one tenant: the
+single process accepted 284 events/s and failed requests; with workers,
+one tenant's events go through storage and detection at **591/s**, none
+failing and detection 5 s behind storage ([benchmarks](benchmarks/README.md#worker-fixes-2026-11-28)).
+
+**A large tenant can use many workers.** By default events are keyed by
+tenant, so all of a tenant's batches go to one partition and one worker, in
+order, and that worker holds the tenant's correlation state in memory. More
+workers process more tenants at once, but don't speed up a single tenant.
+
+To spread a tenant over partitions, list it in `LOGFORGE_SPREAD_TENANTS`
+(comma-separated ids, or `*` for all) on the API and the workers. Its
+batches are then keyed by event id, so they land on every partition and
+every worker shares the load. Its correlation state moves to Redis
+(`correlation.SharedCorrelationStore`), so each worker sees the whole
+window:
+
+- each (tenant, rule, group) is one Redis key, updated in an optimistic
+  transaction (WATCH, then MULTI/EXEC, retried with jittered back-off), so
+  two workers adding to the same group never lose an event;
+- a key expires one window after its newest event;
+- only events that match a correlation's base rule touch Redis: about
+  0.55 ms each against a local Redis, against 3 µs in memory;
+- if Redis can't be reached, a worker falls back to its own memory (counted
+  in `fallbacks`) and correlation sees only that worker's share, as it did
+  before.
+
+`CORRELATION_STATE=redis` uses the shared store for every tenant without
+spreading them. Spreading gives up ordering: a tenant's events may be
+processed out of order across batches, which the correlation windows already
+allow, since they're defined on event time.
+
+Workers process large batches for whole seconds, so the consumer-group
+limits are generous: `LOGFORGE_KAFKA_SESSION_TIMEOUT_MS` (45000),
+`LOGFORGE_KAFKA_HEARTBEAT_INTERVAL_MS` (3000),
+`LOGFORGE_KAFKA_REBALANCE_TIMEOUT_MS` (60000) and
+`LOGFORGE_KAFKA_MAX_POLL_INTERVAL_MS` (300000). With aiokafka's 10 s
+default, two workers kept dropping out of the group and nothing was stored.
+
+The HA compose below still runs its two API replicas as `all`.
+
+**A stalled worker is restarted.** A worker's liveness probe is
+`/health/consumers`: it fails when the consume loop has ended, or when an
+assigned partition has messages waiting and the worker's position hasn't
+moved for `LOGFORGE_CONSUMER_STALL_SECONDS` (default 300). Kubernetes then
+restarts the pod and its partitions move to another worker. (A worker was
+once seen holding a partition, idle, after a rebalance; it didn't recur in
+testing, and this makes it recover on its own if it does.)
+
+## Helm in CI
+
+Every pull request that touches the API, the chart or the schema installs
+the chart on a one-node [kind](https://kind.sigs.k8s.io/) cluster
+(`.github/workflows/helm-kind.yml`):
+
+1. builds the API, migrations and MinIO images and loads them into kind;
+2. starts test-only ClickHouse, Redpanda, Redis and MinIO
+   (`deploy/helm/ci/deps.yaml`, single replicas, no persistence);
+3. `helm install` with `deploy/helm/ci/values-kind.yaml` (2 API pods, 2
+   workers), the migrations hook creating the schema;
+4. inside the cluster, bootstraps a tenant, ingests 50 events and waits
+   until a query returns all of them (`scripts/helm_smoke.py smoke`);
+5. `helm upgrade` that rolls every API and worker pod while a client ingests
+   an event every half second, then checks that every acknowledged event
+   was stored (`scripts/helm_smoke.py traffic`).
+
+The first run found a chart bug: the schema migrations run as a
+pre-install hook and read the chart's Secret, which Helm creates only after
+pre-install hooks, so a first install with chart-managed secrets hung. The
+Secret is now a hook too, created first. Like every hook it stays after
+`helm uninstall`; delete it by hand (or use `secrets.existingSecret`).
+
+First passing run ([46203023471](https://github.com/miteshpant/Logforge/actions/runs/46203023471)):
+install and migrations in 31 s; 50 events searchable 2.3 s after ingest;
+during the upgrade (both API and both worker pods replaced) a client
+ingesting every half second for 240 s had **424 of 424 acknowledged events
+stored**, no ingest request refused, and one failed health check.
+
+It doesn't cover replicated ClickHouse, several nodes or real cloud
+clusters; those are open in the [enterprise plan](ENTERPRISE_PLAN.md).
+
 ## The HA compose
 
 ```bash
@@ -140,6 +243,102 @@ it takes their addresses. ClickHouse needs:
 
 `helm lint` and the rendered manifests are checked in CI
 (`tests/test_helm_chart.py`).
+
+### Hardened images
+
+The API image's default build target, `production`, is what releases publish and the chart runs:
+
+- no compiler, and the base image's packages updated;
+- non-root (uid and gid 10001);
+- the code owned by root, so the process reads it but can't change it;
+- no `--reload`.
+
+The `development` target (compose) keeps a compiler, mounts the code from the host and reloads it.
+
+The chart runs every pod that uses the API image under a restricted security context
+(`security.hardened`, on by default):
+
+- `runAsNonRoot` as uid 10001;
+- a read-only root filesystem;
+- no privilege escalation, all capabilities dropped, and the `RuntimeDefault` seccomp profile.
+
+Only `/tmp` and `/var/lib/logforge` are writable, each an emptyDir. `/var/lib/logforge` holds the
+dead-letter queue (`LOGFORGE_DLQ_DIR`).
+
+CI's kind job builds the production target and installs it this way. Locally, the API was checked
+under the same constraints and came up healthy in 21 s: uid 10001, `--read-only`, `--cap-drop ALL`,
+`no-new-privileges`, writes refused under `/app`.
+
+Releases sign every image with cosign. They also attest its SLSA build provenance and its SBOM with
+GitHub artifact attestations, pushed to the registry beside the image. To check an image:
+
+```bash
+gh attestation verify oci://ghcr.io/<owner>/logforge-api:<tag> --owner <owner>
+```
+
+A FIPS 140-3 build isn't provided yet. It needs a base image with a validated OpenSSL module, and
+`cryptography` built against it rather than its bundled OpenSSL, and neither is done.
+
+### Autoscaling on consumer lag
+
+CPU is a poor signal for ingest workers: a worker waiting on ClickHouse is idle but behind. With
+[KEDA](https://keda.sh) installed in the cluster,
+`worker.autoscaling.enabled=true,worker.autoscaling.kafkaLag.enabled=true` replaces the CPU
+autoscaler with a `ScaledObject` on the ingest consumer group's lag:
+
+- it reads group `logforge-events-logs` on topic `log-events`;
+- it adds a worker for each `lagThreshold` events behind (default 5000), up to `maxReplicas`;
+- the topic's partitions bound it: 10 by default.
+
+For a broker with SASL or TLS, give it a KEDA `TriggerAuthentication` in `authenticationRef`.
+
+### Multi-AZ
+
+`deploy/helm/logforge/values-multi-az.yaml` is the reference for three availability zones:
+
+- API and worker replicas are spread over zones as well as nodes (`zones.spread`, with
+  `DoNotSchedule`), three of each;
+- disruption budgets keep two of each through a zone drain;
+- workers scale on lag.
+
+The chart doesn't run the stateful services, so run them across the same three zones:
+
+- ClickHouse: one replica per zone in the `logforge` cluster;
+- Keeper: three nodes, one per zone;
+- Redpanda: three brokers with replication factor 3;
+- Redis: with a replica in another zone, or managed.
+
+Losing a zone then loses a third of the stateless replicas and one ClickHouse replica, which the
+[chaos test](#chaos-test) shows is survived without losing acknowledged data.
+
+### Disaster recovery
+
+The plan's targets are RPO ≤ 5 minutes and RTO ≤ 1 hour. The [chaos test](#chaos-test) covers losing a
+replica; `scripts/dr_drill.py` covers losing the whole database:
+
+1. A drill database gets the log table's schema, and a loader inserts numbered events.
+2. A full backup is taken, then an incremental one every interval, as the backup CronJob runs them.
+3. After the load period, the database is dropped.
+4. The newest backup is restored into a new database and verified against its manifest.
+
+RPO is the time between the loss and the newest event the restore holds. RTO is from the loss to a
+verified restore. It doesn't include noticing the outage or standing up a new cluster.
+`.github/workflows/dr-drill.yml` runs it monthly with backups every minute, and
+`tests/test_dr_drill_live.py` runs a short version on every change.
+
+Run on 2026-11-29 on the development host (one ClickHouse, MinIO), 60 s backup interval, 10 minutes
+of load:
+
+| | Result | Target |
+|---|---|---|
+| RPO | **72.8 s** (176 of 7,424 events, all after the last backup) | 300 s |
+| RTO | **39.3 s** (restore and verify) | 3,600 s |
+| Restore | verified against the backup's manifest | |
+
+The drill database is small, about 7,000 events. RTO grows with the data restored, so a production
+database will take longer. The incremental backups took 10, 16, 56, 51, 32, 27 s each while other work shared the
+host. The interval has to cover a backup's own run time for the RPO to hold, so set the CronJob's
+schedule from the restore and backup times measured on your hardware.
 
 ## Backups
 

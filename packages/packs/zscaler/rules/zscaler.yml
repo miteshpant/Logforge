@@ -1,0 +1,88 @@
+title: Zscaler detected malware in a download
+id: zscaler-threat-detected
+status: stable
+description: ZIA's malware or advanced threat protection named a threat in a web transaction, blocked or not.
+author: Logforge
+tags: [attack.execution, attack.t1204.002]
+logsource: {product: zscaler, service: zia}
+detection:
+  selection:
+    service: zscaler
+    threat_name|re: '.+'
+  condition: selection
+fixtures:
+  true_positive: {service: zscaler, threat_name: Win32.Trojan.Agent, action: Blocked}
+  true_negative: {service: zscaler, action: Allowed}
+level: high
+---
+title: High-risk page allowed
+id: zscaler-high-risk-page-allowed
+status: stable
+description: A page Zscaler scored 75 or more for risk was allowed.
+author: Logforge
+tags: [attack.initial_access, attack.t1189]
+logsource: {product: zscaler, service: zia}
+detection:
+  selection:
+    service: zscaler
+    action: Allowed
+    page_risk|gte: 75
+  condition: selection
+fixtures:
+  true_positive: {service: zscaler, action: Allowed, page_risk: 80}
+  true_negative: {service: zscaler, action: Allowed, page_risk: 20}
+level: medium
+---
+title: Newly registered domain visited
+id: zscaler-newly-registered-domain
+status: stable
+description: A user reached a newly registered or newly observed domain, where most phishing and malware sites live in their first days.
+author: Logforge
+tags: [attack.initial_access, attack.t1566.002]
+logsource: {product: zscaler, service: zia}
+detection:
+  selection:
+    service: zscaler
+    action: Allowed
+    url_category: [Newly Registered and Observed Domains, Newly Revived Domains]
+  condition: selection
+fixtures:
+  true_positive: {service: zscaler, action: Allowed, url_category: Newly Registered and Observed Domains}
+  true_negative: {service: zscaler, action: Allowed, url_category: News and Media}
+level: medium
+---
+title: Data loss prevention match
+id: zscaler-dlp-violation
+status: stable
+description: A transaction matched a DLP engine (card numbers, personal data, source code ...).
+author: Logforge
+tags: [attack.exfiltration, attack.t1567]
+logsource: {product: zscaler, service: zia}
+detection:
+  selection:
+    service: zscaler
+    dlp_engine|re: '.+'
+  condition: selection
+fixtures:
+  true_positive: {service: zscaler, dlp_engine: Credit Cards, action: Blocked}
+  true_negative: {service: zscaler, action: Blocked}
+level: high
+---
+title: Large upload to a file sharing service
+id: zscaler-large-upload-file-sharing
+status: stable
+description: More than 100 MB was uploaded in one request to a file sharing or online storage site.
+author: Logforge
+tags: [attack.exfiltration, attack.t1567.002]
+logsource: {product: zscaler, service: zia}
+detection:
+  selection:
+    service: zscaler
+    url_supercategory: File Sharing
+    action: Allowed
+    request_bytes|gt: 100000000
+  condition: selection
+fixtures:
+  true_positive: {service: zscaler, url_supercategory: File Sharing, action: Allowed, request_bytes: 260000000}
+  true_negative: {service: zscaler, url_supercategory: File Sharing, action: Allowed, request_bytes: 52000}
+level: medium

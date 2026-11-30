@@ -101,7 +101,15 @@ class BaseEvent:
         return cls.from_dict(data)
     
     def get_partition_key(self) -> str:
-        """Get partition key for event routing"""
+        """The tenant id, so a tenant's events stay in order on one partition. A tenant listed in
+        LOGFORGE_SPREAD_TENANTS (or all, with `*`) is spread over partitions by event id, so many
+        workers share its load; its correlation state is then shared in Redis
+        (correlation.SharedCorrelationStore)."""
+        from correlation import spread_tenants
+
+        spread = spread_tenants()
+        if spread and (self.customer_id in spread or "*" in spread):
+            return f"{self.customer_id}:{self.metadata.event_id}"
         return self.customer_id
     
     def mark_processing(self):

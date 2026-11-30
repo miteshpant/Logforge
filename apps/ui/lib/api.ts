@@ -114,23 +114,24 @@ class ApiClient {
    */
   async request<T = any>(
     endpoint: string,
-    options: RequestInit = {},
+    options: RequestInit & { timeoutMs?: number } = {},
     isRetryAfterRefresh: boolean = false
   ): Promise<ApiResponse<T>> {
     this.hydrateAuthFromStorage()
     const url = endpoint.startsWith('http') ? endpoint : `${this.baseURL}${endpoint}`
 
+    const { timeoutMs, ...init } = options
     const config: RequestInit = {
-      ...options,
+      ...init,
       headers: {
         ...this.defaultHeaders,
-        ...options.headers,
+        ...init.headers,
       },
     }
 
     try {
       const controller = new AbortController()
-      const timeoutId = setTimeout(() => controller.abort(), this.timeout)
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs ?? this.timeout)
 
       const response = await fetch(url, {
         ...config,
@@ -211,7 +212,7 @@ class ApiClient {
    * saw a `{ success: false }` result, so failed saves and actions looked
    * like successes.
    */
-  private async mutate<T>(endpoint: string, options: RequestInit): Promise<ApiResponse<T>> {
+  private async mutate<T>(endpoint: string, options: RequestInit & { timeoutMs?: number }): Promise<ApiResponse<T>> {
     const result = await this.request<T>(endpoint, options)
     if (!result.success) {
       throw new ApiError(result.error || 'Request failed', result.status ?? 0, result.errorData)
@@ -258,10 +259,11 @@ class ApiClient {
   /**
    * POST request
    */
-  async post<T = any>(endpoint: string, data?: any): Promise<ApiResponse<T>> {
+  async post<T = any>(endpoint: string, data?: any, opts: { timeoutMs?: number } = {}): Promise<ApiResponse<T>> {
     return this.mutate<T>(endpoint, {
       method: 'POST',
       body: data ? JSON.stringify(data) : undefined,
+      ...opts,
     })
   }
 

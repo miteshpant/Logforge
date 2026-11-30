@@ -76,8 +76,10 @@ class Runner:
         return await self.advance(run, pb)
 
     def _ctx(self, run: Run) -> Dict[str, Any]:
-        return {**run.context, "steps": {s["id"]: {"status": s["status"], "output": s.get("output") or {}}
-                                         for s in run.steps}}
+        return {**run.context, "run": {"id": run.id, "playbook": run.playbook_name},
+                "steps": {s["id"]: {"status": s["status"], "output": s.get("output") or {},
+                                    **({"decision": s["decision"]} if s.get("decision") else {})}
+                          for s in run.steps}}
 
     def _approved_before(self, run: Run, index: int) -> bool:
         """An approved approval step after the previous containment step, before this one."""
@@ -163,6 +165,8 @@ class Runner:
                 state["status"] = "waiting"
                 state["prompt"] = templates.render(step.spec["prompt"], ctx)
                 state["approvers"] = step.spec.get("approvers") or DEFAULT_APPROVERS
+                if step.spec.get("notify"):
+                    state["notify"] = list(step.spec["notify"])  # posted by playbooks.chat, then marked notified
                 state["deadline"] = (self.clock() + duration(step.spec.get("timeout"))).isoformat()
                 run.status = "waiting_approval"
                 run.updated_at = self.clock().isoformat()

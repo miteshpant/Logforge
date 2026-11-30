@@ -1,0 +1,10 @@
+name: Repeated GCP permission denials
+description: Alert template. Twenty or more denied calls by one principal in an hour, a sign of probing. Enable it and add a channel.
+query: '| where service = "gcp_audit" and attrs.outcome = "FAILURE" | stats count() as denied, dc(attrs.event_type) as methods by user_id | where denied >= 20'
+every: 15m
+window: 1h
+enabled: false
+alert:
+  condition: {kind: rows, op: gt, value: 0}
+  severity: medium
+  throttle_minutes: 60

@@ -1,0 +1,38 @@
+# UC3 Cloud control-plane abuse (enterprise plan): CloudTrail stopped, a bucket made public, a new access
+# key; after approval, the key is disabled and the change reverted. Role: cloud (AWS), chat, ticket.
+name: UC3 Cloud control-plane abuse
+description: Disable the access key used and revert the change (restart logging, re-block public access).
+trigger:
+  on: alert
+  when: alert.rule_id in ["aws-cloudtrail-tampering", "aws-s3-bucket-made-public", "aws-access-key-created"]
+steps:
+  - id: approve
+    approval:
+      prompt: "{{ alert.title }} by key {{ alert.entities.access_key.0 }}. Disable the key and revert the change?"
+      timeout: 15m
+      notify: [$chat]
+  - id: disable_key
+    action:
+      integration: $cloud
+      inputs: {operation: $cloud.disable_access_key, target: "{{ alert.entities.access_key.0 }}", reason: "UC3: {{ alert.title }}"}
+  - id: approve_logging
+    if: alert.rule_id == "aws-cloudtrail-tampering"
+    approval: {prompt: "Restart logging on trail {{ alert.entities.trail.0 }}?", timeout: 15m, notify: [$chat]}
+  - id: restart_logging
+    if: alert.rule_id == "aws-cloudtrail-tampering"
+    action:
+      integration: $cloud
+      inputs: {operation: $cloud.start_logging, target: "{{ alert.entities.trail.0 }}", reason: "UC3: revert"}
+  - id: approve_bucket
+    if: alert.rule_id == "aws-s3-bucket-made-public"
+    approval: {prompt: "Block public access to bucket {{ alert.entities.bucket.0 }} again?", timeout: 15m, notify: [$chat]}
+  - id: reblock_bucket
+    if: alert.rule_id == "aws-s3-bucket-made-public"
+    action:
+      integration: $cloud
+      inputs: {operation: $cloud.block_public_access, target: "{{ alert.entities.bucket.0 }}", reason: "UC3: revert"}
+  - id: ticket
+    action:
+      integration: $ticket
+      inputs: {summary: "Cloud key disabled: {{ alert.entities.access_key.0 }}", description: "{{ alert.title }}. Key disabled and change reverted after approval by {{ steps.approve.decision.by }}."}
+    link_case: true

@@ -1,0 +1,36 @@
+name: PingOne
+description: Sign-ins and configuration changes in PingOne (pingone pack)
+variables:
+  - name: client
+    label: Application
+    type: query
+    query: '| where service = "pingone" and isnotnull(attrs.client) | stats count() by attrs.client'
+    include_all: true
+    default: "*"
+panels:
+  - name: Sign-in activities
+    type: metric
+    query: '| where service = "pingone" and attrs.client = $client and attrs.ocsf.class_uid = 3002 | stats count() as signins'
+  - name: Failed password checks
+    type: metric
+    query: '| where service = "pingone" and attrs.client = $client and attrs.login_failure = "yes" | stats count() as failed'
+  - name: Account changes
+    type: metric
+    query: '| where service = "pingone" and attrs.client = $client and attrs.ocsf.class_uid = 3001 | stats count() as changes'
+  - name: Configuration changes
+    type: metric
+    query: '| where service = "pingone" and attrs.client = $client and attrs.ocsf.class_uid = 3004 | stats count() as changes'
+  - name: Activities over time
+    type: line_chart
+    query: '| where service = "pingone" and attrs.client = $client | timechart count() by attrs.outcome'
+  - name: Top actions
+    type: bar_chart
+    query: '| where service = "pingone" and attrs.client = $client | top limit=10 attrs.event_type'
+  - name: Users with the most failures
+    type: table
+    size: {w: 2, h: 2}
+    query: '| where service = "pingone" and attrs.login_failure = "yes" | stats count() as failures, dc(src_ip) as sources by user_id | sort -failures | head 10'
+  - name: Administrative changes
+    type: table
+    size: {w: 2, h: 2}
+    query: '| where service = "pingone" and attrs.signin = "no" | fields ts, user_id, attrs.event_type, attrs.resource | sort -ts | head 20'

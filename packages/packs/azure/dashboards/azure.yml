@@ -1,0 +1,18 @@
+name: Azure activity
+description: Control-plane operations from the Azure Activity Log (azure pack)
+panels:
+  - name: Operations
+    type: metric
+    query: '| where service = "azure_activity" | stats count() as operations'
+  - name: Failed operations
+    type: metric
+    query: '| where service = "azure_activity" and attrs.outcome = "FAILURE" | stats count() as failed'
+  - name: Operations by resource provider
+    type: bar_chart
+    query: '| where service = "azure_activity" | stats count() as operations by attrs.provider | sort -operations | head 10'
+  - name: Outcome over time
+    type: line_chart
+    query: '| where service = "azure_activity" | timechart count() by attrs.outcome'
+  - name: Most active callers
+    type: table
+    query: '| where service = "azure_activity" | stats count() as operations, dc(attrs.resource_group) as resource_groups, dc(src_ip) as addresses by user_id | sort -operations | head 10'

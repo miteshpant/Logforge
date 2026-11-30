@@ -90,7 +90,8 @@ async def list_feeds(customer_id: str = Header(..., alias="X-Customer-ID"),
         feeds = [f.to_public() for _, f in await _dao().list_feeds(customer_id)]
     except Exception as e:
         raise internal_error(e, "Failed to list feeds")
-    templates = [FeedConfig.from_dict(t).to_public() | {"id": None} for t in BUILTIN_FEEDS]
+    templates = [FeedConfig.from_dict({k: v for k, v in t.items() if k != "url_required"}).to_public()
+                 | {"id": None, "url_required": bool(t.get("url_required"))} for t in BUILTIN_FEEDS]
     return {"feeds": feeds, "templates": templates}
 
 
@@ -102,7 +103,9 @@ async def create_feed(body: FeedCreate, customer_id: str = Header(..., alias="X-
         template = next((t for t in BUILTIN_FEEDS if t["name"] == body.template), None)
         if template is None:
             raise HTTPException(status_code=400, detail=f"Unknown template {body.template!r}")
-        data.update(template)
+        if template.get("url_required") and not body.url:
+            raise HTTPException(status_code=400, detail=f"{body.template} reads your own server: give its url")
+        data.update({k: v for k, v in template.items() if k != "url_required"})
     data.update({k: v for k, v in body.model_dump(exclude={"template"}).items() if v is not None})
     try:
         feed = FeedConfig.from_dict({**data, "created_at": datetime.now(timezone.utc)})
@@ -208,3 +211,45 @@ async def delete_indicator(indicator_type: str, value: str, customer_id: str = H
                            current_user: User = Depends(get_current_user)):
     await _dao().delete_indicator(customer_id, indicator_type, value, datetime.now(timezone.utc))
     get_indicator_index().invalidate(customer_id)
+
+
+# -- community intel (docs/threat-intel.md#community-intel) --------------------------------
+
+class CommunityMembership(BaseModel):
+    opted_in: bool
+
+
+@router.get("/community")
+async def community_status(customer_id: str = Header(..., alias="X-Customer-ID"),
+                           current_user: User = Depends(get_current_user)) -> Dict[str, Any]:
+    """Whether this tenant shares and receives community intel, and what is published."""
+    import asyncio
+    import os
+
+    from community_intel import MIN_CONFIDENCE, MIN_CONTRIBUTORS, get_community
+
+    enabled = len(os.getenv("LOGFORGE_COMMUNITY_KEY", "")) >= 16
+    if not enabled:
+        return {"enabled": False, "opted_in": False, "published": 0, "min_contributors": MIN_CONTRIBUTORS}
+    community = get_community()
+    member = await asyncio.to_thread(community.is_member, customer_id)
+    published = len(await asyncio.to_thread(community.published)) if member else 0
+    return {"enabled": True, "opted_in": member, "published": published, "min_contributors": MIN_CONTRIBUTORS,
+            "min_confidence": MIN_CONFIDENCE, "shares": "indicators you added by hand (not email): type, value, "
+            "threat type; never your tenant, users, tags or descriptions"}
+
+
+@router.put("/community")
+async def set_community(body: CommunityMembership, customer_id: str = Header(..., alias="X-Customer-ID"),
+                        current_user: User = Depends(get_current_user)) -> Dict[str, Any]:
+    """Opt in or out (settings:write, checked by the middleware). Opting out withdraws every contribution."""
+    import asyncio
+
+    from community_intel import CommunityDisabled, get_community
+
+    try:
+        await asyncio.to_thread(get_community().set_membership, customer_id, body.opted_in,
+                                str(getattr(current_user, "id", "")))
+    except CommunityDisabled as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    return {"opted_in": body.opted_in}

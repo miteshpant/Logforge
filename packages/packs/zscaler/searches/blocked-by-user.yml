@@ -1,0 +1,3 @@
+name: Zscaler blocks by user and reason
+description: What was blocked for whom, and why.
+query: '| where service = "zscaler" and attrs.action = "Blocked" | stats count() as blocked, dc(attrs.url) as urls by user_id, attrs.department, attrs.reason | sort -blocked'

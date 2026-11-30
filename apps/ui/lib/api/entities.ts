@@ -8,12 +8,17 @@ export interface RiskFactor { kind: 'alert' | 'progression' | 'intel' | 'anomaly
 export interface EntityRisk {
   entity_type: string; value: string; score: number; raw: number; factors: RiskFactor[]; alerts: number
   tactics: string[]; last_alert: string | null
+  /** The stored score a week ago (null when the daily job didn't run that day). */
+  score_7d_ago?: number | null
 }
+/** One day of stored risk (enterprise plan 3.3): 0 when the entity had no risk that day. */
+export interface RiskDay { day: string; score: number; alerts: number; tactics: string[]; top_factor: string; source: 'live' | 'replay' | null }
 export interface EntityAnomaly { kind: string; label: string; severity: string; ts: string; value?: unknown; baseline?: unknown }
 export interface EntityDetail {
   entity: EntitySummary
   risk: EntityRisk | null
   rank: number | null
+  risk_history: RiskDay[]
   anomalies: EntityAnomaly[]
   alerts: { id: string; title: string; severity: string; ts: string; mitre_techniques?: string[] }[]
   cases: { id: string; title: string; status: string; severity: string }[]

@@ -1,0 +1,1 @@
+{"synthetic": {"precision": 0.9756, "benign_coverage": 0.6897, "never_closed": ["intel_hit", "confirmed_repeat", "novel_attack", "hiding_new_source", "critical_noise", "noise_recent"], "known_blind_spot": "hiding_same_source"}}

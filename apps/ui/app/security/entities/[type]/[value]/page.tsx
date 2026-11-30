@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
-import { Activity, AlertTriangle, ArrowLeft, Briefcase, Network, ShieldAlert } from 'lucide-react'
+import { Activity, AlertTriangle, ArrowLeft, Briefcase, Network, ShieldAlert, TrendingUp } from 'lucide-react'
 import DashboardLayout from '@/components/layout/DashboardLayout'
 import CopilotPanel from '@/components/ai/CopilotPanel'
 import { getEntity, type EntityDetail } from '@/lib/api/entities'
+import RiskHistoryChart from '@/components/entities/RiskHistoryChart'
 import { runLogQL, type NormalizedLog } from '@/components/query/logsApi'
 import { copilotType, entityHref, entityLabel, riskTone } from '@/lib/entityFormat'
 
@@ -87,6 +88,11 @@ export default function EntityPage() {
                   ))}
                 </ul>
               ) : <p className="text-sm text-slate-400">No alerts, intel hits or anomalies in the last 14 days.</p>}
+            </section>
+
+            <section className="space-y-2">
+              <h2 className="text-sm font-semibold text-white flex items-center gap-2"><TrendingUp className="w-4 h-4" /> Risk over 30 days</h2>
+              <RiskHistoryChart days={detail.risk_history || []} />
             </section>
 
             {detail.anomalies.length > 0 && (

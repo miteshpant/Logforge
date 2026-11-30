@@ -1,0 +1,21 @@
+name: Google Cloud audit
+description: Cloud Audit Logs from Google Cloud (gcp pack)
+panels:
+  - name: Audit records
+    type: metric
+    query: '| where service = "gcp_audit" | stats count() as records'
+  - name: Denied calls
+    type: metric
+    query: '| where service = "gcp_audit" and attrs.outcome = "FAILURE" | stats count() as denied'
+  - name: IAM changes
+    type: metric
+    query: '| where service = "gcp_audit" and attrs.event_type in ["SetIamPolicy", "storage.setIamPermissions"] | stats count() as changes'
+  - name: Calls by service
+    type: bar_chart
+    query: '| where service = "gcp_audit" | top limit=10 attrs.gcp_service'
+  - name: Activity over time
+    type: line_chart
+    query: '| where service = "gcp_audit" | timechart count() by attrs.outcome'
+  - name: Most active principals
+    type: table
+    query: '| where service = "gcp_audit" | stats count() as calls, dc(attrs.project) as projects by user_id | sort -calls | head 10'

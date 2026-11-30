@@ -37,6 +37,7 @@ samples:
   - file: samples/nginx-error.log
     service: nginx-error
     pipeline: web-nginx-error
+    ocsf: false   # plain application lines: no OCSF class
     expect:
       - contains: "upstream timed out"
         fields: {service: nginx, level: error, src_ip: 198.51.100.23}

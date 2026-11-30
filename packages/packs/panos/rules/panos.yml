@@ -1,0 +1,97 @@
+title: PAN-OS high or critical threat
+id: panos-high-severity-threat
+status: stable
+description: The firewall's threat prevention logged a high or critical threat (spyware, exploit, virus), whether it blocked it or only alerted.
+author: Logforge
+tags: [attack.initial_access, attack.t1190]
+logsource: {product: paloalto, service: threat}
+detection:
+  selection:
+    service: panos
+    log_type: THREAT
+    severity_label: [high, critical]
+  condition: selection
+fixtures:
+  true_positive: {service: panos, log_type: THREAT, severity_label: critical}
+  true_negative: {service: panos, log_type: THREAT, severity_label: low}
+level: high
+---
+title: PAN-OS command-and-control traffic detected
+id: panos-c2-traffic
+status: stable
+description: Anti-spyware matched command-and-control traffic (spyware subtype) from an inside host.
+author: Logforge
+tags: [attack.command_and_control, attack.t1071]
+logsource: {product: paloalto, service: threat}
+detection:
+  selection:
+    service: panos
+    log_type: THREAT
+    subtype: spyware
+    direction: client-to-server
+  condition: selection
+fixtures:
+  true_positive: {service: panos, log_type: THREAT, subtype: spyware, direction: client-to-server}
+  true_negative: {service: panos, log_type: THREAT, subtype: vulnerability, direction: client-to-server}
+level: high
+---
+title: PAN-OS exploit attempt only alerted
+id: panos-vulnerability-not-blocked
+status: stable
+description: A vulnerability exploit attempt was detected and only logged (action alert), so it reached its target.
+author: Logforge
+tags: [attack.initial_access, attack.t1190]
+logsource: {product: paloalto, service: threat}
+detection:
+  selection:
+    service: panos
+    log_type: THREAT
+    subtype: vulnerability
+    action: [alert, allow]
+  condition: selection
+fixtures:
+  true_positive: {service: panos, log_type: THREAT, subtype: vulnerability, action: alert}
+  true_negative: {service: panos, log_type: THREAT, subtype: vulnerability, action: reset-both}
+level: high
+---
+title: Remote desktop allowed in from the internet
+id: panos-inbound-rdp-allowed
+status: stable
+description: The firewall allowed an RDP session (port 3389 or the ms-rdp application) from the untrust zone.
+author: Logforge
+tags: [attack.initial_access, attack.t1133]
+logsource: {product: paloalto, service: traffic}
+detection:
+  selection:
+    service: panos
+    log_type: TRAFFIC
+    action: allow
+    from_zone: untrust
+  rdp_port:
+    dst_port: 3389
+  rdp_app:
+    app: ms-rdp
+  condition: selection and (rdp_port or rdp_app)
+fixtures:
+  true_positive: {service: panos, log_type: TRAFFIC, action: allow, from_zone: untrust, dst_port: 3389, app: ms-rdp}
+  true_negative: {service: panos, log_type: TRAFFIC, action: allow, from_zone: trust, dst_port: 3389, app: ms-rdp}
+level: medium
+---
+title: Outbound SMB to the internet
+id: panos-outbound-smb
+status: stable
+description: An inside host tried SMB (port 445) to the internet, whether allowed or denied; often a worm, NTLM hash leak or data theft.
+author: Logforge
+tags: [attack.exfiltration, attack.t1048]
+logsource: {product: paloalto, service: traffic}
+detection:
+  selection:
+    service: panos
+    log_type: TRAFFIC
+    to_zone: untrust
+    dst_port: 445
+  condition: selection
+fixtures:
+  true_positive: {service: panos, log_type: TRAFFIC, to_zone: untrust, dst_port: 445, action: deny}
+  true_negative: {service: panos, log_type: TRAFFIC, to_zone: dmz, dst_port: 445, action: allow}
+level: medium

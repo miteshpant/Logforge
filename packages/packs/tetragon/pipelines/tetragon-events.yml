@@ -1,0 +1,48 @@
+# Tetragon JSON export: each line has one event, under its type's key (process_exec, process_exit,
+# process_kprobe, process_tracepoint); the regex finds which.
+name: tetragon-events
+description: Cilium Tetragon export (process and kernel probe events)
+routing: {services: [tetragon]}
+processors:
+  - regex: {field: msg, pattern: '^\{"(?P<event_type>process_[a-z]+)"'}
+  - json: {field: msg, target: attrs.t}
+  - date: {field: attrs.t.time, formats: [ISO8601]}
+    ignore_failure: true
+  - script:
+      source: |
+        attrs.e = attrs.t.process_exec if exists('attrs.t.process_exec') else (attrs.t.process_kprobe if exists('attrs.t.process_kprobe') else (attrs.t.process_exit if exists('attrs.t.process_exit') else attrs.t.process_tracepoint))
+        host = attrs.t.node_name
+        attrs.binary = attrs.e.process.binary
+        attrs.arguments = attrs.e.process.arguments
+        attrs.pid = attrs.e.process.pid
+        attrs.uid = attrs.e.process.uid
+        attrs.exec_id = attrs.e.process.exec_id
+        attrs.parent_binary = attrs.e.parent.binary
+        attrs.k8s_namespace = attrs.e.process.pod.namespace
+        attrs.k8s_pod = attrs.e.process.pod.name
+        attrs.container_name = attrs.e.process.pod.container.name
+        attrs.container_image = attrs.e.process.pod.container.image.name
+        attrs.function = attrs.e.function_name
+        attrs.policy = attrs.e.policy_name
+        attrs.file_path = field('attrs.e.args.0.file_arg.path')
+        attrs.dst_ip = field('attrs.e.args.0.sock_arg.daddr')
+        attrs.dst_port = field('attrs.e.args.0.sock_arg.dport')
+        user_id = 'root' if attrs.uid == 0 else ('uid ' + str(attrs.uid) if exists('attrs.e.process.uid') else None)
+        level = 'info'
+        msg = ('exec ' if attrs.event_type == 'process_exec' else (attrs.function + ' ' if attrs.event_type == 'process_kprobe' else 'exit ')) + str(attrs.binary) + ' ' + str(attrs.arguments) + (' ' + str(attrs.file_path) if attrs.file_path else '') + ' on ' + str(host) + (' in ' + str(attrs.k8s_namespace) + '/' + str(attrs.k8s_pod) if attrs.k8s_pod else '')
+  - script:
+      source: |
+        attrs.ocsf.class_uid = 1001 if attrs.file_path else (4001 if attrs.dst_ip else 1007)
+        attrs.ocsf.class_name = 'File System Activity' if attrs.ocsf.class_uid == 1001 else ('Network Activity' if attrs.ocsf.class_uid == 4001 else 'Process Activity')
+        attrs.ocsf.activity_name = 'Launch' if attrs.event_type == 'process_exec' else ('Terminate' if attrs.event_type == 'process_exit' else 'Read')
+        attrs.ocsf.device.hostname = host
+        attrs.ocsf.process.name = attrs.binary
+        attrs.ocsf.process.cmd_line = str(attrs.binary) + ' ' + str(attrs.arguments)
+        attrs.ocsf.process.pid = attrs.pid
+        attrs.ocsf.actor.user.name = user_id
+        attrs.ocsf.file.path = attrs.file_path
+        attrs.ocsf.dst_endpoint.ip = attrs.dst_ip
+        attrs.ocsf.dst_endpoint.port = attrs.dst_port
+        service = 'tetragon'
+  - remove: {field: [attrs.t, attrs.e]}
+  - compact: {field: attrs}

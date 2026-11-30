@@ -16,7 +16,7 @@ import structlog
 
 # Import security analytics components
 from security_analytics import SigmaRule, DetectionSeverity, SecurityDetection
-from correlation import (CorrelationRule, CorrelationRuleError, feed_alert, get_correlation_store, order_for_chaining,
+from correlation import (CorrelationRule, CorrelationRuleError, afeed_alert, get_correlation_store, order_for_chaining,
                          parse_timespan)
 from events.publishers.security_publisher import SecurityEventPublisher
 from events.constants import EVENT_SECURITY_DETECTION_TRIGGERED
@@ -156,6 +156,9 @@ class CountCondition:
         return False
 
 
+_COMPARISON = re.compile(r"^\s*(>=|<=|>|<)\s*(-?\d+(?:\.\d+)?)\s*$")
+
+
 class SigmaFieldMatcher:
     """Handles field-level matching for Sigma rule conditions"""
 
@@ -173,7 +176,9 @@ class SigmaFieldMatcher:
         an ordinary value as a failed comparison would break every plain
         equality match.
         """
-        match = re.match(r"^\s*(>=|<=|>|<)\s*(-?\d+(?:\.\d+)?)\s*$", rule_str)
+        if ">" not in rule_str and "<" not in rule_str:
+            return None  # the common case, without the regex
+        match = _COMPARISON.match(rule_str)
         if not match:
             return None
 
@@ -234,6 +239,17 @@ class SigmaFieldMatcher:
 
             # Handle list of values in rule
             if isinstance(rule_value, list):
+                if operator in ("contains", "startswith", "endswith") and all(
+                        isinstance(v, str) for v in rule_value):
+                    # The common SigmaHQ shape (Image|endswith: [...]): the log value lowered once.
+                    values = [v.lower() for v in rule_value]
+                    if operator == "contains":
+                        hits = (v in log_str for v in values)
+                    elif operator == "startswith":
+                        hits = (log_str.startswith(v) for v in values)
+                    else:
+                        hits = (log_str.endswith(v) for v in values)
+                    return all(hits) if require_all else any(hits)
                 combine = all if require_all else any
                 return combine(
                     SigmaFieldMatcher.match_field(log_value, val, operator)
@@ -270,6 +286,13 @@ class SigmaFieldMatcher:
                     return bool(re.search(rule_str, log_str, re.IGNORECASE))
                 except re.error:
                     logger.warning(f"Invalid regex pattern: {rule_str}")
+                    return False
+            elif operator == "cidr":  # Sigma's cidr modifier: the value is an address inside the network
+                import ipaddress
+
+                try:
+                    return ipaddress.ip_address(log_str.strip()) in ipaddress.ip_network(rule_str.strip(), strict=False)
+                except ValueError:
                     return False
             elif operator == "gt":
                 try:
@@ -393,6 +416,67 @@ class SigmaConditionEvaluator:
             return value
         except Exception:
             return None
+
+
+class _RuleIndex:
+    """Rules by the plain values every match of theirs needs.
+
+    When a rule's condition is `X and ...` (X an identifier), every match satisfies selection X; its keys without a
+    modifier (`service: windows`, `attrs.event_id: [12, 13]`) are equalities, compared as the matcher does
+    (lower-cased strings). Rules are grouped by those field names and indexed by the values, so an event is only
+    matched against the rules whose required equalities it meets, plus the rules without any. Source pack rules
+    (sigmahq_import) all start with such a selection. A candidate is still evaluated in full."""
+
+    MAX_COMBINATIONS = 64
+
+    def __init__(self, compiled_rules):
+        from itertools import product
+
+        from sigma_condition import required_selection
+
+        self.groups: Dict[tuple, Dict[tuple, list]] = {}
+        self.unindexed: list = []
+        for position, (rule_dict, rule) in enumerate(compiled_rules):
+            entry = (position, rule_dict, rule)
+            detection = getattr(rule, "detection", None) or {}
+            name = required_selection(str(detection.get("condition", "selection")))
+            block = detection.get(name) if name else None
+            keys = {}
+            if isinstance(block, dict):
+                for field_name, value in block.items():
+                    values = value if isinstance(value, list) else [value]
+                    if "|" in str(field_name) or not values or any(
+                            v is None or isinstance(v, (dict, list, bool)) or not str(v)
+                            or any(c in str(v) for c in "<>") for v in values):
+                        continue
+                    keys[str(field_name)] = sorted({str(v).lower() for v in values})
+            combos = 1
+            for values in keys.values():
+                combos *= len(values)
+            if not keys or combos > self.MAX_COMBINATIONS:
+                self.unindexed.append(entry)
+                continue
+            fields = tuple(sorted(keys))
+            table = self.groups.setdefault(fields, {})
+            for combo in product(*(keys[f] for f in fields)):
+                table.setdefault(combo, []).append(entry)
+
+    def candidates(self, event, get_value) -> list:
+        """The rules to evaluate on `event`, in their original order."""
+        if not self.groups:
+            return self.unindexed
+        found = list(self.unindexed)
+        for fields, table in self.groups.items():
+            values = []
+            for f in fields:
+                v = get_value(event, f)
+                if v is None:
+                    break
+                values.append(str(v).lower())
+            else:
+                found.extend(table.get(tuple(values), ()))
+        found.sort(key=lambda e: e[0])
+        return found
 
 
 def compile_correlation_rules(correlation_dicts, count_rules):
@@ -583,8 +667,19 @@ class SigmaRuleEngine:
                 else:
                     simple_rules.append(rule_dict)
 
+            # Each rule becomes a SigmaRule once per batch, not once per event
+            # (this was ~25% of a batch's CPU with ~300 rules).
+            compiled_rules = []
+            for rule_dict in simple_rules:
+                try:
+                    compiled_rules.append((rule_dict, self._dict_to_sigma_rule(rule_dict)
+                                           if isinstance(rule_dict, dict) else rule_dict))
+                except Exception as e:
+                    logger.error(f"Error compiling rule {rule_dict.get('id', 'unknown')}: {e}")
+
             correlation_rules, correlation_meta = self._compile_correlations(correlation_dicts, count_rules)
             tuning = await self._tuning(customer_id)
+            rule_index = _RuleIndex(compiled_rules)
 
             for original_log, normalized_log in normalized_logs:
                 # Names of the base rules this event matched (rule `name` and
@@ -593,14 +688,8 @@ class SigmaRuleEngine:
                 # Alerts raised for this event, for correlations over alerts.
                 raised = []
 
-                for rule_dict in simple_rules:
+                for _, rule_dict, rule in rule_index.candidates(normalized_log, self.condition_evaluator._get_field_value):
                     try:
-                        # Convert rule dict to SigmaRule object if needed
-                        if isinstance(rule_dict, dict):
-                            rule = self._dict_to_sigma_rule(rule_dict)
-                        else:
-                            rule = rule_dict
-
                         # Evaluate the rule against the normalized log
                         match_result = await self._evaluate_rule_against_normalized_log(original_log, normalized_log, rule, customer_id)
 
@@ -635,14 +724,14 @@ class SigmaRuleEngine:
 
                 alerts = []
                 if correlation_rules and matched_names:
-                    alerts = self.correlation_store.process(
+                    alerts = await self.correlation_store.aprocess(
                         customer_id, correlation_rules, normalized_log, matched_names,
                         _event_time(normalized_log))
                 pending = list(alerts)
                 while pending or raised:
                     if raised:
                         rid, severity, techniques = raised.pop(0)
-                        pending += feed_alert(self.correlation_store, customer_id, correlation_rules,
+                        pending += await afeed_alert(self.correlation_store, customer_id, correlation_rules,
                                               normalized_log, _event_time(normalized_log), rid, severity, techniques)
                         continue
                     alert = pending.pop(0)
@@ -908,26 +997,33 @@ class SigmaRuleEngine:
                 logger.warning(f"Rule {rule.id} has no selection criteria")
                 return None
 
-            selection_results: Dict[str, bool] = {}
-            matched_fields: Dict[str, Any] = {}
+            # Selections are evaluated as the condition needs them (`a and b` skips b when a fails); on a
+            # match, every selection is evaluated for the evidence, as before.
+            from sigma_condition import SigmaConditionError, evaluate_condition_lazy
 
+            results: Dict[str, bool] = {}
+
+            def resolve(name: str) -> bool:
+                if name not in results:
+                    results[name] = self.condition_evaluator.evaluate_selection(normalized_log, selection_blocks[name])[0]
+                return results[name]
+
+            condition = detection.get("condition", "selection")
+            try:
+                if not evaluate_condition_lazy(condition, list(selection_blocks), resolve):
+                    return None
+            except SigmaConditionError as exc:
+                logger.error(f"Cannot evaluate condition for rule {rule.id}: {exc}. Rule skipped (no detection emitted).")
+                return None
+
+            matched_fields: Dict[str, Any] = {}
             for name, block in selection_blocks.items():
-                block_match, block_fields = self.condition_evaluator.evaluate_selection(
-                    normalized_log, block
-                )
-                selection_results[name] = block_match
+                block_match, block_fields = self.condition_evaluator.evaluate_selection(normalized_log, block)
                 if block_match:
                     # Record which fields matched, namespaced by selection so a
                     # multi-selection rule produces attributable evidence.
                     for field_name, detail in block_fields.items():
                         matched_fields[f"{name}.{field_name}"] = detail
-
-            # Check condition logic across all selections.
-            condition = detection.get("condition", "selection")
-            if not self._evaluate_condition_logic(
-                condition, selection_results, rule_id=rule.id
-            ):
-                return None
 
             # Create match result using normalized log (contains all the rich field data)
             match = SigmaMatch(
@@ -1034,6 +1130,20 @@ class SigmaRuleEngine:
             match: The SigmaMatch containing detection details
         """
         logger.info(f"SIGMA MATCH IS {match}")
+        # Detection lifecycle (enterprise plan 3.2): a staged rule's matches
+        # are counted, not raised; draft, testing and disabled rules raise
+        # nothing. A rule with no lifecycle is enabled.
+        try:
+            import rule_lifecycle
+
+            verdict = await asyncio.to_thread(rule_lifecycle.decision, match.customer_id, match.rule_id)
+            if verdict != "publish":
+                if verdict == "staged":
+                    await asyncio.to_thread(rule_lifecycle.count_staged, match.customer_id, match.rule_id,
+                                            match.timestamp if isinstance(match.timestamp, datetime) else None)
+                return
+        except Exception as e:  # never lose an alert to the lifecycle
+            logger.warning(f"rule lifecycle check failed for {match.rule_id}: {e}")
         try:
             # Create security detection
             detection = SecurityDetection(

@@ -441,7 +441,7 @@ class MitreDefaultLoader:
         if fixtures is None:
             return None, reason
 
-        upstream_id = rule.get("id") or hashlib.sha1(path.name.encode()).hexdigest()[:32]
+        upstream_id = rule.get("id") or hashlib.sha1(path.name.encode(), usedforsecurity=False).hexdigest()[:32]
         rule_content = {
             "detection": translated,
             "logsource": rule.get("logsource", {}),

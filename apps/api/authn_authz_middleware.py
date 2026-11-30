@@ -203,8 +203,9 @@ def verify_password(password: str, hashed: str) -> bool:
     """Verify password against hash"""
     return bcrypt.checkpw(password.encode('utf-8'), hashed.encode('utf-8'))
 
-def generate_jwt_token(user_id: str, tenant_id: str, user_role: str, expires_in_hours: int = SESSION_EXPIRY_HOURS) -> Dict[str, Any]:
-    """Generate JWT token for user session with tenant context and role"""
+def generate_jwt_token(user_id: str, tenant_id: str, user_role: str, expires_in_hours: int = SESSION_EXPIRY_HOURS,
+                       extra_claims: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Generate JWT token for user session with tenant context and role (extra_claims: e.g. amr=sso)"""
     import time
 
     now_timestamp = time.time()
@@ -217,7 +218,8 @@ def generate_jwt_token(user_id: str, tenant_id: str, user_role: str, expires_in_
         "user_role": user_role,  # Include user's primary role in JWT payload
         "iat": now_timestamp,
         "exp": expires_timestamp,
-        "type": "access_token"
+        "type": "access_token",
+        **{k: v for k, v in (extra_claims or {}).items() if k not in ("user_id", "tenant_id", "exp", "iat", "type")},
     }
 
     token = jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
@@ -411,6 +413,43 @@ def get_endpoint_permission(path: str, method: str) -> str:
         if method in WRITE_METHODS:
             return "users:write:tenant"
         return "users:read:tenant"
+    elif path == "/v1/access/policy":
+        # Phase 6 session policies: a tenant admin's setting.
+        return "settings:write:tenant" if method in WRITE_METHODS else "settings:read:tenant"
+    elif path.startswith(("/v1/msp/content", "/v1/msp/rollouts", "/v1/msp/pins", "/v1/msp/branding")) \
+            and method in WRITE_METHODS:
+        # Phase 7 shared content: publishing, rolling out and pinning are admins' decisions.
+        return "settings:write:tenant"
+    elif path == "/v1/msp/usage":
+        return "usage:read:tenant"
+    elif path == "/v1/msp/consent":
+        # Phase 7: what the parent's staff may do here is this tenant's admins' decision.
+        return "settings:write:tenant"
+    elif path.startswith("/v1/msp/"):
+        # Phase 7 cross-tenant views: each target tenant's delegated roles are checked in routers/msp_api.
+        return "tenant_profile:read:tenant"
+    elif path.startswith("/v1/exposure/"):
+        # Phase 9 exposure context: security data, like alerts.
+        return "security:write:tenant" if method in WRITE_METHODS else "security:read:tenant"
+    elif path == "/v1/residency":
+        return "tenant_profile:read:tenant"
+    elif path == "/v1/keys" or path.startswith("/v1/keys/"):
+        # Phase 6 customer-managed keys: a tenant admin's setting.
+        return "settings:write:tenant" if method in WRITE_METHODS else "settings:read:tenant"
+    elif path.startswith("/v1/audit/immutable"):
+        # Phase 6 immutable audit log: reading and verifying it is an auditor's job; sealing on demand an admin's.
+        return "settings:write:tenant" if path.endswith("/seal") else "audit:read:tenant"
+    elif path.startswith("/v1/privacy/"):
+        # Phase 6 purge on request: deleting a person's data is a tenant admin's decision (a second one approves).
+        return "settings:write:tenant" if method in WRITE_METHODS else "settings:read:tenant"
+    elif path.startswith("/v1/access/elevations"):
+        # Phase 6 just-in-time access: any member may ask; who may approve is checked in routers/access_api.
+        return "tenant_profile:read:tenant"
+    elif path == "/v1/security/intel/community":
+        # Sharing indicators with other tenants is a tenant admin's decision.
+        if method in WRITE_METHODS:
+            return "settings:write:tenant"
+        return "security:read:tenant"
     elif path.startswith("/v1/security/"):
         if method in WRITE_METHODS:
             return "security:write:tenant"
@@ -424,6 +463,14 @@ def get_endpoint_permission(path: str, method: str) -> str:
         return "queries:read:tenant"
     elif path.startswith("/v1/entities") or path.startswith("/v1/patterns"):
         # Entity analytics (Phase 11): risk, alerts and cases per entity are security data.
+        if method in WRITE_METHODS:
+            return "security:write:tenant"
+        return "security:read:tenant"
+    elif path.startswith("/v1/response/"):
+        # Response actions (Phase 4): requesting, approving and undoing are analyst work (approving also
+        # needs an approver role, checked in the route); the kill switch and guardrails are an admin's.
+        if path.startswith("/v1/response/settings") and method in WRITE_METHODS:
+            return "settings:write:tenant"
         if method in WRITE_METHODS:
             return "security:write:tenant"
         return "security:read:tenant"
@@ -457,6 +504,18 @@ def get_endpoint_permission(path: str, method: str) -> str:
         return "compliance:read:tenant"
     elif path.startswith("/v1/reports"):
         return "security:read:tenant"
+    elif path.startswith("/v1/fleet"):
+        # Collector fleet (enterprise plan 2.1): enrollment tokens and configs
+        # control what runs on the tenant's hosts. /v1/fleet/agent/ is public
+        # here and authenticates collectors itself (routers/fleet_api.py).
+        if method in WRITE_METHODS:
+            return "settings:write:tenant"
+        return "settings:read:tenant"
+    elif path.startswith("/v1/connectors"):
+        # Pull connectors hold the tenant's tokens for outside APIs (enterprise plan 2.1).
+        if method in WRITE_METHODS:
+            return "settings:write:tenant"
+        return "settings:read:tenant"
     elif path.startswith("/v1/integrations"):
         # Integrations hold the tenant's tokens for outside systems (Phase 13).
         if method in WRITE_METHODS:
@@ -587,6 +646,42 @@ def tenant_path_denied(path: str, tenant_id: str, user_roles: List[Dict[str, Any
 # Routes a user with masked fields may still call although their requests or answers
 # name fields: their own account and access, and signing out.
 _MASKING_EXEMPT = ("/v1/auth/",)
+
+
+async def _delegated_roles(user_service, user_id: str, tenant_id: str):
+    """(roles, ancestor) when the user holds roles in an ancestor that tenant_id delegated to."""
+    import asyncio
+
+    from msp import hierarchy
+
+    def load():
+        from dependencies import get_clickhouse_client
+
+        return hierarchy.HierarchyStore(get_clickhouse_client()).all()
+
+    nodes = await asyncio.to_thread(hierarchy.tree, load)
+    if tenant_id not in nodes:
+        return [], ""
+    held: Dict[str, List[Dict[str, Any]]] = {}
+    for ancestor in hierarchy.ancestors(nodes, tenant_id):
+        held[ancestor] = await user_service.get_user_tenant_roles(user_id, ancestor)
+    return hierarchy.delegated(nodes, tenant_id, lambda t: held.get(t, []))
+
+
+async def _residency_refusal(tenant_id: str):
+    import asyncio
+
+    import residency
+
+    if not residency.here():
+        return None
+
+    def load(t: str):
+        from dependencies import get_clickhouse_client
+
+        return residency.RegionStore(get_clickhouse_client()).get(t)
+
+    return await asyncio.to_thread(residency.refusal, tenant_id, load)
 
 
 async def _masking_refusal(request: Request, masked) -> Optional[JSONResponse]:
@@ -909,6 +1004,9 @@ class UnifiedAuthMiddleware(BaseHTTPMiddleware):
         self.public_endpoints = [
             "/",
             "/health",
+            # The ingest worker's liveness probe (kubelet sends no credentials).
+            "/health/consumers",
+            "/.well-known/security.txt",
             # ENH-019: Prometheus scrape target. Reports no tenant-identifying
             # data; expected to be restricted at the ingress.
             "/metrics",
@@ -971,6 +1069,15 @@ class UnifiedAuthMiddleware(BaseHTTPMiddleware):
                 if not tenant_id and not request.url.path.startswith("/v1/auth/"):
                     raise HTTPException(400, "X-Customer-ID header required")
 
+            # Phase 6 data residency: a tenant pinned to another region is served only there (residency.py).
+            if tenant_id:
+                elsewhere = await _residency_refusal(tenant_id)
+                if elsewhere:
+                    return JSONResponse(status_code=421, content={
+                        "error": "wrong_region", "region": elsewhere["region"], "api_url": elsewhere["api_url"],
+                        "message": f"This organisation's data is kept in {elsewhere['region']}; use "
+                                   f"{elsewhere['api_url'] or 'that region'}'s API."})
+
             # Step 3: Authorization - Verify user has access to tenant
             user_roles = []
             if tenant_id:
@@ -987,9 +1094,21 @@ class UnifiedAuthMiddleware(BaseHTTPMiddleware):
                     )
                     if platform_roles:
                         user_roles = platform_roles
+                    else:
+                        # Phase 7: provider staff in a customer's tenant, with the roles it delegated (msp/hierarchy.py)
+                        user_roles, from_tenant = await _delegated_roles(self.user_service, user.id, tenant_id)
+                        if user_roles:
+                            request.state.delegated_from = from_tenant
 
+                # Phase 6: a just-in-time grant ends at its expires_at, even if the roles came from the cache.
+                from access.policy import list_unexpired
+
+                user_roles = list_unexpired(user_roles)
                 if not user_roles:
                     raise HTTPException(403, f"No access to tenant: {tenant_id}")
+                refused = await self._session_policy_refusal(request, auth_context, user, tenant_id)
+                if refused:
+                    raise HTTPException(403, refused)
 
             # Step 4: Permission Check - Verify endpoint permissions
             # Skip permission checks for auth endpoints (they are user-level operations)
@@ -1063,8 +1182,10 @@ class UnifiedAuthMiddleware(BaseHTTPMiddleware):
                     self._track_api_usage(request, response, user, tenant_id, start_time)
                 )
 
-            # Step 9: Audit Logging - Track admin activities for platform admins
-            if user_roles and any(role["tenant_id"] == "platform" for role in user_roles):
+            # Step 9: Audit Logging - Track admin activities for platform admins, and every request
+            # provider staff make in a customer's tenant through delegation (Phase 7)
+            if user_roles and (any(role["tenant_id"] == "platform" for role in user_roles)
+                               or getattr(request.state, "delegated_from", None)):
                 asyncio.create_task(
                     self._track_audit_activity(request, response, user, tenant_id, user_roles)
                 )
@@ -1111,6 +1232,42 @@ class UnifiedAuthMiddleware(BaseHTTPMiddleware):
     def subscription_service(self, value):
         self._subscription_service = value
 
+    async def _session_policy_refusal(self, request: Request, auth_context: Dict[str, Any], user,
+                                      tenant_id: str) -> Optional[str]:
+        """The tenant's session policy (access/policy.py): networks, session age, idle time, MFA."""
+        if tenant_id == "platform":
+            return None
+        import asyncio
+
+        from access import policy as access_policy
+
+        def load(t: str):
+            from dependencies import get_clickhouse_client
+
+            return access_policy.PolicyStore(get_clickhouse_client()).get(t)
+
+        policy = await asyncio.to_thread(access_policy.cached_policy, tenant_id, load)
+        if policy == access_policy.DEFAULT_POLICY:
+            return None
+        claims = None
+        if auth_context.get("type") == "jwt":
+            try:
+                claims = jwt.decode(auth_context["token"], JWT_SECRET, algorithms=[JWT_ALGORITHM])
+            except jwt.PyJWTError:
+                return "invalid session"
+
+        def mfa_on() -> bool:
+            from dependencies import get_clickhouse_client
+            from mfa import MFAStore
+
+            record = MFAStore(get_clickhouse_client()).get(user.id)
+            return bool(record and record.get("confirmed"))
+
+        return await asyncio.to_thread(
+            access_policy.check, policy, claims=claims, token=auth_context.get("token", ""),
+            address=request.client.host if request.client else None, path=request.url.path,
+            is_api_key=auth_context.get("type") == "api_key", mfa_on=mfa_on)
+
     def _is_public_endpoint(self, path: str) -> bool:
         """Check if endpoint is public (no auth required)"""
         # Strip query parameters from path before matching
@@ -1118,10 +1275,13 @@ class UnifiedAuthMiddleware(BaseHTTPMiddleware):
         # Phase 13: ticket webhooks authenticate themselves (an HMAC or token
         # from the integration's webhook_secret), see routers/integrations_api.
         # Phase 14: SSO sign-in (discover, start, callback) happens before there is a session.
-        return (clean_path in self.public_endpoints or clean_path.startswith("/v1/hooks/")
+        # Phase 7: the sign-in page's branding is shown before anyone signs in.
+        return (clean_path in self.public_endpoints or clean_path.startswith("/v1/hooks/") or clean_path == "/v1/branding"
                 or clean_path.startswith("/v1/auth/sso/")
                 # SCIM authenticates with its own tenant-scoped bearer token (routers/scim_api.py)
-                or clean_path.startswith("/scim/v2/"))
+                or clean_path.startswith("/scim/v2/")
+                # Collectors authenticate with enrollment tokens and their own keys (routers/fleet_api.py)
+                or clean_path.startswith("/v1/fleet/agent/"))
 
     def _is_admin_endpoint(self, path: str) -> bool:
         """Check if endpoint is admin (bypasses feature validation)"""
@@ -1450,7 +1610,8 @@ class UnifiedAuthMiddleware(BaseHTTPMiddleware):
                 "response_status": getattr(response, "status_code", 200),
                 "user_agent": request.headers.get("user-agent", ""),
                 "target_tenant": tenant_id,
-                "platform_roles": [role["role"] for role in user_roles if role["tenant_id"] == "platform"]
+                "platform_roles": [role["role"] for role in user_roles if role["tenant_id"] == "platform"],
+                "delegated_from": getattr(request.state, "delegated_from", None),
             }
 
             # Add query parameters if present

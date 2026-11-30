@@ -1,0 +1,30 @@
+# Tetragon TracingPolicy used by the Logforge Tetragon pack: file reads of credential files and
+# outbound TCP connections, with the pod and process each came from. kubectl apply -f this file.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: logforge-credential-files
+spec:
+  kprobes:
+    - call: security_file_permission
+      syscall: false
+      args:
+        - {index: 0, type: file}
+        - {index: 1, type: int}
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: Prefix
+              values: [/etc/shadow, /etc/gshadow, /root/.ssh/id_]
+            - index: 1
+              operator: Equal
+              values: ["4"]   # MAY_READ
+    - call: tcp_connect
+      syscall: false
+      args:
+        - {index: 0, type: sock}
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: NotDAddr
+              values: [127.0.0.1, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]

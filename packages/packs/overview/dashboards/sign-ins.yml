@@ -1,0 +1,24 @@
+name: Sign-ins across sources
+description: Every authentication event (OCSF class 3002), whatever the source.
+panels:
+  - name: Sign-ins
+    type: metric
+    query: '| where ocsf.class_uid = 3002 | stats count() as sign_ins'
+  - name: Failed sign-ins
+    type: metric
+    query: '| where ocsf.class_uid = 3002 and ocsf.status_id = 2 | stats count() as failed'
+  - name: Sources reporting sign-ins
+    type: metric
+    query: '| where ocsf.class_uid = 3002 | stats dc(service) as sources'
+  - name: Sign-ins by source
+    type: bar_chart
+    query: '| where ocsf.class_uid = 3002 | stats count() as events by service | sort -events | head 15'
+  - name: Failures over time by source
+    type: line_chart
+    query: '| where ocsf.class_uid = 3002 and ocsf.status_id = 2 | timechart count() by service'
+  - name: Users failing in several sources
+    type: table
+    query: '| where ocsf.class_uid = 3002 and ocsf.status_id = 2 | stats count() as failures, dc(service) as sources, dc(ocsf.src_endpoint.ip) as addresses by ocsf.user.name | sort -failures | head 20'
+  - name: Addresses failing against several sources
+    type: table
+    query: '| where ocsf.class_uid = 3002 and ocsf.status_id = 2 | stats count() as failures, dc(service) as sources, dc(ocsf.user.name) as users by ocsf.src_endpoint.ip | sort -failures | head 20'

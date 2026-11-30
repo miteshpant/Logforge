@@ -1,0 +1,18 @@
+Nov 19 2026 09:00:00 asa01 : %ASA-6-302013: Built outbound TCP connection 3875 for outside:198.51.100.20/443 (198.51.100.20/443) to inside:192.0.2.10/51544 (203.0.113.2/51544)
+Nov 19 2026 09:00:12 asa01 : %ASA-6-302014: Teardown TCP connection 3875 for outside:198.51.100.20/443 to inside:192.0.2.10/51544 duration 0:00:12 bytes 18320 TCP FINs from inside
+Nov 19 2026 09:02:40 asa01 : %ASA-6-302013: Built inbound TCP connection 3881 for outside:203.0.113.50/61000 (203.0.113.50/61000) to dmz:192.0.2.40/3389 (198.51.100.40/3389)
+Nov 19 2026 09:04:15 asa01 : %ASA-6-302014: Teardown TCP connection 3881 for outside:203.0.113.50/61000 to dmz:192.0.2.40/3389 duration 0:01:35 bytes 358653 TCP Reset-O from outside
+Nov 19 2026 09:01:03 asa01 : %ASA-4-106023: Deny tcp src inside:192.0.2.10/51700 dst outside:198.51.100.99/445 by access-group "inside_access_in" [0x8a1b2c3d, 0x0]
+<164>Nov 19 2026 09:03:00 asa01 : %ASA-4-106023: Deny tcp src outside:203.0.113.50/40112 dst inside:192.0.2.20/22 by access-group "outside_access_in" [0x0, 0x0]
+Nov 19 2026 09:03:01 asa01 : %ASA-4-106023: Deny icmp src outside:203.0.113.9 dst inside:192.0.2.20 (type 8, code 0) by access-group "outside_access_in" [0x0, 0x0]
+Nov 19 2026 09:03:20 asa01 : %ASA-4-733100: [ Scanning] drop rate-1 exceeded. Current burst rate is 10 per second, max configured rate is 10; Current average rate is 6 per second, max configured rate is 5; Cumulative total count is 3021
+Nov 19 2026 09:10:02 asa01 : %ASA-6-113005: AAA user authentication Rejected : reason = AAA failure : server = 192.0.2.5 : user = admin : user IP = 203.0.113.77
+Nov 19 2026 09:10:05 asa01 : %ASA-6-113005: AAA user authentication Rejected : reason = AAA failure : server = 192.0.2.5 : user = administrator : user IP = 203.0.113.77
+Nov 19 2026 09:10:40 asa01 : %ASA-6-113004: AAA user authentication Successful : server = 192.0.2.5 : user = admin
+Nov 19 2026 09:10:41 asa01 : %ASA-4-113039: Group <GroupPolicy_AnyConnect> User <admin> IP <203.0.113.77> AnyConnect parent session started.
+Nov 19 2026 09:11:29 asa01 : %ASA-6-113004: AAA user authentication Successful : server = 192.0.2.5 : user = dana
+Nov 19 2026 09:11:30 asa01 : %ASA-4-113039: Group <GroupPolicy_AnyConnect> User <dana> IP <198.51.100.140> AnyConnect parent session started.
+Nov 19 2026 09:11:31 asa01 : %ASA-6-722022: Group <GroupPolicy_AnyConnect> User <dana> IP <198.51.100.140> TCP SVC connection established without compression
+Nov 19 2026 10:41:02 asa01 : %ASA-6-722023: Group <GroupPolicy_AnyConnect> User <dana> IP <198.51.100.140> TCP SVC connection terminated without compression
+Nov 19 2026 09:12:00 asa01 : %ASA-6-605004: Login denied from 203.0.113.66/52311 to outside:192.0.2.1/ssh for user "admin"
+Nov 19 2026 09:13:00 asa01 : %ASA-6-605005: Login permitted from 192.0.2.100/55021 to inside:192.0.2.1/https for user "netadmin"

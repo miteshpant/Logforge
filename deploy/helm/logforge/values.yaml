@@ -40,6 +40,114 @@ api:
   # Spread replicas across nodes, so losing a node loses one replica.
   topologySpread: true
 
+# Hardened pods (docs/deployment.md#hardened-images): the API image's pods run as uid 10001 with a
+# read-only root filesystem, no privilege escalation and no capabilities. Turn off only for an image
+# built from the development target.
+security:
+  hardened: true
+
+# Multi-AZ (docs/deployment.md#multi-az): also spread the API and worker replicas over
+# zones (topology.kubernetes.io/zone), not just nodes. DoNotSchedule keeps the spread strict: a
+# replica waits rather than land in a zone that already has more. See values-multi-az.yaml.
+zones:
+  spread: false
+  whenUnsatisfiable: DoNotSchedule
+
+# Ingest processing (docs/deployment.md#api-and-ingest-workers): consumes what
+# the API queues in Redpanda (pipelines, detection, writes to ClickHouse).
+# Scale on load; at most the log topic's partitions (10) are busy at once.
+worker:
+  enabled: true        # false: the API pods process ingest themselves (role all)
+  replicas: 2
+  resources:
+    requests: {cpu: "1", memory: 1Gi}
+    limits: {memory: 2Gi}
+  podDisruptionBudget:
+    minAvailable: 1
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+    # Scale on consumer lag instead of CPU, with KEDA (https://keda.sh, installed separately): a
+    # ScaledObject replaces the CPU autoscaler. Workers are added while the ingest group is more than
+    # lagThreshold events behind per worker, up to maxReplicas (no use beyond the topic's partitions).
+    kafkaLag:
+      enabled: false
+      topic: log-events
+      consumerGroup: logforge-events-logs
+      lagThreshold: 5000
+      activationLagThreshold: 0
+      pollingInterval: 15
+      cooldownPeriod: 300
+      # sasl / tls for the broker, as KEDA's TriggerAuthentication (name of one you created)
+      authenticationRef: ""
+  extraEnv: []
+  nodeSelector: {}
+  tolerations: []
+  topologySpread: true
+
+# Syslog receiver (docs/syslog.md): RFC 3164/5424 over UDP, TCP and TLS,
+# posted to the API with an ingest key (an API key with logs:write) kept in
+# a Secret: kubectl create secret generic logforge-syslog --from-literal=ingest-key=lf_...
+syslog:
+  enabled: false
+  replicas: 2
+  ingestKeySecret: logforge-syslog      # key: ingest-key
+  udp: 5514
+  tcp: 5514
+  tls: 0                                # e.g. 6514, with tlsSecret
+  tlsSecret: ""                         # a kubernetes.io/tls Secret
+  pipeline: ""                          # an ingest pipeline for these logs (CEF, LEEF, ...)
+  service:
+    type: LoadBalancer                  # syslog senders are usually outside the cluster
+    annotations: {}
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 512Mi}
+
+# Kafka receiver (docs/kafka-receiver.md): consumes your own Kafka topics.
+# Windows Event Forwarding: a collector for source-initiated subscriptions
+# (docs/wef.md). Hosts reach it at publicUrl over HTTPS with client
+# certificates issued by the CA in caSecret.
+wef:
+  enabled: false
+  ingestKeySecret: logforge-wef         # key: ingest-key
+  publicUrl: ""                         # https://wec.example.com:5986, the name in the server certificate
+  tlsSecret: ""                         # kubernetes.io/tls: the server certificate
+  caSecret: ""                          # key ca.crt: the CA that issued the hosts' certificates
+  query: ""                             # a QueryList; default Security, System (warnings and up), Sysmon, PowerShell 4104
+  persistence:
+    enabled: true                       # the hosts' bookmarks; without it a restart makes hosts resend existing events
+    size: 1Gi
+    storageClass: ""
+  service:
+    type: LoadBalancer
+    annotations: {}
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 512Mi}
+
+kafkaReceiver:
+  enabled: false
+  replicas: 1                           # up to the topics' partition count
+  ingestKeySecret: logforge-kafka       # key: ingest-key (an lf_ key with logs:write)
+  brokers: ""                           # host:port,host:port
+  topics: ""                            # comma-separated, or topicPattern
+  topicPattern: ""
+  group: logforge-receiver
+  format: auto                          # auto | json | raw
+  service: ""                           # default: the topic name
+  start: latest                         # where a new group starts: latest | earliest
+  security: PLAINTEXT                   # PLAINTEXT | SSL | SASL_PLAINTEXT | SASL_SSL
+  saslMechanism: PLAIN                  # PLAIN | SCRAM-SHA-256 | SCRAM-SHA-512
+  saslSecret: ""                        # keys: username, password
+  caSecret: ""                          # key: ca.crt
+  pipeline: ""
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 512Mi}
+
 ui:
   enabled: true
   replicas: 2
@@ -88,6 +196,13 @@ secrets:
   clickhousePassword: ""
   s3AccessKey: ""
   s3SecretKey: ""
+
+license:
+  # A commercial license (LICENSING.md): a Secret holding the signed file under
+  # the key `license.json`, e.g.
+  #   kubectl create secret generic logforge-license --from-file=license.json=acme.license.json
+  # Empty: the free tier (production up to 50 GB/day, one tenant).
+  existingSecret: ""
 
 retention:
   # One runner per cluster: the API replicas don't run it.

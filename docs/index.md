@@ -1,12 +1,14 @@
 # Logforge
 
-Open-source log management, alerting, security detection (SIEM) and
-observability, self-hosted with one command. Apache 2.0.
+Source-available log management, alerting, security detection (SIEM) and
+observability, self-hosted with one command. Free in production up to
+50 GB/day ([licensing](https://github.com/miteshpant/Logforge/blob/main/LICENSING.md)).
 
-!!! note "Project status: early / alpha"
+!!! note "Project status: active development"
     Ingestion, storage, search, alerting and detection are real and tested.
-    The "AI" features are still keyword templates without a language model.
-    The roadmap is public and honest about what is missing.
+    The AI features work with a model you choose, or without one (rule-based
+    fallbacks). The roadmap is public and honest about what is missing, and
+    the [enterprise plan](ENTERPRISE_PLAN.md) shows where it's going.
 
 ## Start here
 

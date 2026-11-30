@@ -1,0 +1,132 @@
+# Cisco ASA (and Firepower Threat Defense, %FTD-) syslog messages, as the
+# syslog receiver passes them: the whole line in msg (with `logging
+# timestamp` and `logging device-id hostname` the ASA writes
+# "Nov 19 2026 09:00:00 asa01 : %ASA-6-302013: ..."), or, when the receiver
+# took %ASA-6-302013 as the program tag, the tag in service and the text in
+# msg. Mapped by message ID: 106023, 302013-302016, 113004/113005,
+# 605004/605005, 113039, 722022/722023 and 733100; other IDs keep the
+# message ID and text and no OCSF class. attrs.a holds the parsed parts.
+name: cisco-asa
+description: Cisco ASA syslog (access denies, connections, AAA, management and AnyConnect logins, threat detection)
+routing: {services: [cisco-asa, asa, cisco_asa, ftd]}
+processors:
+  - regex:
+      field: msg
+      patterns: ['%(?P<asa_family>ASA|FTD)-(?P<asa_severity>\d)-(?P<message_id>\d{6}): ?(?P<asa_text>.*)$']
+    ignore_failure: true
+  - if: "not exists('attrs.message_id')"
+    regex:
+      field: service
+      patterns: ['%(?P<asa_family>ASA|FTD)-(?P<asa_severity>\d)-(?P<message_id>\d{6})']
+    ignore_failure: true
+  - if: "exists('attrs.message_id') and not exists('attrs.asa_text')"
+    set: {field: attrs.asa_text, copy_from: msg}
+  - regex:
+      field: msg
+      patterns: ['(?P<asa_ts>[A-Z][a-z]{2} +\d{1,2} \d{4} \d{2}:\d{2}:\d{2})(?: (?P<asa_host>[^\s:%]+))? ?:? *%(?:ASA|FTD)-']
+    ignore_failure: true
+  - date: {field: attrs.asa_ts, formats: ['%b %d %Y %H:%M:%S']}
+    if: "exists('attrs.asa_ts')"
+    ignore_failure: true
+  - if: "exists('attrs.asa_text')"
+    regex:
+      field: attrs.asa_text
+      target: attrs.a
+      patterns:
+        - '^Deny (?P<protocol>\S+) src (?P<src_intf>[^:]+):(?P<src_ip>[^/ ]+)(?:/(?P<src_port>\d+))? dst (?P<dst_intf>[^:]+):(?P<dst_ip>[^/ ]+)(?:/(?P<dst_port>\d+))?(?: \(type (?P<icmp_type>\d+), code (?P<icmp_code>\d+)\))? by access-group "(?P<acl>[^"]+)"'
+        - '^Built (?P<direction>inbound|outbound) (?P<protocol>TCP|UDP) connection (?P<conn_id>\d+) for (?P<for_intf>[^:]+):(?P<for_ip>[^/]+)/(?P<for_port>\d+) \((?P<for_nat_ip>[^/]+)/(?P<for_nat_port>\d+)\)(?: \((?P<for_user>[^)]*)\))? to (?P<to_intf>[^:]+):(?P<to_ip>[^/]+)/(?P<to_port>\d+) \((?P<to_nat_ip>[^/]+)/(?P<to_nat_port>\d+)\)(?: \((?P<to_user>[^)]*)\))?'
+        - '^Teardown (?P<protocol>TCP|UDP) connection (?P<conn_id>\d+) for (?P<for_intf>[^:]+):(?P<for_ip>[^/]+)/(?P<for_port>\d+)(?: \((?P<for_user>[^)]*)\))? to (?P<to_intf>[^:]+):(?P<to_ip>[^/]+)/(?P<to_port>\d+)(?: \((?P<to_user>[^)]*)\))? duration (?P<dur_h>\d+):(?P<dur_m>\d+):(?P<dur_s>\d+) bytes (?P<bytes>\d+)(?: (?P<teardown_reason>[^(]*[^ (]))?'
+        - '^AAA user authentication (?P<aaa_result>Successful) : server = (?P<aaa_server>\S+) : user = (?P<user>.+?)$'
+        - '^AAA user authentication (?P<aaa_result>Rejected) : reason = (?P<reason>.+?) : server = (?P<aaa_server>\S+) : user = (?P<user>.+?) : user IP = (?P<src_ip>\S+)'
+        - '^Login (?P<login_result>denied|permitted) from (?P<src_ip>[^/ ]+)/(?P<src_port>\d+) to (?P<dst_intf>[^:]+):(?P<dst_ip>[^/]+)/(?P<mgmt_service>\S+) for user "(?P<user>[^"]*)"'
+        - '^Group <(?P<group>[^>]*)> User <(?P<user>[^>]*)> IP <(?P<src_ip>[^>]*)> (?P<vpn_event>AnyConnect parent session started|(?:TCP|UDP|DTLS) SVC connection (?:established|terminated))'
+        - '^\[ ?(?P<threat_object>[^\]]*[^\] ]) ?\] drop rate-(?P<rate_id>\d+) exceeded\. Current burst rate is (?P<burst_rate>\d+) per second, max configured rate is (?P<burst_max>\d+); Current average rate is (?P<avg_rate>\d+) per second, max configured rate is (?P<avg_max>\d+); Cumulative total count is (?P<total_count>\d+)'
+    ignore_failure: true
+  - script:
+      source: |
+        attrs.asa_severity = int(attrs.asa_severity) if attrs.asa_severity else None
+        fwd = (attrs.a.direction == 'inbound') if attrs.a.direction else not (int(attrs.a.for_port or 0) < int(attrs.a.to_port or 0))
+        src_ip = attrs.a.src_ip or ((attrs.a.for_ip if fwd else attrs.a.to_ip) if attrs.a.for_ip else src_ip)
+        attrs.src_port = int(attrs.a.src_port) if attrs.a.src_port else (int(attrs.a.for_port if fwd else attrs.a.to_port) if attrs.a.for_port else None)
+        attrs.dst_ip = attrs.a.dst_ip or ((attrs.a.to_ip if fwd else attrs.a.for_ip) if attrs.a.for_ip else None)
+        attrs.dst_port = int(attrs.a.dst_port) if attrs.a.dst_port else (int(attrs.a.to_port if fwd else attrs.a.for_port) if attrs.a.for_port else None)
+        attrs.src_intf = attrs.a.src_intf or ((attrs.a.for_intf if fwd else attrs.a.to_intf) if attrs.a.for_intf else None)
+        attrs.dst_intf = attrs.a.dst_intf or ((attrs.a.to_intf if fwd else attrs.a.for_intf) if attrs.a.for_intf else None)
+        attrs.src_nat_ip = (attrs.a.for_nat_ip if fwd else attrs.a.to_nat_ip) if attrs.a.for_nat_ip else None
+        attrs.dst_nat_ip = (attrs.a.to_nat_ip if fwd else attrs.a.for_nat_ip) if attrs.a.for_nat_ip else None
+        attrs.protocol = lower(attrs.a.protocol) if attrs.a.protocol else None
+        attrs.direction = attrs.a.direction
+        attrs.connection_id = attrs.a.conn_id
+        attrs.acl = attrs.a.acl
+        attrs.bytes = int(attrs.a.bytes) if attrs.a.bytes else None
+        attrs.duration = int(attrs.a.dur_h) * 3600 + int(attrs.a.dur_m) * 60 + int(attrs.a.dur_s) if attrs.a.dur_h else None
+        attrs.teardown_reason = attrs.a.teardown_reason
+        user_id = attrs.a.user or attrs.a.to_user or attrs.a.for_user or user_id
+        host = attrs.asa_host or host
+        service = 'cisco-asa'
+        del fwd
+  - script:
+      source: |
+        mid = attrs.message_id
+        attrs.action = 'deny' if mid == '106023' else ('built' if mid in ['302013', '302015'] else ('teardown' if mid in ['302014', '302016'] else ('auth-success' if mid == '113004' else ('auth-failure' if mid == '113005' else ('login-denied' if mid == '605004' else ('login-permitted' if mid == '605005' else ('session-start' if mid == '113039' else ('tunnel-up' if mid == '722022' else ('tunnel-down' if mid == '722023' else ('drop-rate-exceeded' if mid == '733100' else None))))))))))
+        attrs.aaa_server = attrs.a.aaa_server
+        attrs.reason = attrs.a.reason
+        attrs.group = attrs.a.group
+        attrs.mgmt_service = attrs.a.mgmt_service
+        attrs.threat_object = attrs.a.threat_object
+        attrs.burst_rate = int(attrs.a.burst_rate) if attrs.a.burst_rate else None
+        attrs.avg_rate = int(attrs.a.avg_rate) if attrs.a.avg_rate else None
+        attrs.total_count = int(attrs.a.total_count) if attrs.a.total_count else None
+        attrs.icmp_type = attrs.a.icmp_type
+        attrs.outcome = 'failure' if attrs.action in ['auth-failure', 'login-denied'] else ('success' if attrs.action in ['auth-success', 'login-permitted', 'session-start', 'tunnel-up', 'tunnel-down'] else None)
+        level = 'error' if attrs.asa_severity <= 3 else ('warn' if attrs.asa_severity == 4 or attrs.outcome == 'failure' else 'info')
+        msg = '%' + str(attrs.asa_family) + '-' + str(attrs.asa_severity) + '-' + str(attrs.message_id) + ': ' + str(attrs.asa_text) if attrs.message_id else msg
+        attrs.ocsf.metadata.product.name = 'Cisco ASA'
+        attrs.ocsf.metadata.uid = attrs.message_id
+        attrs.ocsf.device.hostname = host
+        attrs.ocsf.src_endpoint.ip = src_ip
+        attrs.ocsf.src_endpoint.port = attrs.src_port
+        attrs.ocsf.dst_endpoint.ip = attrs.dst_ip
+        attrs.ocsf.dst_endpoint.port = attrs.dst_port
+        del mid
+  - if: "attrs.action in ['deny', 'built', 'teardown']"
+    script:
+      source: |
+        attrs.ocsf.class_uid = 4001
+        attrs.ocsf.class_name = 'Network Activity'
+        attrs.ocsf.category_uid = 4
+        attrs.ocsf.activity_id = 5 if attrs.action == 'deny' else (1 if attrs.action == 'built' else 2)
+        attrs.ocsf.connection_info.protocol_name = attrs.protocol
+        attrs.ocsf.connection_info.direction = attrs.direction
+        attrs.ocsf.connection_info.uid = attrs.connection_id
+        attrs.ocsf.disposition = 'Blocked' if attrs.action == 'deny' else 'Allowed'
+        attrs.ocsf.traffic.bytes = attrs.bytes
+        attrs.ocsf.duration = attrs.duration * 1000 if attrs.duration != None else None
+        attrs.ocsf.firewall_rule.name = attrs.acl
+  - if: "attrs.action in ['auth-success', 'auth-failure', 'login-denied', 'login-permitted', 'session-start', 'tunnel-up', 'tunnel-down']"
+    script:
+      source: |
+        attrs.ocsf.class_uid = 3002
+        attrs.ocsf.class_name = 'Authentication'
+        attrs.ocsf.category_uid = 3
+        attrs.ocsf.activity_id = 2 if attrs.action == 'tunnel-down' else (99 if attrs.action == 'tunnel-up' else 1)
+        attrs.ocsf.activity_name = 'Logoff' if attrs.action == 'tunnel-down' else ('Other' if attrs.action == 'tunnel-up' else 'Logon')
+        attrs.ocsf.status = 'Failure' if attrs.outcome == 'failure' else 'Success'
+        attrs.ocsf.status_id = 2 if attrs.outcome == 'failure' else 1
+        attrs.ocsf.status_detail = attrs.reason
+        attrs.ocsf.user.name = user_id
+        attrs.ocsf.auth_protocol = attrs.mgmt_service or ('AnyConnect' if attrs.group else ('AAA' if attrs.aaa_server else None))
+        attrs.ocsf.is_remote = True
+  - if: "attrs.action == 'drop-rate-exceeded'"
+    script:
+      source: |
+        attrs.ocsf.class_uid = 2004
+        attrs.ocsf.class_name = 'Detection Finding'
+        attrs.ocsf.category_uid = 2
+        attrs.ocsf.activity_id = 1
+        attrs.ocsf.finding_info.uid = str(host) + '-733100-' + str(attrs.threat_object) + '-' + str(attrs.total_count)
+        attrs.ocsf.finding_info.title = 'Threat detection: ' + str(attrs.threat_object) + ' drop rate exceeded'
+        attrs.ocsf.finding_info.types = ['Basic threat detection']
+        attrs.ocsf.severity_id = 3
+  - remove: {field: [attrs.a, attrs.asa_ts, attrs.asa_host, attrs.asa_text], ignore_missing: true}
+  - compact: {field: attrs}

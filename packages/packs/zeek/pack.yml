@@ -1,0 +1,78 @@
+id: zeek
+name: Zeek
+version: 1.0.0
+description: >
+  Zeek (formerly Bro) network monitor logs as JSON (LogAscii::use_json=T,
+  one object per line): conn.log, dns.log, http.log, notice.log and ssl.log,
+  routed by `_path` (or, when the shipper leaves it out, by the fields the
+  line has). Mapped to OCSF Network Activity (conn, ssl), DNS Activity, HTTP
+  Activity and Detection Finding (notice), with flat fields: log_type, uid,
+  src_port, dst_ip, dst_port, protocol, zeek_service, duration, bytes,
+  bytes_out, bytes_in, conn_state, local_orig, local_resp, direction, query,
+  qtype, rcode, answers, method, http_host, uri, url_path, status_code,
+  user_agent, request_bytes, response_bytes, mime_types, note, notice_msg,
+  sub, tls_version, cipher, server_name, validation_status, sensor. Rules
+  for Zeek's scan and SSH password-guessing notices, DNS tunnelling-shaped
+  queries, executables fetched from bare IP addresses, TLS to self-signed
+  servers and outbound SMB.
+sources:
+  - name: >-
+      Zeek logs in JSON (redef LogAscii::use_json=T in local.zeek), tailed
+      from the logs directory by a shipper, with service zeek
+    service: zeek
+    paths: [/opt/zeek/logs/current/conn.log, /opt/zeek/logs/current/dns.log, /opt/zeek/logs/current/http.log,
+            /opt/zeek/logs/current/notice.log, /opt/zeek/logs/current/ssl.log]
+samples:
+  - file: samples/conn.log
+    service: zeek
+    pipeline: zeek-logs
+    expect:
+      - contains: conn 192.0.2.10:51544 -> 198.51.100.20:443/tcp ssl SF
+        fields: {src_ip: 192.0.2.10, attrs.log_type: conn, attrs.uid: CHhAvVGS1DHFjwGM9, attrs.dst_port: 443,
+                 attrs.bytes: 18320, attrs.direction: outbound, attrs.ocsf.class_uid: 4001}
+      - contains: "445/tcp"
+        fields: {attrs.conn_state: S0, attrs.dst_ip: 198.51.100.99}
+      - contains: 203.0.113.80:80/tcp http
+        fields: {attrs.log_type: conn, attrs.zeek_service: http}
+      - fields: {attrs.log_type: conn, attrs.ocsf.class_uid: 4001}
+        min: 5
+    rules: [zeek-outbound-smb]
+  - file: samples/dns.log
+    service: zeek
+    pipeline: zeek-logs
+    expect:
+      - contains: dns 192.0.2.12 A www.example.com NOERROR
+        fields: {attrs.query: www.example.com, attrs.qtype: A, attrs.rcode: NOERROR, attrs.dst_ip: 192.0.2.53,
+                 attrs.ocsf.class_uid: 4003}
+      - contains: NXDOMAIN
+        fields: {attrs.query: nosuchhost.example.com}
+    rules: [zeek-dns-long-label]
+  - file: samples/http.log
+    service: zeek
+    pipeline: zeek-logs
+    expect:
+      - contains: http 192.0.2.15 GET 203.0.113.80/dl/update.exe 200
+        fields: {attrs.method: GET, attrs.http_host: 203.0.113.80, attrs.url_path: /dl/update.exe,
+                 attrs.user_agent: curl/8.5.0, attrs.status_code: 200, attrs.ocsf.class_uid: 4002}
+      - contains: POST
+        fields: {attrs.status_code: 201, attrs.url_path: /v1/upload, attrs.uri: /v1/upload?batch=7}
+    rules: [zeek-exe-download-from-ip]
+  - file: samples/notice.log
+    service: zeek
+    pipeline: zeek-logs
+    expect:
+      - contains: notice Scan::Port_Scan
+        fields: {attrs.note: Scan::Port_Scan, src_ip: 203.0.113.50, attrs.dst_ip: 192.0.2.20, level: warn,
+                 attrs.ocsf.class_uid: 2004, attrs.ocsf.severity_id: 4}
+      - contains: SSH::Password_Guessing
+        fields: {src_ip: 203.0.113.51, attrs.log_type: notice}
+    rules: [zeek-port-scan, zeek-ssh-password-guessing]
+  - file: samples/ssl.log
+    service: zeek
+    pipeline: zeek-logs
+    expect:
+      - contains: update.example.net
+        fields: {attrs.log_type: ssl, attrs.tls_version: TLSv12, attrs.dst_port: 8443,
+                 attrs.validation_status: self signed certificate, attrs.ocsf.class_uid: 4001}
+      - fields: {attrs.server_name: www.example.com, attrs.validation_status: ok}
+    rules: [zeek-self-signed-certificate]

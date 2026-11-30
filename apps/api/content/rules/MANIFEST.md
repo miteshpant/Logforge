@@ -1,5 +1,11 @@
 # Vendored SigmaHQ detection rules (LF-005)
 
+> These rules use a generic field vocabulary (`Image` -> `process_name`) that
+> the source packs do not emit, so they serve logs sent without a pack. The
+> packs carry their own, larger SigmaHQ import on their real fields
+> (docs/sigmahq.md); a tenant with a pack's copy of a rule does not also
+> evaluate this copy.
+
 Rules under `linux/`, `web/` and `windows/` are vendored VERBATIM from the
 public SigmaHQ ruleset:
 

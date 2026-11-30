@@ -1,0 +1,18 @@
+name: Account and group changes
+description: Accounts created, changed or deleted and group membership changes (OCSF classes 3001 and 3006), from the directory, cloud and SaaS sources.
+panels:
+  - name: Account changes
+    type: metric
+    query: '| where ocsf.class_uid = 3001 | stats count() as changes'
+  - name: Group changes
+    type: metric
+    query: '| where ocsf.class_uid = 3006 | stats count() as changes'
+  - name: Changes by source
+    type: bar_chart
+    query: '| where ocsf.class_uid in [3001, 3006] | stats count() as events by service | sort -events | head 15'
+  - name: Who made changes
+    type: table
+    query: '| where ocsf.class_uid in [3001, 3006] | stats count() as changes, dc(service) as sources, dc(ocsf.user.name) as accounts by ocsf.actor.user.name | sort -changes | head 20'
+  - name: Recent changes
+    type: table
+    query: '| where ocsf.class_uid in [3001, 3006] | fields ts, service, ocsf.actor.user.name, ocsf.user.name, ocsf.group.name, msg | sort -ts | head 50'

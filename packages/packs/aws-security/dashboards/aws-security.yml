@@ -1,0 +1,21 @@
+name: AWS findings
+description: GuardDuty and Security Hub findings (aws-security pack)
+panels:
+  - name: Findings
+    type: metric
+    query: '| where service = "aws_findings" | stats count() as findings'
+  - name: High and critical
+    type: metric
+    query: '| where service = "aws_findings" and attrs.severity_label in ["high", "critical"] | stats count() as findings'
+  - name: Findings by product
+    type: bar_chart
+    query: '| where service = "aws_findings" | stats count() as findings by attrs.product | sort -findings'
+  - name: Findings by severity over time
+    type: line_chart
+    query: '| where service = "aws_findings" | timechart count() by attrs.severity_label'
+  - name: Most frequent finding types
+    type: table
+    query: '| where service = "aws_findings" | stats count() as findings, max(attrs.severity_score) as worst by attrs.finding_type | sort -findings | head 15'
+  - name: Accounts and resources most affected
+    type: table
+    query: '| where service = "aws_findings" | stats count() as findings, dc(attrs.finding_type) as types by attrs.account, attrs.resource_id | sort -findings | head 15'

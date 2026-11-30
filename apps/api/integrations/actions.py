@@ -279,7 +279,7 @@ KINDS: Dict[str, Kind] = {k.name: k for k in [
     Kind("containment_webhook", "Containment (via your automation)", ("url",), (),
          ("action", "target", "reason"), _containment_webhook, containment=True),
 ]}
-SECRET_KEYS = {"signing_secret", "password", "webhook_secret"}  # optional secrets some kinds take
+SECRET_KEYS = {"signing_secret", "password", "webhook_secret", "bot_token"}  # optional secrets some kinds take
 
 
 def validate(kind: str, config: Dict[str, Any], secrets: Dict[str, str]) -> Kind:
@@ -324,3 +324,10 @@ async def _guard(spec: Kind, config, secrets, inputs, http) -> ActionResult:
 def describe() -> List[Dict[str, Any]]:
     return [{"kind": k.name, "label": k.label, "config": list(k.config), "secrets": list(k.secrets),
              "inputs": list(k.inputs), "containment": k.containment, "ticket": k.ticket} for k in KINDS.values()]
+
+
+# Response providers (integrations/response_*.py) register themselves as kinds.
+from .response import load_providers as _load_providers  # noqa: E402
+
+_load_providers()
+from . import ticket_systems as _ticket_systems  # noqa: E402,F401  (ServiceNow, Linear, JSM)

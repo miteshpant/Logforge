@@ -73,3 +73,35 @@ test('log patterns in the Log Explorer', async ({ page }) => {
   expect(problems.pageErrors).toEqual([])
   expect(problems.failedApiCalls).toEqual([])
 })
+
+test("an entity's risk over 30 days (stored daily risk)", async ({ page }) => {
+  test.setTimeout(90_000)
+  const problems = watchForProblems(page)
+  // The real response, with known days in place of whatever the hourly job has stored so far.
+  let realHistory: unknown = undefined
+  await page.route(`**/v1/entities/ip/${address}`, async route => {
+    const response = await route.fetch()
+    const body = await response.json()
+    realHistory = body.risk_history
+    body.risk_history = [
+      { day: '2026-11-20', score: 0, alerts: 0, tactics: [], top_factor: '', source: null },
+      { day: '2026-11-21', score: 64, alerts: 10, tactics: ['credential-access'], top_factor: 'SSH brute force (high), 10 times', source: 'replay' },
+      { day: '2026-11-22', score: 41, alerts: 10, tactics: ['credential-access'], top_factor: 'SSH brute force (high), 10 times', source: 'live' },
+    ]
+    await route.fulfill({ response, json: body })
+  })
+  await loginViaUi(page)
+  await page.goto(`/security/entities/ip/${address}`, { waitUntil: 'load' })
+  const chart = page.getByTestId('risk-history')
+  await expect(chart).toBeVisible({ timeout: 30_000 })
+  expect(Array.isArray(realHistory)).toBe(true)
+  await expect(chart.getByTestId('risk-history-day')).toHaveCount(3)
+  // The latest day is shown first; hovering another shows that one.
+  await expect(page.getByTestId('risk-history-readout')).toContainText('risk 41')
+  await chart.getByTestId('risk-history-day').nth(1).hover()
+  await expect(page.getByTestId('risk-history-readout')).toContainText('risk 64')
+  await expect(page.getByTestId('risk-history-readout')).toContainText('replayed from alerts')
+  await expect(chart).toContainText('peak 64 on 2026-11-21')
+  expect(problems.pageErrors).toEqual([])
+  expect(problems.failedApiCalls).toEqual([])
+})

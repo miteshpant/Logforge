@@ -3,9 +3,13 @@ restartPolicy: OnFailure
 {{- with .root.Values.imagePullSecrets }}
 imagePullSecrets: {{- toYaml . | nindent 2 }}
 {{- end }}
+{{- include "logforge.podSecurityContext" .root }}
+volumes: {{- include "logforge.writableVolumes" .root | nindent 2 }}
 containers:
   - name: {{ .name }}
     image: {{ include "logforge.image" (dict "image" .root.Values.image.api "root" .root) }}
+    {{- include "logforge.containerSecurityContext" .root | nindent 4 }}
+    volumeMounts: {{- include "logforge.writableMounts" .root | nindent 6 }}
     command: {{ toJson .command }}
     envFrom: [{configMapRef: {name: {{ include "logforge.fullname" .root }}-config}}]
     env: {{- include "logforge.apiEnv" .root | nindent 6 }}

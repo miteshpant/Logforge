@@ -1,0 +1,761 @@
+{
+ "date": "2026-11-29",
+ "rows": 101393854,
+ "host": "4 vCPU development host, max_threads 4, direct ClickHouse (no API)",
+ "method": "each question compiled by apps/api/logql_pipeline.py and run 4 times; p50/p95 over runs 2-4",
+ "before": "commit 0b4b0b8 compiler",
+ "after": "this commit's compiler, typed columns backfilled",
+ "note": "the after arm of q04, q05 and q22 overlapped other work on the host; isolated runs earlier the same day: q04 1.20 s, q05 1.46 s, q22 2.79 s",
+ "questions": {
+  "q01": {
+   "question": "Top 10 source IPs by failed logins per hour this week",
+   "before": {
+    "question": "Top 10 source IPs by failed logins per hour this week",
+    "runs": [
+     2.163,
+     2.322,
+     2.467,
+     2.606
+    ],
+    "p50": 2.47,
+    "p95": 2.61
+   },
+   "after": {
+    "question": "Top 10 source IPs by failed logins per hour this week",
+    "runs": [
+     0.834,
+     0.814,
+     0.852,
+     0.923
+    ],
+    "p50": 0.85,
+    "p95": 0.92
+   }
+  },
+  "q02": {
+   "question": "Errors per service",
+   "before": {
+    "question": "Errors per service",
+    "runs": [
+     0.077,
+     0.064,
+     0.066,
+     0.063
+    ],
+    "p50": 0.06,
+    "p95": 0.07
+   },
+   "after": {
+    "question": "Errors per service",
+    "runs": [
+     0.065,
+     0.055,
+     0.058,
+     0.054
+    ],
+    "p50": 0.05,
+    "p95": 0.06
+   }
+  },
+  "q03": {
+   "question": "Error rate per service",
+   "before": {
+    "question": "Error rate per service",
+    "runs": [
+     1.051,
+     1.017,
+     0.898,
+     0.914
+    ],
+    "p50": 0.91,
+    "p95": 1.02
+   },
+   "after": {
+    "question": "Error rate per service",
+    "runs": [
+     0.867,
+     0.982,
+     1.03,
+     1.037
+    ],
+    "p50": 1.03,
+    "p95": 1.04
+   }
+  },
+  "q04": {
+   "question": "p95 and p99 latency per service",
+   "before": {
+    "question": "p95 and p99 latency per service",
+    "runs": [
+     1.693,
+     1.671,
+     1.576,
+     1.621
+    ],
+    "p50": 1.62,
+    "p95": 1.67
+   },
+   "after": {
+    "question": "p95 and p99 latency per service",
+    "runs": [
+     1.852,
+     1.768,
+     1.887,
+     1.893
+    ],
+    "p50": 1.89,
+    "p95": 1.89
+   }
+  },
+  "q05": {
+   "question": "The 5 slowest endpoints at p95 with at least 50 requests",
+   "before": {
+    "question": "The 5 slowest endpoints at p95 with at least 50 requests",
+    "runs": [
+     1.616,
+     1.646,
+     1.577,
+     1.5
+    ],
+    "p50": 1.58,
+    "p95": 1.65
+   },
+   "after": {
+    "question": "The 5 slowest endpoints at p95 with at least 50 requests",
+    "runs": [
+     2.419,
+     2.138,
+     2.279,
+     3.156
+    ],
+    "p50": 2.28,
+    "p95": 3.16
+   }
+  },
+  "q06": {
+   "question": "HTTP requests per day by status class",
+   "before": {
+    "question": "HTTP requests per day by status class",
+    "runs": [
+     0.161,
+     0.158,
+     0.155,
+     0.175
+    ],
+    "p50": 0.16,
+    "p95": 0.18
+   },
+   "after": {
+    "question": "HTTP requests per day by status class",
+    "runs": [
+     0.201,
+     0.353,
+     0.228,
+     0.234
+    ],
+    "p50": 0.23,
+    "p95": 0.35
+   }
+  },
+  "q07": {
+   "question": "Users with more than 3 failed logins and no successful login",
+   "before": {
+    "question": "Users with more than 3 failed logins and no successful login",
+    "runs": [
+     4.399,
+     4.512,
+     6.204,
+     7.657
+    ],
+    "p50": 6.2,
+    "p95": 7.66
+   },
+   "after": {
+    "question": "Users with more than 3 failed logins and no successful login",
+    "runs": [
+     2.126,
+     1.865,
+     1.668,
+     1.707
+    ],
+    "p50": 1.71,
+    "p95": 1.86
+   }
+  },
+  "q08": {
+   "question": "Distinct users who logged in, per country",
+   "before": {
+    "question": "Distinct users who logged in, per country",
+    "runs": [
+     3.204,
+     3.085,
+     2.959,
+     2.785
+    ],
+    "p50": 2.96,
+    "p95": 3.08
+   },
+   "after": {
+    "question": "Distinct users who logged in, per country",
+    "runs": [
+     1.108,
+     1.036,
+     1.001,
+     0.988
+    ],
+    "p50": 1.0,
+    "p95": 1.04
+   }
+  },
+  "q09": {
+   "question": "How many users logged in from more than 2 countries",
+   "before": {
+    "question": "How many users logged in from more than 2 countries",
+    "runs": [
+     2.73,
+     2.946,
+     2.899,
+     2.867
+    ],
+    "p50": 2.9,
+    "p95": 2.95
+   },
+   "after": {
+    "question": "How many users logged in from more than 2 countries",
+    "runs": [
+     0.979,
+     0.967,
+     0.977,
+     0.996
+    ],
+    "p50": 0.98,
+    "p95": 1.0
+   }
+  },
+  "q10": {
+   "question": "The 5 hosts with the most errors, with their share",
+   "before": {
+    "question": "The 5 hosts with the most errors, with their share",
+    "runs": [
+     0.281,
+     0.349,
+     0.331,
+     0.35
+    ],
+    "p50": 0.35,
+    "p95": 0.35
+   },
+   "after": {
+    "question": "The 5 hosts with the most errors, with their share",
+    "runs": [
+     0.253,
+     0.298,
+     0.224,
+     0.23
+    ],
+    "p50": 0.23,
+    "p95": 0.3
+   }
+  },
+  "q11": {
+   "question": "The 3 rarest user agents",
+   "before": {
+    "question": "The 3 rarest user agents",
+    "runs": [
+     2.784,
+     1.345,
+     1.359,
+     1.623
+    ],
+    "p50": 1.36,
+    "p95": 1.62
+   },
+   "after": {
+    "question": "The 3 rarest user agents",
+    "runs": [
+     1.244,
+     1.267,
+     1.401,
+     1.301
+    ],
+    "p50": 1.3,
+    "p95": 1.4
+   }
+  },
+  "q12": {
+   "question": "Failed logins from outside the internal network, by source IP",
+   "before": {
+    "question": "Failed logins from outside the internal network, by source IP",
+    "runs": [
+     2.511,
+     2.534,
+     2.456,
+     2.288
+    ],
+    "p50": 2.46,
+    "p95": 2.53
+   },
+   "after": {
+    "question": "Failed logins from outside the internal network, by source IP",
+    "runs": [
+     0.945,
+     0.933,
+     0.862,
+     0.852
+    ],
+    "p50": 0.86,
+    "p95": 0.93
+   }
+  },
+  "q13": {
+   "question": "Activity from blocklisted IPs",
+   "before": {
+    "question": "Activity from blocklisted IPs",
+    "runs": [
+     0.033,
+     0.032,
+     0.032,
+     0.031
+    ],
+    "p50": 0.03,
+    "p95": 0.03
+   },
+   "after": {
+    "question": "Activity from blocklisted IPs",
+    "runs": [
+     0.032,
+     0.034,
+     0.032,
+     0.028
+    ],
+    "p50": 0.03,
+    "p95": 0.03
+   }
+  },
+  "q14": {
+   "question": "Events per department",
+   "before": {
+    "question": "Events per department",
+    "runs": [
+     9.38,
+     10.199,
+     10.064,
+     8.159
+    ],
+    "p50": 10.06,
+    "p95": 10.2
+   },
+   "after": {
+    "question": "Events per department",
+    "runs": [
+     1.59,
+     1.61,
+     1.583,
+     1.579
+    ],
+    "p50": 1.58,
+    "p95": 1.61
+   }
+  },
+  "q15": {
+   "question": "Errors per team that owns the host",
+   "before": {
+    "question": "Errors per team that owns the host",
+    "runs": [
+     0.339,
+     0.331,
+     0.326,
+     0.349
+    ],
+    "p50": 0.33,
+    "p95": 0.35
+   },
+   "after": {
+    "question": "Errors per team that owns the host",
+    "runs": [
+     0.261,
+     0.26,
+     0.247,
+     0.243
+    ],
+    "p50": 0.25,
+    "p95": 0.26
+   }
+  },
+  "q16": {
+   "question": "Daily event volume per service",
+   "before": {
+    "question": "Daily event volume per service",
+    "runs": [
+     0.084,
+     0.092,
+     0.092,
+     0.12
+    ],
+    "p50": 0.09,
+    "p95": 0.12
+   },
+   "after": {
+    "question": "Daily event volume per service",
+    "runs": [
+     0.073,
+     0.068,
+     0.069,
+     0.069
+    ],
+    "p50": 0.07,
+    "p95": 0.07
+   }
+  },
+  "q17": {
+   "question": "The busiest hour of the day",
+   "before": {
+    "question": "The busiest hour of the day",
+    "runs": [
+     0.88,
+     0.839,
+     0.876,
+     0.821
+    ],
+    "p50": 0.84,
+    "p95": 0.88
+   },
+   "after": {
+    "question": "The busiest hour of the day",
+    "runs": [
+     0.818,
+     0.837,
+     0.86,
+     0.996
+    ],
+    "p50": 0.86,
+    "p95": 1.0
+   }
+  },
+  "q18": {
+   "question": "The 10 users who transferred the most bytes",
+   "before": {
+    "question": "The 10 users who transferred the most bytes",
+    "runs": [
+     1.793,
+     1.916,
+     1.919,
+     1.869
+    ],
+    "p50": 1.92,
+    "p95": 1.92
+   },
+   "after": {
+    "question": "The 10 users who transferred the most bytes",
+    "runs": [
+     1.623,
+     1.37,
+     1.485,
+     1.414
+    ],
+    "p50": 1.41,
+    "p95": 1.48
+   }
+  },
+  "q19": {
+   "question": "Average response size and request count by HTTP method",
+   "before": {
+    "question": "Average response size and request count by HTTP method",
+    "runs": [
+     0.743,
+     0.776,
+     0.829,
+     0.802
+    ],
+    "p50": 0.8,
+    "p95": 0.83
+   },
+   "after": {
+    "question": "Average response size and request count by HTTP method",
+    "runs": [
+     0.59,
+     0.578,
+     0.599,
+     0.563
+    ],
+    "p50": 0.58,
+    "p95": 0.6
+   }
+  },
+  "q20": {
+   "question": "The latest event from each host",
+   "before": {
+    "question": "The latest event from each host",
+    "runs": [
+     2.249,
+     1.986,
+     1.864,
+     1.923
+    ],
+    "p50": 1.92,
+    "p95": 1.99
+   },
+   "after": {
+    "question": "The latest event from each host",
+    "runs": [
+     1.872,
+     1.965,
+     2.004,
+     2.273
+    ],
+    "p50": 2.0,
+    "p95": 2.27
+   }
+  },
+  "q21": {
+   "question": "First and last seen, and event count, per user",
+   "before": {
+    "question": "First and last seen, and event count, per user",
+    "runs": [
+     1.186,
+     1.167,
+     1.17,
+     1.187
+    ],
+    "p50": 1.17,
+    "p95": 1.19
+   },
+   "after": {
+    "question": "First and last seen, and event count, per user",
+    "runs": [
+     1.231,
+     1.203,
+     1.184,
+     1.262
+    ],
+    "p50": 1.2,
+    "p95": 1.26
+   }
+  },
+  "q22": {
+   "question": "Requests slower than 3x their service's average, per service",
+   "before": {
+    "question": "Requests slower than 3x their service's average, per service",
+    "runs": [
+     3.618,
+     3.959,
+     3.737,
+     3.728
+    ],
+    "p50": 3.74,
+    "p95": 3.96
+   },
+   "after": {
+    "question": "Requests slower than 3x their service's average, per service",
+    "runs": [
+     2.727,
+     4.954,
+     3.843,
+     2.841
+    ],
+    "p50": 3.84,
+    "p95": 4.95
+   }
+  },
+  "q23": {
+   "question": "Server errors per endpoint, with ids normalised",
+   "before": {
+    "question": "Server errors per endpoint, with ids normalised",
+    "runs": [
+     1.283,
+     2.024,
+     1.518,
+     1.301
+    ],
+    "p50": 1.52,
+    "p95": 2.02
+   },
+   "after": {
+    "question": "Server errors per endpoint, with ids normalised",
+    "runs": [
+     0.778,
+     0.769,
+     0.789,
+     0.746
+    ],
+    "p50": 0.77,
+    "p95": 0.79
+   }
+  },
+  "q24": {
+   "question": "The 5 most queried DNS names",
+   "before": {
+    "question": "The 5 most queried DNS names",
+    "runs": [
+     1.043,
+     0.345,
+     0.326,
+     0.357
+    ],
+    "p50": 0.35,
+    "p95": 0.36
+   },
+   "after": {
+    "question": "The 5 most queried DNS names",
+    "runs": [
+     0.302,
+     0.323,
+     0.285,
+     0.302
+    ],
+    "p50": 0.3,
+    "p95": 0.32
+   }
+  },
+  "q25": {
+   "question": "How many DNS names were queried by only one host",
+   "before": {
+    "question": "How many DNS names were queried by only one host",
+    "runs": [
+     0.385,
+     0.406,
+     0.39,
+     0.416
+    ],
+    "p50": 0.41,
+    "p95": 0.42
+   },
+   "after": {
+    "question": "How many DNS names were queried by only one host",
+    "runs": [
+     0.397,
+     0.382,
+     0.423,
+     0.398
+    ],
+    "p50": 0.4,
+    "p95": 0.42
+   }
+  },
+  "q26": {
+   "question": "HTTP status code distribution",
+   "before": {
+    "question": "HTTP status code distribution",
+    "runs": [
+     0.067,
+     0.063,
+     0.07,
+     0.069
+    ],
+    "p50": 0.07,
+    "p95": 0.07
+   },
+   "after": {
+    "question": "HTTP status code distribution",
+    "runs": [
+     0.067,
+     0.066,
+     0.063,
+     0.065
+    ],
+    "p50": 0.06,
+    "p95": 0.07
+   }
+  },
+  "q27": {
+   "question": "Distinct source IPs every 6 hours",
+   "before": {
+    "question": "Distinct source IPs every 6 hours",
+    "runs": [
+     2.213,
+     2.201,
+     2.368,
+     2.487
+    ],
+    "p50": 2.37,
+    "p95": 2.49
+   },
+   "after": {
+    "question": "Distinct source IPs every 6 hours",
+    "runs": [
+     2.273,
+     2.144,
+     2.177,
+     2.285
+    ],
+    "p50": 2.18,
+    "p95": 2.28
+   }
+  },
+  "q28": {
+   "question": "Latency histogram in 250 ms buckets",
+   "before": {
+    "question": "Latency histogram in 250 ms buckets",
+    "runs": [
+     2.548,
+     2.738,
+     2.519,
+     2.387
+    ],
+    "p50": 2.52,
+    "p95": 2.74
+   },
+   "after": {
+    "question": "Latency histogram in 250 ms buckets",
+    "runs": [
+     1.873,
+     1.814,
+     1.881,
+     1.909
+    ],
+    "p50": 1.88,
+    "p95": 1.91
+   }
+  },
+  "q29": {
+   "question": "User and host pairs with 5 or more failed logins",
+   "before": {
+    "question": "User and host pairs with 5 or more failed logins",
+    "runs": [
+     3.539,
+     4.241,
+     2.493,
+     2.426
+    ],
+    "p50": 2.49,
+    "p95": 4.24
+   },
+   "after": {
+    "question": "User and host pairs with 5 or more failed logins",
+    "runs": [
+     0.844,
+     0.883,
+     0.898,
+     0.935
+    ],
+    "p50": 0.9,
+    "p95": 0.93
+   }
+  },
+  "q30": {
+   "question": "Each service's share of all errors",
+   "before": {
+    "question": "Each service's share of all errors",
+    "runs": [
+     0.148,
+     0.174,
+     0.154,
+     0.139
+    ],
+    "p50": 0.15,
+    "p95": 0.17
+   },
+   "after": {
+    "question": "Each service's share of all errors",
+    "runs": [
+     0.172,
+     0.16,
+     0.149,
+     0.152
+    ],
+    "p50": 0.15,
+    "p95": 0.16
+   }
+  }
+ }
+}

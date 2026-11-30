@@ -1,0 +1,3 @@
+name: Azure operations that failed
+description: Failed or forbidden control-plane operations, by caller and operation.
+query: '| where service = "azure_activity" and attrs.outcome = "FAILURE" | stats count() as failed, dc(attrs.resource_id) as resources by user_id, attrs.operation, attrs.result | sort -failed'

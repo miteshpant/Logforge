@@ -237,7 +237,7 @@ def _title(description: str) -> str:
 
 def rule_id(title: str, seed: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_")[:40] or "draft"
-    return f"ai_{slug}_{hashlib.sha1(seed.encode()).hexdigest()[:6]}"
+    return f"ai_{slug}_{hashlib.sha1(seed.encode(), usedforsecurity=False).hexdigest()[:6]}"
 
 
 def _assemble(description: str, events: list[dict[str, Any]], good: dict[str, Any] | None,

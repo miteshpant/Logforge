@@ -228,7 +228,7 @@ class QueryService:
             "scope": list(data_scope.current().services) if data_scope.current() else None,
         }
         cache_string = json.dumps(cache_content, sort_keys=True)
-        return hashlib.md5(cache_string.encode()).hexdigest()
+        return hashlib.md5(cache_string.encode(), usedforsecurity=False).hexdigest()
     
     async def cache_query_result(self, query_data: Dict[str, Any], customer_id: str,
                                 result: Dict[str, Any], ttl_seconds: int = 300) -> str:

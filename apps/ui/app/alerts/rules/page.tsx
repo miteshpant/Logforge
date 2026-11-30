@@ -349,6 +349,7 @@ export default function AlertRulesPage() {
           </div>
 
           <select
+            aria-label="Filter by severity"
             value={filterSeverity}
             onChange={(e) => setFilterSeverity(e.target.value)}
             className="px-3 py-2 bg-slate-900 border border-white/10 rounded-xl text-white focus:outline-none focus:border-blue-500"
@@ -362,6 +363,7 @@ export default function AlertRulesPage() {
           </select>
 
           <select
+            aria-label="Filter by type"
             value={filterType}
             onChange={(e) => setFilterType(e.target.value)}
             className="px-3 py-2 bg-slate-900 border border-white/10 rounded-xl text-white focus:outline-none focus:border-blue-500"
@@ -376,6 +378,7 @@ export default function AlertRulesPage() {
           </select>
 
           <select
+            aria-label="Filter by status"
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
             className="px-3 py-2 bg-slate-900 border border-white/10 rounded-xl text-white focus:outline-none focus:border-blue-500"

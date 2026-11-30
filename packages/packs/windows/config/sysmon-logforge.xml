@@ -1,0 +1,91 @@
+<!--
+  Sysmon configuration for the Logforge Windows pack (docs/endpoint.md#sysmon).
+  It records what the pack's rules and the SigmaHQ Windows rules read, and leaves out the
+  noisiest image loads and network connections:
+    1  process creation (all, with hashes and command lines)
+    3  network connections, except a few chatty system processes
+    5  process terminated
+    7  image loads of the DLLs credential dumpers and injectors use
+    8  CreateRemoteThread
+    10 process access to LSASS (credential dumping)
+    11 file creation in startup folders, script and executable drops in user and temp paths
+    12/13 registry: Run keys, services, IFEO, WMI and LSA settings
+    22 DNS queries, except Windows Update and telemetry
+    23/26 file deletes in user and temp paths (archived / logged)
+  Install:  sysmon64.exe -accepteula -i sysmon-logforge.xml
+  Update:   sysmon64.exe -c sysmon-logforge.xml
+  Ship the Microsoft-Windows-Sysmon/Operational channel with WEF or Winlogbeat (service: sysmon).
+-->
+<Sysmon schemaversion="4.90">
+  <HashAlgorithms>SHA256,IMPHASH</HashAlgorithms>
+  <CheckRevocation>False</CheckRevocation>
+  <EventFiltering>
+    <RuleGroup name="Process creation" groupRelation="or">
+      <ProcessCreate onmatch="exclude" />
+    </RuleGroup>
+    <RuleGroup name="Process terminated" groupRelation="or">
+      <ProcessTerminate onmatch="exclude" />
+    </RuleGroup>
+    <RuleGroup name="Network connections" groupRelation="or">
+      <NetworkConnect onmatch="exclude">
+        <Image condition="is">C:\Windows\System32\svchost.exe</Image>
+        <Image condition="end with">\MsMpEng.exe</Image>
+        <DestinationPort condition="is">0</DestinationPort>
+      </NetworkConnect>
+    </RuleGroup>
+    <RuleGroup name="Image loads used by dumpers and injectors" groupRelation="or">
+      <ImageLoad onmatch="include">
+        <ImageLoaded condition="end with">\dbghelp.dll</ImageLoaded>
+        <ImageLoaded condition="end with">\dbgcore.dll</ImageLoaded>
+        <ImageLoaded condition="end with">\comsvcs.dll</ImageLoaded>
+        <ImageLoaded condition="end with">\samlib.dll</ImageLoaded>
+        <ImageLoaded condition="end with">\vaultcli.dll</ImageLoaded>
+        <ImageLoaded condition="end with">\System.Management.Automation.dll</ImageLoaded>
+      </ImageLoad>
+    </RuleGroup>
+    <RuleGroup name="Remote threads" groupRelation="or">
+      <CreateRemoteThread onmatch="exclude">
+        <SourceImage condition="is">C:\Windows\System32\csrss.exe</SourceImage>
+      </CreateRemoteThread>
+    </RuleGroup>
+    <RuleGroup name="LSASS access" groupRelation="or">
+      <ProcessAccess onmatch="include">
+        <TargetImage condition="end with">\lsass.exe</TargetImage>
+      </ProcessAccess>
+    </RuleGroup>
+    <RuleGroup name="File drops" groupRelation="or">
+      <FileCreate onmatch="include">
+        <TargetFilename condition="contains">\Start Menu\Programs\Startup\</TargetFilename>
+        <TargetFilename condition="contains">\AppData\Local\Temp\</TargetFilename>
+        <TargetFilename condition="contains">\Users\Public\</TargetFilename>
+        <TargetFilename condition="end with">.ps1</TargetFilename>
+        <TargetFilename condition="end with">.vbs</TargetFilename>
+        <TargetFilename condition="end with">.hta</TargetFilename>
+        <TargetFilename condition="end with">.lnk</TargetFilename>
+      </FileCreate>
+    </RuleGroup>
+    <RuleGroup name="Registry persistence and security settings" groupRelation="or">
+      <RegistryEvent onmatch="include">
+        <TargetObject condition="contains">\CurrentVersion\Run</TargetObject>
+        <TargetObject condition="contains">\CurrentControlSet\Services\</TargetObject>
+        <TargetObject condition="contains">\Image File Execution Options\</TargetObject>
+        <TargetObject condition="contains">\Control\Lsa\</TargetObject>
+        <TargetObject condition="contains">\Microsoft\Windows Defender\</TargetObject>
+        <TargetObject condition="contains">\Winlogon\</TargetObject>
+      </RegistryEvent>
+    </RuleGroup>
+    <RuleGroup name="DNS" groupRelation="or">
+      <DnsQuery onmatch="exclude">
+        <QueryName condition="end with">.windowsupdate.com</QueryName>
+        <QueryName condition="end with">.update.microsoft.com</QueryName>
+        <QueryName condition="end with">.events.data.microsoft.com</QueryName>
+      </DnsQuery>
+    </RuleGroup>
+    <RuleGroup name="File deletes" groupRelation="or">
+      <FileDeleteDetected onmatch="include">
+        <TargetFilename condition="contains">\AppData\Local\Temp\</TargetFilename>
+        <TargetFilename condition="contains">\Users\Public\</TargetFilename>
+      </FileDeleteDetected>
+    </RuleGroup>
+  </EventFiltering>
+</Sysmon>

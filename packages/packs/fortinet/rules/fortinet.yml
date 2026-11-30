@@ -1,0 +1,117 @@
+title: FortiGate high or critical IPS detection
+id: fortinet-ips-high-severity
+status: stable
+description: The FortiGate intrusion prevention engine matched a high or critical signature (exploits such as Log4Shell), whether it dropped the session or only detected it.
+author: Logforge
+tags: [attack.initial_access, attack.t1190]
+logsource: {product: fortinet, service: ips}
+detection:
+  selection:
+    service: fortinet
+    log_type: utm
+    subtype: ips
+    severity_label: [high, critical]
+  condition: selection
+fixtures:
+  true_positive: {service: fortinet, log_type: utm, subtype: ips, severity_label: critical,
+                  attack: Apache.Log4j.Error.Log.Remote.Code.Execution}
+  true_negative: {service: fortinet, log_type: utm, subtype: ips, severity_label: medium, attack: HTTP.URI.SQL.Injection}
+level: high
+---
+title: FortiGate antivirus found malware
+id: fortinet-malware-detected
+status: stable
+description: FortiGate antivirus found an infected file in traffic (a download, mail attachment or upload), whether it blocked it or passed it.
+author: Logforge
+tags: [attack.command_and_control, attack.t1105]
+logsource: {product: fortinet, service: virus}
+detection:
+  selection:
+    service: fortinet
+    log_type: utm
+    subtype: virus
+    event_type: [infected, analytics, filetype-executable]
+  condition: selection
+fixtures:
+  true_positive: {service: fortinet, log_type: utm, subtype: virus, event_type: infected, virus: W32/Agent.ABCD!tr}
+  true_negative: {service: fortinet, log_type: utm, subtype: webfilter, event_type: ftgd_blk}
+level: high
+---
+title: FortiGate web filter blocked a malicious or phishing site
+id: fortinet-malicious-site-blocked
+status: stable
+description: FortiGuard web filtering blocked a user's request to a site rated Malicious Websites, Phishing or Spam URLs; the user may have followed a link in a phishing message.
+author: Logforge
+tags: [attack.initial_access, attack.t1566.002]
+logsource: {product: fortinet, service: webfilter}
+detection:
+  selection:
+    service: fortinet
+    log_type: utm
+    subtype: webfilter
+    url_category: [Malicious Websites, Phishing, Spam URLs]
+  condition: selection
+fixtures:
+  true_positive: {service: fortinet, log_type: utm, subtype: webfilter, url_category: Malicious Websites, action: blocked}
+  true_negative: {service: fortinet, log_type: utm, subtype: webfilter, url_category: Information Technology,
+                  action: passthrough}
+level: medium
+---
+title: FortiGate SSL VPN login failure
+id: fortinet-vpn-login-failure
+status: stable
+description: A user failed to log in to the FortiGate SSL VPN (wrong password, unknown user or no permission); repeated failures from one address are password guessing against the VPN.
+author: Logforge
+tags: [attack.credential_access, attack.t1110]
+logsource: {product: fortinet, service: vpn}
+detection:
+  selection:
+    service: fortinet
+    log_type: event
+    subtype: vpn
+    action: ssl-login-fail
+  condition: selection
+fixtures:
+  true_positive: {service: fortinet, log_type: event, subtype: vpn, action: ssl-login-fail, outcome: failure}
+  true_negative: {service: fortinet, log_type: event, subtype: vpn, action: tunnel-up, outcome: success}
+level: medium
+---
+title: FortiGate administrator login failure
+id: fortinet-admin-login-failure
+status: stable
+description: A login to the FortiGate's administrative interface (GUI, SSH or console) failed; from an outside address it is an attack on the management plane.
+author: Logforge
+tags: [attack.credential_access, attack.t1110.001]
+logsource: {product: fortinet, service: system}
+detection:
+  selection:
+    service: fortinet
+    log_type: event
+    subtype: system
+    action: login
+    outcome: failure
+  condition: selection
+fixtures:
+  true_positive: {service: fortinet, log_type: event, subtype: system, action: login, outcome: failure, user_id: admin}
+  true_negative: {service: fortinet, log_type: event, subtype: system, action: login, outcome: success, user_id: netadmin}
+level: high
+---
+title: FortiGate allowed RDP in from the internet
+id: fortinet-inbound-rdp-allowed
+status: stable
+description: The FortiGate allowed an RDP session (port 3389) that arrived on a WAN interface; exposed remote desktop is a common ransomware entry point.
+author: Logforge
+tags: [attack.initial_access, attack.t1133]
+logsource: {product: fortinet, service: traffic}
+detection:
+  selection:
+    service: fortinet
+    log_type: traffic
+    src_intf_role: wan
+    dst_port: 3389
+    action: [accept, close, timeout, server-rst, client-rst]
+  condition: selection
+fixtures:
+  true_positive: {service: fortinet, log_type: traffic, src_intf_role: wan, dst_port: 3389, action: close}
+  true_negative: {service: fortinet, log_type: traffic, src_intf_role: wan, dst_port: 3389, action: deny}
+level: medium

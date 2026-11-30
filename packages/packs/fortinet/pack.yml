@@ -1,0 +1,56 @@
+id: fortinet
+name: Fortinet FortiGate
+version: 1.0.0
+description: >
+  Fortinet FortiGate firewall logs (FortiOS 6.4 to 7.4) in the default
+  key=value syslog format, received by the syslog receiver: traffic logs,
+  UTM logs (ips, virus, webfilter) and event logs for SSL VPN and
+  administrator logins. Mapped to OCSF Network Activity (traffic), Detection
+  Finding (UTM) and Authentication (VPN and admin logins), with flat
+  fields: log_type, subtype, logid, devname, devid, vdom, action,
+  event_desc, fgt_level, policy_id, policy_name, session_id, src_intf,
+  dst_intf, src_intf_role, dst_intf_role, fgt_service, src_port, dst_ip,
+  dst_port, protocol, user_group, reason, app, app_category, app_risk,
+  bytes, bytes_out, bytes_in, packets, duration, nat_ip, dst_country,
+  event_type, severity_label, attack, attack_id, virus, file_name, url,
+  http_host, url_category, direction, fgt_msg, tunnel_type, tunnel_ip,
+  auth_method, admin_profile, outcome. Rules for high and critical IPS
+  detections, malware found by antivirus, blocked malicious and phishing
+  sites, SSL VPN and administrator login failures and RDP allowed in from
+  the internet.
+sources:
+  - name: >-
+      Log & Report → Log Settings → Remote logging (config log syslogd
+      setting, format default) to the syslog receiver, which runs with
+      LOGFORGE_SYSLOG_PIPELINE=fortinet-fortigate (FortiOS sends no program
+      tag to route on)
+    service: fortinet
+samples:
+  - file: samples/fortigate.log
+    service: fortinet
+    pipeline: fortinet-fortigate
+    expect:
+      - contains: traffic close 192.0.2.10:51544 -> 198.51.100.20:443/tcp HTTPS
+        fields: {host: FGT60F-HQ, user_id: dana, attrs.log_type: traffic, attrs.subtype: forward, attrs.policy_id: 12,
+                 attrs.bytes: 18320, attrs.app: HTTPS.BROWSER, attrs.ocsf.class_uid: 4001,
+                 attrs.ocsf.disposition: Allowed}
+      - contains: traffic deny
+        fields: {level: warn, attrs.dst_port: 445, attrs.ocsf.disposition: Blocked}
+      - contains: 3389/tcp RDP
+        fields: {src_ip: 203.0.113.50, attrs.src_intf_role: wan, attrs.policy_name: VIP-RDP-jump}
+      - contains: Apache.Log4j.Error.Log.Remote.Code.Execution
+        fields: {attrs.subtype: ips, attrs.severity_label: critical, attrs.attack_id: 51006, level: error,
+                 attrs.ocsf.class_uid: 2004, attrs.ocsf.severity_id: 5}
+      - contains: utm virus blocked
+        fields: {attrs.virus: W32/Agent.ABCD!tr, attrs.file_name: update.exe, user_id: eve}
+      - contains: Malicious Websites
+        fields: {attrs.http_host: login.phish.example.net, attrs.action: blocked}
+      - contains: SSL VPN login fail
+        fields: {src_ip: 203.0.113.77, attrs.outcome: failure, attrs.ocsf.class_uid: 3002, attrs.ocsf.status_id: 2}
+        min: 2
+      - contains: SSL VPN tunnel up
+        fields: {user_id: dana, attrs.tunnel_ip: 192.0.2.200, attrs.outcome: success}
+      - contains: Admin login failed
+        fields: {user_id: admin, src_ip: 203.0.113.66, attrs.reason: passwd_invalid, attrs.outcome: failure}
+    rules: [fortinet-ips-high-severity, fortinet-malware-detected, fortinet-malicious-site-blocked,
+            fortinet-vpn-login-failure, fortinet-admin-login-failure, fortinet-inbound-rdp-allowed]

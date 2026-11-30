@@ -4,6 +4,7 @@ import { Inter } from 'next/font/google'
 import { AuthProvider } from '@/contexts/AuthContext'
 import { TimeRangeProvider } from '@/contexts/TimeRangeContext'
 import { AuthGate } from '@/components/auth/AuthGate'
+import { I18nProvider } from '@/lib/i18n'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -20,6 +21,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={inter.className}>
+        <I18nProvider>
         <AuthProvider>
           <AuthGate>
             <TimeRangeProvider defaultRange="24h">
@@ -27,6 +29,7 @@ export default function RootLayout({
             </TimeRangeProvider>
           </AuthGate>
         </AuthProvider>
+        </I18nProvider>
       </body>
     </html>
   )

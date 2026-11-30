@@ -36,9 +36,19 @@ from routers.ai_assistant_api import router as ai_assistant_router
 from routers.entities_api import router as entities_router
 from routers.storage_tiers_api import router as storage_tiers_router
 from routers.integrations_api import router as integrations_router, hooks_router
+from routers.connectors_api import router as connectors_router
+from routers.fleet_api import router as fleet_router
 from routers.playbooks_api import router as playbooks_router
+from routers.response_api import router as response_router
 from routers.reports_api import router as reports_router
 from routers.sso_api import login_router as sso_login_router, router as sso_router
+from routers.access_api import router as jit_access_router
+from routers.privacy_api import router as privacy_router
+from routers.audit_chain_api import router as audit_chain_router
+from routers.cmk_api import router as cmk_router
+from routers.exposure_api import router as exposure_router
+from routers.msp_api import router as msp_router, admin_router as msp_admin_router, public_router as branding_router
+from routers.residency_api import router as residency_router, admin_router as residency_admin_router
 from routers.scim_api import router as scim_router, settings_router as scim_settings_router
 from routers.custom_roles_api import access_router as access_router, router as custom_roles_router
 from routers.enterprise_api import router as enterprise_router
@@ -64,17 +74,24 @@ logger = structlog.get_logger()
 config = load_config()
 setup_logging(config)
 
+from version import __version__  # noqa: E402
+
 # Create FastAPI app with lifespan management
 app = FastAPI(
     title="Logforge API",
     description="Open Observability + SIEM Platform API",
-    version="0.1.0",
+    version=__version__,
     lifespan=lifespan
 )
 
 # Decode gzip-compressed request bodies (shippers compress batches), with the
 # decompressed size capped at the request body limit. Registered first, so it
 # is innermost: auth and the compressed-size check run before it.
+# The ingest meter (free tier, LICENSING.md) is innermost of all: it counts
+# the decompressed body and reads the tenant the auth middleware resolved.
+from ingest_meter import IngestMeterMiddleware
+app.add_middleware(IngestMeterMiddleware)
+
 from request_decompression import RequestDecompressionMiddleware
 app.add_middleware(RequestDecompressionMiddleware)
 
@@ -122,6 +139,8 @@ app.add_middleware(
 
 # Include all routers
 app.include_router(health_router, tags=["Health"])
+from security_txt import router as security_txt_router  # noqa: E402
+app.include_router(security_txt_router)
 app.include_router(ingestion_router, tags=["Ingestion"])
 app.include_router(lookups_router)
 app.include_router(searches_router)
@@ -156,8 +175,21 @@ app.include_router(ai_assistant_router)
 app.include_router(entities_router)
 app.include_router(storage_tiers_router)
 app.include_router(integrations_router)
+app.include_router(connectors_router)
+app.include_router(fleet_router)
 app.include_router(hooks_router)
 app.include_router(playbooks_router)
+app.include_router(response_router)
+app.include_router(jit_access_router)
+app.include_router(privacy_router)
+app.include_router(audit_chain_router)
+app.include_router(cmk_router)
+app.include_router(exposure_router)
+app.include_router(msp_router)
+app.include_router(msp_admin_router)
+app.include_router(branding_router)
+app.include_router(residency_router)
+app.include_router(residency_admin_router)
 app.include_router(reports_router)
 app.include_router(sso_login_router)
 app.include_router(sso_router)

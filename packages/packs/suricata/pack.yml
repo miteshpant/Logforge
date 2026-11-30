@@ -1,0 +1,49 @@
+id: suricata
+name: Suricata
+version: 1.0.0
+description: >
+  Suricata IDS/IPS EVE JSON output (eve.json, one record per line): alert,
+  dns, http, flow and tls records. Alerts map to OCSF Detection Finding,
+  flow and tls records to Network Activity, dns to DNS Activity and http to
+  HTTP Activity, with flat fields: event_type, flow_id, community_id,
+  in_iface, app_proto, protocol, src_port, dst_ip, dst_port, signature,
+  signature_id, alert_category, alert_severity, alert_action, direction,
+  dns_type, query, qtype, rcode, answers, method, http_host, url, url_path,
+  status_code, user_agent, content_type, response_bytes, bytes, bytes_out,
+  bytes_in, packets_out, packets_in, flow_state, flow_reason, alerted,
+  duration, server_name, tls_version, tls_subject, tls_issuer,
+  tls_self_signed, ja3, ja3s. A DNS answer is logged in the response's
+  direction; src_ip is set to the client that asked. Rules for malware and
+  command-and-control signatures, exploit attempts that were only alerted,
+  scans, executables fetched from bare IP addresses, DNS tunnelling-shaped
+  queries and TLS to self-signed servers.
+sources:
+  - name: >-
+      Suricata's eve-log output (filetype regular, the default types) tailed
+      by a shipper, with service suricata
+    service: suricata
+    paths: [/var/log/suricata/eve.json]
+samples:
+  - file: samples/eve.json
+    service: suricata
+    pipeline: suricata-eve
+    expect:
+      - contains: ET MALWARE Cobalt Strike Beacon Observed
+        fields: {attrs.event_type: alert, attrs.signature_id: 2027865, attrs.alert_category: A Network Trojan was detected,
+                 attrs.alert_severity: 1, src_ip: 192.0.2.15, attrs.dst_ip: 203.0.113.80, level: error,
+                 attrs.ocsf.class_uid: 2004, attrs.ocsf.severity_id: 4}
+      - contains: alert blocked
+        fields: {attrs.alert_action: blocked, attrs.ocsf.disposition: Blocked, attrs.dst_ip: 192.0.2.31}
+      - contains: dns answer
+        fields: {attrs.query: www.example.com, attrs.rcode: NOERROR, src_ip: 192.0.2.12, attrs.dst_ip: 192.0.2.53,
+                 attrs.ocsf.class_uid: 4003}
+      - contains: http 192.0.2.10 GET www.example.com/index.html 200
+        fields: {attrs.status_code: 200, attrs.url_path: /index.html, attrs.ocsf.class_uid: 4002}
+      - contains: flow 192.0.2.10:51544
+        fields: {attrs.app_proto: tls, attrs.bytes: 20400, attrs.flow_state: closed, attrs.protocol: tcp,
+                 attrs.ocsf.class_uid: 4001}
+      - contains: update.example.net
+        fields: {attrs.event_type: tls, attrs.tls_version: TLS 1.2, attrs.tls_self_signed: true,
+                 attrs.ja3: 72a589da586844d7f0818ce684948eea}
+    rules: [suricata-malware-c2-alert, suricata-exploit-not-blocked, suricata-scan-detected,
+            suricata-exe-download-from-ip, suricata-dns-long-label, suricata-tls-self-signed]

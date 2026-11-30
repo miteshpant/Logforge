@@ -1,0 +1,138 @@
+{{- if .Values.worker.enabled }}
+{{- $sel := dict "root" . "component" "worker" -}}
+# Ingest workers (LOGFORGE_ROLE=worker): the same image as the API, consuming
+# the ingest, alert and usage topics. No Service: nothing calls them.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "logforge.fullname" . }}-worker
+  labels: {{- include "logforge.labels" . | nindent 4 }}
+    app.kubernetes.io/component: worker
+spec:
+  {{- if not .Values.worker.autoscaling.enabled }}
+  replicas: {{ .Values.worker.replicas }}
+  {{- end }}
+  selector:
+    matchLabels: {{- include "logforge.selector" $sel | nindent 6 }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  template:
+    metadata:
+      labels: {{- include "logforge.selector" $sel | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # Offsets are committed only for written batches: a stopped worker's
+      # unfinished batches are redelivered to the others, and deduplicated.
+      terminationGracePeriodSeconds: 60
+      volumes:
+        {{- include "logforge.writableVolumes" . | nindent 8 }}
+      {{- include "logforge.podSecurityContext" . | nindent 6 }}
+      containers:
+        - name: worker
+          image: {{ include "logforge.image" (dict "image" .Values.image.api "root" .) }}
+          imagePullPolicy: {{ .Values.image.api.pullPolicy }}
+          {{- include "logforge.containerSecurityContext" . | nindent 10 }}
+          volumeMounts:
+            {{- include "logforge.writableMounts" . | nindent 12 }}
+          command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8080", "--lifespan", "on"]
+          ports: [{name: http, containerPort: 8080}]
+          envFrom: [{configMapRef: {name: {{ include "logforge.fullname" . }}-config}}]
+          env:
+            {{- include "logforge.apiEnv" . | nindent 12 }}
+            - {name: LOGFORGE_ROLE, value: worker}
+            {{- with .Values.worker.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+          # /health/consumers fails when a Kafka consumer holds partitions with
+          # messages waiting and hasn't moved for LOGFORGE_CONSUMER_STALL_SECONDS
+          # (300): the pod is restarted and its partitions go to another worker.
+          livenessProbe:
+            httpGet: {path: /health/consumers, port: http}
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            failureThreshold: 6
+          resources: {{- toYaml .Values.worker.resources | nindent 12 }}
+      {{- if .Values.worker.topologySpread }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {{- include "logforge.selector" $sel | nindent 14 }}
+        {{- if .Values.zones.spread }}
+        # multi-AZ (docs/deployment.md#multi-az): replicas in every zone, so losing a
+        # zone loses at most its share
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: {{ .Values.zones.whenUnsatisfiable }}
+          labelSelector:
+            matchLabels: {{- include "logforge.selector" $sel | nindent 14 }}
+        {{- end }}
+      {{- end }}
+      {{- with .Values.worker.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.worker.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "logforge.fullname" . }}-worker
+  labels: {{- include "logforge.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.worker.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels: {{- include "logforge.selector" $sel | nindent 6 }}
+{{- if and .Values.worker.autoscaling.enabled .Values.worker.autoscaling.kafkaLag.enabled }}
+{{- $lag := .Values.worker.autoscaling.kafkaLag }}
+---
+# Consumer lag, not CPU: a worker waiting on ClickHouse is idle but behind (docs/deployment.md).
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ include "logforge.fullname" . }}-worker
+  labels: {{- include "logforge.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef: {name: {{ include "logforge.fullname" . }}-worker}
+  minReplicaCount: {{ .Values.worker.autoscaling.minReplicas }}
+  maxReplicaCount: {{ .Values.worker.autoscaling.maxReplicas }}
+  pollingInterval: {{ $lag.pollingInterval }}
+  cooldownPeriod: {{ $lag.cooldownPeriod }}
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: {{ .Values.redpanda.brokers | quote }}
+        consumerGroup: {{ $lag.consumerGroup | quote }}
+        topic: {{ $lag.topic | quote }}
+        lagThreshold: {{ $lag.lagThreshold | quote }}
+        activationLagThreshold: {{ $lag.activationLagThreshold | quote }}
+        offsetResetPolicy: latest
+      {{- with $lag.authenticationRef }}
+      authenticationRef: {name: {{ . }}}
+      {{- end }}
+{{- else if .Values.worker.autoscaling.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "logforge.fullname" . }}-worker
+  labels: {{- include "logforge.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: {{ include "logforge.fullname" . }}-worker}
+  minReplicas: {{ .Values.worker.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.worker.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource: {name: cpu, target: {type: Utilization, averageUtilization: {{ .Values.worker.autoscaling.targetCPUUtilizationPercentage }}}}
+{{- end }}
+{{- end }}

@@ -87,3 +87,9 @@ def test_support_is_for_every_member_and_its_queue_for_platform_admins():
         need = perm(path, method)
         assert need == "platform:admin:platform"
         assert not check_permission([{"tenant_id": "t", "role": UserRole.TENANT_ADMIN.value}], need, "t")
+
+
+def test_license_status_is_for_platform_admins():
+    from authn_authz_middleware import get_endpoint_permission as perm
+
+    assert perm("/v1/admin/license", "GET") == "platform:admin:platform"

@@ -20,6 +20,7 @@ const BLANK = { name: 'Weekly SOC report', every: 'weekly' as const, hour: 7, fo
  */
 export default function ReportsPage() {
   const [days, setDays] = useState(30)
+  const [framework, setFramework] = useState('soc2_iso27001')
   const [report, setReport] = useState<SocReport | null>(null)
   const [schedules, setSchedules] = useState<ReportSchedule[]>([])
   const [emails, setEmails] = useState<Integration[]>([])
@@ -115,8 +116,14 @@ export default function ReportsPage() {
             <button data-testid="download-navigator" onClick={() => save('logforge-coverage-layer.json', '/v1/reports/attack-navigator')}
               title="Open in the MITRE ATT&CK Navigator: Open Existing Layer → Upload from local"
               className="px-3 py-2 rounded bg-slate-700 hover:bg-slate-600 text-white text-sm inline-flex items-center gap-1"><Map className="w-4 h-4" /> ATT&CK Navigator layer</button>
-            <button data-testid="download-compliance" onClick={() => save('logforge-compliance-report.pdf', `/v1/reports/compliance?days=${days}&format=pdf`)}
-              title="SOC 2 and ISO 27001 evidence: access review, API keys, audit trail, retention, legal holds, incident response"
+            <select data-testid="compliance-framework" value={framework} onChange={e => setFramework(e.target.value)}
+              className="bg-slate-800 border border-slate-700 rounded px-3 py-2 text-sm text-white">
+              <option value="soc2_iso27001">SOC 2 / ISO 27001</option>
+              <option value="pci_dss">PCI DSS v4.0</option>
+              <option value="hipaa">HIPAA</option>
+            </select>
+            <button data-testid="download-compliance" onClick={() => save(`logforge-compliance-report-${framework}.pdf`, `/v1/reports/compliance?days=${days}&format=pdf&framework=${framework}`)}
+              title="Evidence for the chosen framework: its controls checked against your settings, plus the access review, API keys, audit trail, retention, legal holds and incident response"
               className="px-3 py-2 rounded bg-slate-700 hover:bg-slate-600 text-white text-sm inline-flex items-center gap-1"><ShieldCheck className="w-4 h-4" /> Compliance evidence</button>
           </div>
         </div>

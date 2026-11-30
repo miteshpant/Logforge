@@ -1,0 +1,50 @@
+# Cloud Logging LogEntry objects from cloudaudit.googleapis.com logs, one per
+# line, as the Google Cloud Pub/Sub connector sends them.
+name: gcp-audit
+description: Google Cloud Audit Logs
+routing: {services: [gcp_audit, gcp-audit]}
+processors:
+  # IAM binding deltas: anyone on the internet, and owner/editor grants.
+  - regex:
+      field: msg
+      patterns: ['"member": ?"(?P<public_member>allUsers|allAuthenticatedUsers)"']
+    ignore_failure: true
+  - regex:
+      field: msg
+      patterns:
+        - '\{[^{}]*"action": ?"ADD"[^{}]*"role": ?"(?P<granted_role>roles/(?:owner|editor))"[^{}]*\}'
+        - '\{[^{}]*"role": ?"(?P<granted_role>roles/(?:owner|editor))"[^{}]*"action": ?"ADD"[^{}]*\}'
+    ignore_failure: true
+  - regex:
+      field: msg
+      patterns: ['"sourceRanges": ?\[[^\]]*"(?P<open_range>0\.0\.0\.0/0|::/0)"']
+    ignore_failure: true
+  - json: {field: msg, target: attrs.gcp}
+  - date: {field: attrs.gcp.timestamp, formats: [ISO8601]}
+    ignore_failure: true
+  - script:
+      source: |
+        attrs.event_type = field('attrs.gcp.protoPayload.methodName')
+        attrs.gcp_service = field('attrs.gcp.protoPayload.serviceName')
+        attrs.resource = field('attrs.gcp.protoPayload.resourceName')
+        attrs.resource_type = field('attrs.gcp.resource.type')
+        attrs.project = field('attrs.gcp.resource.labels.project_id')
+        attrs.log_type = 'data_access' if 'data_access' in str(attrs.gcp.logName) else ('policy' if 'policy' in str(attrs.gcp.logName) else ('system_event' if 'system_event' in str(attrs.gcp.logName) else 'activity'))
+        attrs.status_code = field('attrs.gcp.protoPayload.status.code')
+        attrs.outcome = 'FAILURE' if attrs.status_code else 'SUCCESS'
+        user_id = field('attrs.gcp.protoPayload.authenticationInfo.principalEmail')
+        attrs.principal_type = 'service_account' if 'gserviceaccount.com' in str(user_id) else ('user' if user_id else 'unknown')
+        src_ip = field('attrs.gcp.protoPayload.requestMetadata.callerIp')
+        level = 'warn' if attrs.outcome == 'FAILURE' else 'info'
+        msg = str(attrs.event_type) + ' on ' + str(attrs.resource) + ' by ' + str(user_id) + (' failed: ' + str(field('attrs.gcp.protoPayload.status.message')) if attrs.outcome == 'FAILURE' else '')
+        attrs.ocsf.class_uid = 6003
+        attrs.ocsf.class_name = 'API Activity'
+        attrs.ocsf.actor.user.name = user_id
+        attrs.ocsf.src_endpoint.ip = src_ip
+        attrs.ocsf.api.operation = attrs.event_type
+        attrs.ocsf.api.service.name = attrs.gcp_service
+        attrs.ocsf.cloud.provider = 'GCP'
+        attrs.ocsf.cloud.account.uid = attrs.project
+        attrs.ocsf.status = 'Success' if attrs.outcome == 'SUCCESS' else 'Failure'
+        service = 'gcp_audit'
+  - compact: {field: attrs}

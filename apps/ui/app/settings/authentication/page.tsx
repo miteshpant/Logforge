@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import SsoProviders from '@/components/settings/SsoProviders'
+import AccessPolicy from '@/components/settings/AccessPolicy'
 import ScimTokens from '@/components/settings/ScimTokens'
 import MfaSettings from '@/components/settings/MfaSettings'
 import DashboardLayout from '@/components/layout/DashboardLayout'
@@ -85,7 +86,7 @@ const PROVIDER_TYPE_INFO: Record<string, { label: string; icon: React.ReactNode;
 }
 
 export default function AuthenticationPage() {
-  const [activeTab, setActiveTab] = useState<'api-keys' | 'sso' | 'mfa'>('api-keys')
+  const [activeTab, setActiveTab] = useState<'api-keys' | 'sso' | 'mfa' | 'access'>('api-keys')
   const [isLoading, setIsLoading] = useState(true)
 
   // API Keys state
@@ -402,7 +403,7 @@ export default function AuthenticationPage() {
             }`}
           >
             <Shield className="w-4 h-4" />
-            SSO / OIDC ({authProviders.length})
+            SSO / OIDC / SAML ({authProviders.length})
           </button>
           <button
             onClick={() => setActiveTab('mfa')}
@@ -414,6 +415,18 @@ export default function AuthenticationPage() {
           >
             <Smartphone className="w-4 h-4" />
             MFA
+          </button>
+          <button
+            onClick={() => setActiveTab('access')}
+            data-testid="tab-access"
+            className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+              activeTab === 'access'
+                ? 'bg-blue-500/20 text-blue-400'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Shield className="w-4 h-4" />
+            Access
           </button>
         </div>
 
@@ -602,6 +615,9 @@ export default function AuthenticationPage() {
 
             {/* MFA Tab */}
             {activeTab === 'mfa' && <MfaSettings />}
+
+            {/* Access tab: just-in-time access and the session policy (Phase 6) */}
+            {activeTab === 'access' && <AccessPolicy />}
           </>
         )}
 

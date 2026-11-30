@@ -46,6 +46,16 @@ nav:
   - Cases: cases.md
   - Threat intelligence: threat-intel.md
   - Ingest pipelines: pipelines.md
+  - Pull connectors: connectors.md
+  - Syslog: syslog.md
+  - Kafka receiver: kafka-receiver.md
+  - Windows Event Forwarding: wef.md
+  - Collector fleet: fleet.md
+  - Detection lifecycle: detection-lifecycle.md
+  - Response actions: response.md
+  - SigmaHQ rules: sigmahq.md
+  - ATT&CK coverage per source: detection-coverage.md
+  - SigmaHQ import report: sigmahq-report.md
   - Common schema: schema.md
   - Query language: query-language.md
   - Content packs: packs.md
@@ -53,14 +63,21 @@ nav:
   - Entities and UEBA: entities.md
   - Storage and retention: storage.md
   - Deployment and backups: deployment.md
+  - Accessibility and localisation: accessibility.md
+  - Releases and upgrades: releases.md
   - Response automation: response.md
   - Enterprise access: enterprise.md
+  - Air-gapped install: airgap.md
+  - MSSPs and multi-tenant: msp.md
+  - Endpoint visibility: endpoint.md
+  - Cloud and exposure context: exposure.md
   - Platform administration: admin.md
   - Security: security.md
   # Static Redoc page (docs/api/index.html); nav entries must be pages or URLs.
   - API reference: https://miteshpant.github.io/Logforge/api/
   - Roadmap:
       - Roadmap: ROADMAP.md
+      - Enterprise plan: ENTERPRISE_PLAN.md
       - Platform roadmap: PLATFORM_ROADMAP.md
   - Quality:
       - Benchmarks: benchmarks/README.md

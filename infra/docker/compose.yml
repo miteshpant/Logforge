@@ -13,6 +13,7 @@ services:
       - ./clickhouse/init_simple.sql:/docker-entrypoint-initdb.d/01-init.sql
       # Storage tiers (Phase 12): the warm S3 volume and the Parquet archive
       - ./clickhouse/config.d/s3_storage.xml:/etc/clickhouse-server/config.d/s3_storage.xml:ro
+      - ./clickhouse/config.d/local_source.xml:/etc/clickhouse-server/config.d/local_source.xml:ro
       - ./clickhouse/users.d/archive_access.xml:/etc/clickhouse-server/users.d/archive_access.xml:ro
     environment:
       LOGFORGE_S3_WARM_ENDPOINT: http://minio:9000/logforge-warm/clickhouse/
@@ -135,6 +136,8 @@ services:
     build:
       context: ../../apps/api
       dockerfile: Dockerfile
+      target: development   # code mounted from the host and reloaded; the chart runs `production`
+    image: logforge/api:local
     container_name: logforge-api
     ports:
       - "7080:8080"
@@ -149,10 +152,16 @@ services:
       - ../../packages/packs:/packages/packs:ro
     environment:
       - PYTHONPATH=/app
+      # The API and ingest gateway; the ingest-worker service processes what it
+      # queues (docs/deployment.md#api-and-ingest-workers). `all` runs both here.
+      - LOGFORGE_ROLE=${LOGFORGE_API_ROLE:-api}
       - MIGRATIONS_DIR=/migrations
       - CLICKHOUSE_HOST=clickhouse
       - CLICKHOUSE_PORT=8123
       - CLICKHOUSE_USER=logforge
+      - THREAT_INTEL_MATCHING=dictionary  # docs/threat-intel.md#matching-at-ingest
+      - LOGFORGE_COMMUNITY_KEY=${LOGFORGE_COMMUNITY_KEY:-local-dev-community-key-change-me}
+      - LOGFORGE_SAML_REPLAY=redis
       - CLICKHOUSE_PASSWORD=logforge123
       - CLICKHOUSE_DATABASE=logforge
       - REDPANDA_BOOTSTRAP_SERVERS=redpanda:9092
@@ -178,6 +187,60 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - logforge-network
+
+  # Ingest processing (enterprise plan 1.1): consumes what the API queues in
+  # Redpanda, runs pipelines and detection, writes to ClickHouse. Scale with
+  # `docker compose up -d --scale ingest-worker=3` (up to 10: the log topic's
+  # partitions).
+  ingest-worker:
+    image: logforge/api:local
+    volumes:
+      - ../../apps/api:/app
+      # Read-only so the app can report migration state/drift; DDL is applied
+      # by the clickhouse-migrations service, not the API.
+      - ../../infra/docker/clickhouse/migrations:/migrations:ro
+      # Logforge's hand-written detection rules, loaded at startup alongside
+      # the vendored SigmaHQ content (mitre_default_loader).
+      - ../../packages/rules:/packages/rules:ro
+      - ../../packages/packs:/packages/packs:ro
+    environment:
+      - PYTHONPATH=/app
+      - LOGFORGE_ROLE=worker
+      - MIGRATIONS_DIR=/migrations
+      - CLICKHOUSE_HOST=clickhouse
+      - CLICKHOUSE_PORT=8123
+      - CLICKHOUSE_USER=logforge
+      - THREAT_INTEL_MATCHING=dictionary  # docs/threat-intel.md#matching-at-ingest
+      - CLICKHOUSE_PASSWORD=logforge123
+      - CLICKHOUSE_DATABASE=logforge
+      - REDPANDA_BOOTSTRAP_SERVERS=redpanda:9092
+      - KAFKA_BOOTSTRAP_SERVERS=redpanda:9092
+      - KAFKA_SECURITY_PROTOCOL=PLAINTEXT
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=minio
+      - MINIO_SECRET_KEY=minio123
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_DB=0
+      - CORS_ORIGINS=http://localhost:3000,http://localhost:3001,http://localhost:3002
+      # Optional: require this bearer token on /metrics (see docs/deployment.md#self-monitoring)
+      - LOGFORGE_METRICS_TOKEN=${LOGFORGE_METRICS_TOKEN:-}
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+      clickhouse-migrations:
+        condition: service_completed_successfully
+      redpanda:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_started
     restart: unless-stopped
     networks:
       - logforge-network
@@ -251,7 +314,85 @@ services:
     networks:
       - logforge-network
 
+  # Syslog receiver (enterprise plan 2.1, docs/syslog.md): UDP and TCP 5514.
+  # Off until it has an ingest key: create one (Settings -> API keys,
+  # logs:write), then `LOGFORGE_INGEST_KEY=lf_... docker compose --profile
+  # syslog up -d syslog`.
+  syslog:
+    image: logforge/api:local
+    profiles: ["syslog"]
+    command: ["python", "-m", "syslog_receiver"]
+    volumes:
+      - ../../apps/api:/app
+    environment:
+      - PYTHONPATH=/app
+      - LOGFORGE_API_URL=http://api:8080
+      - LOGFORGE_INGEST_KEY=${LOGFORGE_INGEST_KEY:-}
+      - LOGFORGE_SYSLOG_UDP=5514
+      - LOGFORGE_SYSLOG_TCP=5514
+      - LOGFORGE_SYSLOG_PIPELINE=${LOGFORGE_SYSLOG_PIPELINE:-}
+    ports:
+      - "5514:5514/udp"
+      - "5514:5514/tcp"
+    depends_on:
+      - api
+    restart: unless-stopped
+    networks:
+      - logforge-network
+
+  # Kafka receiver (enterprise plan 2.1). Off until it has an ingest key
+  # (Settings -> API keys, logs:write) and topics; docs/kafka-receiver.md has
+  # the command. Defaults to this stack's Redpanda; point
+  # LOGFORGE_KAFKA_BROKERS at your own cluster.
+  kafka-receiver:
+    image: logforge/api:local
+    profiles: ["kafka"]
+    command: ["python", "-m", "kafka_receiver"]
+    volumes:
+      - ../../apps/api:/app
+    environment:
+      - PYTHONPATH=/app
+      - LOGFORGE_API_URL=http://api:8080
+      - LOGFORGE_INGEST_KEY=${LOGFORGE_INGEST_KEY:-}
+      - LOGFORGE_KAFKA_BROKERS=${LOGFORGE_KAFKA_BROKERS:-redpanda:9092}
+      - LOGFORGE_KAFKA_TOPICS=${LOGFORGE_KAFKA_TOPICS:-}
+      - LOGFORGE_KAFKA_FORMAT=${LOGFORGE_KAFKA_FORMAT:-auto}
+      - LOGFORGE_KAFKA_START=${LOGFORGE_KAFKA_START:-latest}
+    depends_on:
+      - api
+    restart: unless-stopped
+    networks:
+      - logforge-network
+
+  # Windows Event Forwarding collector (docs/wef.md): `--profile wef`, with
+  # LOGFORGE_INGEST_KEY, LOGFORGE_WEF_PUBLIC_URL and the certificates in
+  # ./wef/ (server.pem, server.key, ca.pem).
+  wef:
+    image: logforge/api:local
+    profiles: ["wef"]
+    command: ["python", "-m", "wef_receiver"]
+    volumes:
+      - ../../apps/api:/app
+      - ./wef:/wef:ro
+      - wef-state:/var/lib/logforge-wef
+    environment:
+      - PYTHONPATH=/app
+      - LOGFORGE_API_URL=http://api:8080
+      - LOGFORGE_INGEST_KEY=${LOGFORGE_INGEST_KEY:-}
+      - LOGFORGE_WEF_PUBLIC_URL=${LOGFORGE_WEF_PUBLIC_URL:-https://localhost:5986}
+      - LOGFORGE_WEF_CERT=/wef/server.pem
+      - LOGFORGE_WEF_KEY=/wef/server.key
+      - LOGFORGE_WEF_CA=/wef/ca.pem
+    ports:
+      - "5986:5986"
+    depends_on:
+      - api
+    restart: unless-stopped
+    networks:
+      - logforge-network
+
 volumes:
+  wef-state:
   clickhouse-data:
   minio-data:
   redpanda-data:

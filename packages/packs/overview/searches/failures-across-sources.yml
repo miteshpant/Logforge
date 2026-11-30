@@ -1,0 +1,3 @@
+name: One address failing sign-ins against several sources
+description: An address with failed sign-ins in two or more sources (a VPN, Okta, Entra ID, SSH...) in the window, often password spraying across services.
+query: '| where ocsf.class_uid = 3002 and ocsf.status_id = 2 | stats count() as failures, dc(service) as sources, dc(ocsf.user.name) as users by ocsf.src_endpoint.ip | where sources >= 2 | sort -failures'

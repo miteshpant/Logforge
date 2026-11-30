@@ -9,6 +9,7 @@ anthropic==2.10.0
 python-json-logger==2.0.7
 structlog==23.2.0
 aiokafka==0.12.0
+azure-eventhub==5.15.0
 pytest==9.2.0
 pytest-asyncio==1.5.0
 pytest-cov==4.1.0
@@ -18,6 +19,10 @@ boto3==1.34.0
 faker==20.1.0
 # TTL and cold storage dependencies
 cryptography==50.0.2
+lxml==6.1.0
+signxml==5.3.1  # SAML 2.0 signatures (sso/saml.py)
+grpcio==1.85.4  # Velociraptor API (integrations/response_velociraptor.py)
+pyvelociraptor==0.1.14
 pandas==2.1.4
 pyarrow==26.0.1
 # Cloud storage clients

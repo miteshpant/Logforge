@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState, useMemo } from 'react'
+import { useI18n, LOCALES, LOCALE_NAMES, type Locale } from '@/lib/i18n'
 import { useAuth } from '@/contexts/AuthContext'
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
@@ -51,6 +52,8 @@ import {
   AlertTriangle,
   BellRing,
   Puzzle,
+  CloudDownload,
+  Server,
   UserCog,
   DollarSign,
   ClipboardCheck,
@@ -139,6 +142,8 @@ const navSections: NavSection[] = [
     items: [
       { name: 'Authentication', href: '/settings/authentication', icon: Key },
       { name: 'Integrations', href: '/settings/integrations', icon: Puzzle },
+      { name: 'Connectors', href: '/settings/connectors', icon: CloudDownload },
+      { name: 'Fleet', href: '/settings/fleet', icon: Server },
       { name: 'Ingest Pipelines', href: '/settings/pipelines', icon: GitBranch },
       { name: 'Content Packs', href: '/settings/packs', icon: Package },
       { name: 'AI', href: '/settings/ai', icon: Bot },
@@ -165,6 +170,7 @@ interface DashboardLayoutProps {
 export default function DashboardLayout({ children }: DashboardLayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const { user, tenant, logout, userRole } = useAuth()
+  const { t, locale, setLocale } = useI18n()
   const pathname = usePathname()
 
   // Auto-expand sections that contain the active page
@@ -222,9 +228,9 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
               </div>
               <div>
                 <h1 className="text-xl font-bold text-white">Logforge</h1>
-                <p className="text-xs text-slate-500 flex items-center space-x-1">
+                <p className="text-xs text-slate-400 flex items-center space-x-1">
                   <Building2 className="w-3 h-3" />
-                  <span>{tenant?.name || 'Loading...'}</span>
+                  <span>{tenant?.name || t('shell.loading')}</span>
                 </p>
               </div>
             </div>
@@ -254,7 +260,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
               data-testid="nav-centrum"
             >
               <Home className={`flex-shrink-0 w-5 h-5 mr-3 ${pathname === '/centrum' ? 'text-blue-400' : 'text-slate-500'}`} />
-              <span>Centrum</span>
+              <span>{t('nav./centrum', 'Centrum')}</span>
             </Link>
 
             {/* Grouped sections */}
@@ -281,7 +287,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
                     >
                       <div className="flex items-center">
                         <section.icon className={`flex-shrink-0 w-4 h-4 mr-2.5 ${hasActiveChild ? 'text-blue-600' : 'text-slate-400'}`} />
-                        <span>{section.label}</span>
+                        <span>{t(`nav.group.${section.label}`, section.label)}</span>
                       </div>
                       {isExpanded
                         ? <ChevronDown className="w-4 h-4 text-slate-400" />
@@ -309,7 +315,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
                               data-testid={`nav-${item.name.toLowerCase().replace(/\s+/g, '-')}`}
                             >
                               <item.icon className={`flex-shrink-0 w-4 h-4 mr-2.5 ${isActive ? 'text-blue-400' : 'text-slate-500 group-hover:text-slate-400'}`} />
-                              <span className="truncate">{item.name}</span>
+                              <span className="truncate">{t(`nav.${item.href}`, item.name)}</span>
                               {item.badge && (
                                 <Badge
                                   variant={item.badge === 'New' ? 'default' : 'secondary'}
@@ -341,7 +347,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
                     </div>
                     <div className="flex-1 text-left">
                       <p className="text-sm font-medium text-white">
-                        {user?.name || user?.email || 'Loading...'}
+                        {user?.name || user?.email || t('shell.loading')}
                       </p>
                       <p className="text-xs text-slate-400 capitalize" data-testid="current-tenant">
                         {userRole} • {tenant?.name}
@@ -382,6 +388,18 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+            <label className="mt-3 flex items-center justify-between gap-2 px-3 text-xs text-slate-400">
+              <span>{t('shell.language')}</span>
+              <select
+                data-testid="language-select"
+                aria-label={t('shell.language')}
+                value={locale}
+                onChange={(e) => setLocale(e.target.value as Locale)}
+                className="bg-slate-800 border border-white/10 rounded px-2 py-1 text-slate-200"
+              >
+                {LOCALES.map((l) => <option key={l} value={l}>{LOCALE_NAMES[l]}</option>)}
+              </select>
+            </label>
           </div>
         </div>
       </div>
@@ -407,7 +425,10 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
               {/* Breadcrumb or page title can go here */}
               <div className="hidden sm:block">
                 <h2 className="text-xl font-semibold text-white">
-                  {allNavItems.find(item => pathname === item.href || pathname?.startsWith(item.href + '/'))?.name || 'Dashboard'}
+                  {(() => {
+                    const current = allNavItems.find(item => pathname === item.href || pathname?.startsWith(item.href + '/'))
+                    return current ? t(`nav.${current.href}`, current.name) : t('shell.dashboard')
+                  })()}
                 </h2>
               </div>
             </div>

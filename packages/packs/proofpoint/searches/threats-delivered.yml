@@ -1,0 +1,14 @@
+name: Proofpoint threats delivered
+description: >
+  Alert template. Messages with an active malware, phishing or impostor
+  threat that reached a mailbox in the last hour, by sender and subject,
+  so they can be pulled. Any one is worth acting on. Enable it and add a
+  channel.
+query: '| where service = "proofpoint" and attrs.record_type = "message" and attrs.disposition = "delivered" and attrs.threat_status = "active" and attrs.classification in ["MALWARE", "PHISH", "IMPOSTOR"] | stats count() as messages, dc(user_id) as recipients, values(user_id) as mailboxes by attrs.sender, attrs.subject, attrs.classification'
+every: 15m
+window: 1h
+enabled: false
+alert:
+  condition: {kind: rows, op: gt, value: 0}
+  severity: high
+  throttle_minutes: 60

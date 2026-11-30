@@ -1,0 +1,3 @@
+name: GCP IAM policy changes
+description: Every IAM policy change, with who made it and from where.
+query: '| where service = "gcp_audit" and attrs.event_type in ["SetIamPolicy", "storage.setIamPermissions"] | fields ts, user_id, src_ip, attrs.project, attrs.resource, attrs.granted_role, attrs.public_member | sort -ts'

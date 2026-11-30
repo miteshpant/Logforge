@@ -486,12 +486,45 @@ window.
   summary instead of every event. The partial hours at each end of the
   window are counted from the events, so the answer is exact. The response's
   `query_info.hourly_counts` says when this happened.
+- **Promoted attributes.** `attrs.outcome`, `attrs.duration_ms`,
+  `attrs.uri`, `attrs.country`, `attrs.method`, `attrs.bytes`,
+  `attrs.user_agent` and `attrs.query` are also stored as their own columns
+  (`apps/api/promoted_attrs.py`, migration 044), so reading them doesn't parse
+  each event's JSON. Queries use them automatically, with the same answers.
+  Events stored before an upgrade to 0.3 are read from the JSON until
+  `python scripts/materialize_promoted_attrs.py` has backfilled them (a few
+  minutes per column per 100 M events). To promote another key, add it to
+  `promoted_attrs.py` and a migration.
 - **Cost limit.** Before a query runs, the database estimates how many rows
   it will read. Each plan has a limit per query; a query over it is refused
   with a message. `POST /v1/query/estimate` (same body as `/query/logql`)
   returns the estimate without running anything.
 - A query returns at most 10,000 rows (events: 100 unless you `head` or
   `sort N`). A query runs for at most 30 seconds.
+- **Isolation per organization.** Each plan sets how many queries an
+  organization runs at once, across every API replica, and how much memory one
+  query may use (`config/query_limits.yml`). Over the concurrency limit, a
+  query waits up to 10 seconds for a slot, then gets **429** with
+  `Retry-After`; dashboards, saved searches and playbooks count too. Over the
+  memory limit, the query fails with **400** and what to change; it can't
+  slow the database for other organizations.
+
+  | Plan | Queries at once | Memory per query |
+  |---|---|---|
+  | Startup, education, non-profit | 2 | 2 GiB |
+  | Default, SMB | 4 | 4 GiB |
+  | Healthcare, government | 8 | 8 GiB |
+  | Enterprise, financial | 16 | 16 GiB |
+
+  A single-tenant deployment can override every plan with
+  `LOGFORGE_QUERY_MAX_CONCURRENT`, `LOGFORGE_QUERY_MAX_MEMORY_BYTES` and
+  `LOGFORGE_QUERY_QUEUE_SECONDS`.
+- **Cancelling.** `GET /v1/query/running` lists your organization's running
+  queries and its limits. Send your own `query_id` (a UUID) in the body of
+  `/query/logql` to cancel that query while it runs:
+  `DELETE /v1/query/running/{query_id}`; the query's caller gets **409**. The
+  search page's **Cancel** button does this. Responses carry
+  `query_info.query_id`.
 - Filter early: `where service = ...` and `where level = ...` narrow what is
   read the most, because events are stored sorted by them. Trace ids, source
   IPs and user ids have their own indexes.

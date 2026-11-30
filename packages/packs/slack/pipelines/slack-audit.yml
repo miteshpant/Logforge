@@ -1,0 +1,96 @@
+# Slack Enterprise Grid Audit Logs API entries (GET /audit/v1/logs, the
+# items of `entries`), one per line.
+name: slack-audit
+description: Slack Enterprise Grid audit log entries
+routing: {services: [slack, slack_audit]}
+processors:
+  # details.reason of an anomaly is a list: the first reason, and all of
+  # them as text (for contains).
+  - regex:
+      field: msg
+      patterns: ['"reason": ?\["(?P<anomaly_reason>[^"]+)"']
+    ignore_failure: true
+  - regex:
+      field: msg
+      patterns: ['"reason": ?\[(?P<anomaly_reasons>[^\]]*)\]']
+    ignore_failure: true
+  - json: {field: msg, target: attrs.sl}
+  - date: {field: attrs.sl.date_create, formats: [UNIX]}
+    ignore_failure: true
+  - script:
+      source: |
+        attrs.action = attrs.sl.action
+        attrs.event_type = attrs.sl.action
+        attrs.entry_id = attrs.sl.id
+        attrs.actor_type = field('attrs.sl.actor.type')
+        attrs.actor_name = field('attrs.sl.actor.user.name')
+        attrs.actor_email = field('attrs.sl.actor.user.email')
+        attrs.entity_type = field('attrs.sl.entity.type')
+        attrs.location_type = field('attrs.sl.context.location.type')
+        attrs.workspace = field('attrs.sl.context.location.name')
+        attrs.workspace_domain = field('attrs.sl.context.location.domain')
+        attrs.user_agent = field('attrs.sl.context.ua')
+        attrs.session_id = field('attrs.sl.context.session_id')
+        user_id = attrs.actor_email or field('attrs.sl.actor.user.id') or field('attrs.sl.actor.app.name')
+        src_ip = field('attrs.sl.context.ip_address')
+        service = 'slack'
+  - script:
+      source: |
+        attrs.target_user = field('attrs.sl.entity.user.email') if attrs.entity_type == 'user' else None
+        attrs.file_name = field('attrs.sl.entity.file.name') if attrs.entity_type == 'file' else None
+        attrs.file_type = field('attrs.sl.entity.file.filetype') if attrs.entity_type == 'file' else None
+        attrs.file_id = field('attrs.sl.entity.file.id') if attrs.entity_type == 'file' else None
+        attrs.channel = field('attrs.sl.entity.channel.name') if attrs.entity_type == 'channel' else None
+        attrs.channel_privacy = field('attrs.sl.entity.channel.privacy') if attrs.entity_type == 'channel' else None
+        attrs.app_name = field('attrs.sl.entity.app.name') if attrs.entity_type == 'app' else None
+        attrs.app_approved = str(lower(str(field('attrs.sl.entity.app.is_directory_approved')))) if attrs.entity_type == 'app' else None
+        attrs.entity_name = attrs.target_user or attrs.file_name or attrs.channel or attrs.app_name or field('attrs.sl.entity.workspace.name') or field('attrs.sl.entity.enterprise.name')
+        attrs.anomaly_reason = attrs.anomaly_reason if attrs.action == 'anomaly' else None
+        attrs.anomaly_reasons = attrs.anomaly_reasons if attrs.action == 'anomaly' else None
+        attrs.outcome = 'FAILURE' if attrs.action in ['user_login_failed', 'file_downloaded_blocked'] else 'SUCCESS'
+        attrs.login_failure = 'yes' if attrs.action == 'user_login_failed' else 'no'
+        level = 'warn' if attrs.outcome == 'FAILURE' or attrs.action == 'anomaly' else 'info'
+        msg = 'Slack ' + str(attrs.action) + ' by ' + str(user_id) + (' on ' + str(attrs.entity_type) + ' ' + str(attrs.entity_name) if attrs.entity_name else '') + ' from ' + str(src_ip) + (' (' + attrs.anomaly_reason + ')' if attrs.anomaly_reason else '')
+  - script:
+      source: |
+        attrs.ocsf.class_uid = 3002 if attrs.action in ['user_login', 'user_logout', 'user_login_failed'] else (6006 if startswith(attrs.action, 'file_') else (3001 if startswith(attrs.action, 'role_change_') or attrs.action in ['user_created', 'user_deactivated', 'user_reactivated', 'guest_created', 'user_session_reset_by_admin'] else (3006 if attrs.action in ['user_channel_join', 'user_channel_leave'] else 6003)))
+        attrs.ocsf.class_name = 'Authentication' if attrs.ocsf.class_uid == 3002 else ('File Hosting Activity' if attrs.ocsf.class_uid == 6006 else ('Account Change' if attrs.ocsf.class_uid == 3001 else ('Group Management' if attrs.ocsf.class_uid == 3006 else 'API Activity')))
+        attrs.ocsf.category_uid = 3 if attrs.ocsf.class_uid in [3001, 3002, 3006] else 6
+        attrs.ocsf.actor.user.name = user_id
+        attrs.ocsf.actor.user.uid = field('attrs.sl.actor.user.id')
+        attrs.ocsf.src_endpoint.ip = src_ip
+        attrs.ocsf.http_request.user_agent = attrs.user_agent
+        attrs.ocsf.status = 'Failure' if attrs.outcome == 'FAILURE' else 'Success'
+        attrs.ocsf.status_id = 2 if attrs.outcome == 'FAILURE' else 1
+        attrs.ocsf.activity_name = attrs.action
+        attrs.ocsf.metadata.uid = attrs.entry_id
+        attrs.ocsf.metadata.product.name = 'Slack'
+  - if: "attrs.ocsf.class_uid == 3002"
+    script:
+      source: |
+        attrs.ocsf.user.name = user_id
+        attrs.ocsf.activity_id = 2 if attrs.action == 'user_logout' else 1
+        attrs.ocsf.session.uid = attrs.session_id
+  - if: "attrs.ocsf.class_uid == 6006"
+    script:
+      source: |
+        attrs.ocsf.file.name = attrs.file_name
+        attrs.ocsf.file.uid = attrs.file_id
+        attrs.ocsf.file.type = attrs.file_type
+        attrs.ocsf.activity_id = 2 if startswith(attrs.action, 'file_downloaded') else (1 if attrs.action == 'file_uploaded' else (12 if attrs.action in ['file_shared', 'file_public_link_created'] else (13 if attrs.action == 'file_public_link_revoked' else (4 if attrs.action == 'file_deleted' else 99))))
+  - if: "attrs.ocsf.class_uid in [3001, 3006]"
+    script:
+      source: |
+        attrs.ocsf.user.name = attrs.target_user or user_id
+        attrs.ocsf.group.name = attrs.channel
+        attrs.ocsf.activity_id = (3 if attrs.action == 'user_channel_join' else 4) if attrs.ocsf.class_uid == 3006 else (1 if attrs.action in ['user_created', 'guest_created'] else (5 if attrs.action == 'user_deactivated' else 99))
+  - if: "attrs.ocsf.class_uid == 6003"
+    script:
+      source: |
+        attrs.ocsf.api.operation = attrs.action
+        attrs.ocsf.api.service.name = 'Slack'
+        attrs.ocsf.resources.type = attrs.entity_type
+        attrs.ocsf.resources.name = attrs.entity_name
+  - remove: {field: attrs.sl}
+  - compact: {field: attrs}
+  - compact: {field: attrs.ocsf}

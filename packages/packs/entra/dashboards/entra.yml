@@ -1,0 +1,24 @@
+name: Microsoft Entra ID
+description: Sign-ins and directory changes from Microsoft Entra ID (entra pack)
+panels:
+  - name: Sign-ins
+    type: metric
+    query: '| where service = "entra_id" and attrs.ocsf.class_uid = 3002 | stats count() as signins'
+  - name: Failed sign-ins
+    type: metric
+    query: '| where service = "entra_id" and attrs.login_failure = "yes" | stats count() as failed'
+  - name: Legacy-authentication sign-ins
+    type: metric
+    query: '| where service = "entra_id" and attrs.event_type = "signIn" and attrs.client_app in ["IMAP4", "POP3", "Authenticated SMTP", "Exchange ActiveSync", "Other clients"] | stats count() as legacy'
+  - name: Directory changes
+    type: metric
+    query: '| where service = "entra_id" and attrs.ocsf.class_uid = 3001 | stats count() as changes'
+  - name: Failed sign-ins over time
+    type: line_chart
+    query: '| where service = "entra_id" and attrs.login_failure = "yes" | timechart count()'
+  - name: Top directory changes
+    type: bar_chart
+    query: '| where service = "entra_id" and attrs.ocsf.class_uid = 3001 | top limit=10 attrs.event_type'
+  - name: Users with the most failed sign-ins
+    type: table
+    query: '| where service = "entra_id" and attrs.login_failure = "yes" | stats count() as failures, dc(src_ip) as sources by user_id | sort -failures | head 10'

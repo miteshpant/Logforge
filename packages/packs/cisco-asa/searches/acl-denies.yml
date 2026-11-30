@@ -1,0 +1,3 @@
+name: Cisco ASA ACL denies by source
+description: Sources the ASA's access lists denied (message 106023), by access list, destination port and interface.
+query: '| where service = "cisco-asa" and attrs.message_id = "106023" | stats count() as denied, dc(attrs.dst_ip) as destinations by src_ip, attrs.acl, attrs.dst_port, attrs.src_intf | sort -denied'

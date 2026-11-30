@@ -1,0 +1,111 @@
+# Proofpoint TAP SIEM API records (/v2/siem/all, or /v2/siem/messages/* and
+# /v2/siem/clicks/*), one per line: the items of messagesDelivered,
+# messagesBlocked, clicksPermitted and clicksBlocked. A record doesn't say
+# which list it came from, so a collector sends each list under its own
+# service (proofpoint_tap_clicks_blocked, ...). Under plain proofpoint_tap a
+# message with a quarantine folder counts as blocked and a click as
+# permitted.
+name: proofpoint-tap
+description: Proofpoint TAP messages and clicks (SIEM API JSON)
+routing:
+  services: [proofpoint, proofpoint_tap, proofpoint_tap_messages_delivered, proofpoint_tap_messages_blocked,
+             proofpoint_tap_clicks_permitted, proofpoint_tap_clicks_blocked]
+processors:
+  - json: {field: msg, target: attrs.tap}
+  - script:
+      source: |
+        attrs.record_type = 'click' if exists('attrs.tap.clickTime') else 'message'
+        attrs.tap_list = 'messages_delivered' if service == 'proofpoint_tap_messages_delivered' else ('messages_blocked' if service == 'proofpoint_tap_messages_blocked' else ('clicks_permitted' if service == 'proofpoint_tap_clicks_permitted' else ('clicks_blocked' if service == 'proofpoint_tap_clicks_blocked' else None)))
+        attrs.tap_list = attrs.tap_list or (('messages_blocked' if field('attrs.tap.quarantineFolder') else 'messages_delivered') if attrs.record_type == 'message' else 'clicks_permitted')
+        attrs.disposition = 'blocked' if endswith(attrs.tap_list, '_blocked') else ('delivered' if attrs.record_type == 'message' else 'permitted')
+        attrs.sender = attrs.tap.sender
+        attrs.sender_ip = attrs.tap.senderIP
+        attrs.message_id = attrs.tap.messageID
+        attrs.guid = attrs.tap.GUID
+        service = 'proofpoint'
+  - date: {field: attrs.tap.messageTime, formats: [ISO8601]}
+    if: "exists('attrs.tap.messageTime')"
+    ignore_failure: true
+  - date: {field: attrs.tap.clickTime, formats: [ISO8601]}
+    if: "exists('attrs.tap.clickTime')"
+    ignore_failure: true
+
+  # Messages.
+  - if: "attrs.record_type == 'message'"
+    script:
+      source: |
+        attrs.recipient = field('attrs.tap.recipient.0')
+        attrs.recipient_count = len(attrs.tap.recipient) if attrs.tap.recipient else 0
+        attrs.from_address = field('attrs.tap.fromAddress.0')
+        attrs.header_from = attrs.tap.headerFrom
+        attrs.subject = attrs.tap.subject
+        attrs.classification = field('attrs.tap.threatsInfoMap.0.classification')
+        attrs.threat_status = field('attrs.tap.threatsInfoMap.0.threatStatus')
+        attrs.threat_type = field('attrs.tap.threatsInfoMap.0.threatType')
+        attrs.threat = field('attrs.tap.threatsInfoMap.0.threat')
+        attrs.threat_id = field('attrs.tap.threatsInfoMap.0.threatId')
+        attrs.campaign_id = field('attrs.tap.threatsInfoMap.0.campaignId')
+        attrs.threat_count = len(attrs.tap.threatsInfoMap) if attrs.tap.threatsInfoMap else 0
+        attrs.malware_score = attrs.tap.malwareScore
+        attrs.phish_score = attrs.tap.phishScore
+        attrs.spam_score = attrs.tap.spamScore
+        attrs.impostor_score = attrs.tap.impostorScore
+        attrs.quarantine_folder = attrs.tap.quarantineFolder
+        attrs.quarantine_rule = attrs.tap.quarantineRule
+        attrs.size = attrs.tap.messageSize
+        user_id = attrs.recipient
+        src_ip = attrs.sender_ip
+        level = 'warn' if attrs.disposition == 'delivered' and attrs.threat_status == 'active' and lower(str(attrs.classification)) in ['malware', 'phish', 'impostor'] else 'info'
+        msg = 'Proofpoint message ' + attrs.disposition + ' (' + str(attrs.classification) + ', ' + str(attrs.threat_status) + ') from ' + str(attrs.sender) + ' to ' + str(attrs.recipient) + ': ' + str(attrs.subject)
+  - if: "attrs.record_type == 'message'"
+    script:
+      source: |
+        attrs.ocsf.class_uid = 4009
+        attrs.ocsf.class_name = 'Email Activity'
+        attrs.ocsf.category_uid = 4
+        attrs.ocsf.activity_id = 2
+        attrs.ocsf.direction_id = 1
+        attrs.ocsf.email.uid = attrs.guid
+        attrs.ocsf.email.message_uid = attrs.message_id
+        attrs.ocsf.email.smtp_from = attrs.sender
+        attrs.ocsf.email.to = attrs.tap.recipient
+        attrs.ocsf.email.subject = attrs.subject
+        attrs.ocsf.email.size = attrs.size
+        attrs.ocsf.src_endpoint.ip = src_ip
+        attrs.ocsf.disposition = 'Blocked' if attrs.disposition == 'blocked' else 'Allowed'
+        attrs.ocsf.disposition_id = 2 if attrs.disposition == 'blocked' else 1
+        attrs.ocsf.status = 'Success'
+  # "from" is a keyword in scripts: copy it with set.
+  - set: {field: attrs.ocsf.email.from, copy_from: attrs.from_address}
+    if: "attrs.record_type == 'message'"
+
+  # Clicks.
+  - if: "attrs.record_type == 'click'"
+    script:
+      source: |
+        attrs.recipient = attrs.tap.recipient
+        attrs.url = attrs.tap.url
+        attrs.click_ip = attrs.tap.clickIP
+        attrs.user_agent = attrs.tap.userAgent
+        attrs.classification = attrs.tap.classification
+        attrs.threat_status = attrs.tap.threatStatus
+        attrs.threat_id = attrs.tap.threatID
+        attrs.campaign_id = attrs.tap.campaignId
+        attrs.click_id = attrs.tap.id
+        user_id = attrs.recipient
+        src_ip = attrs.click_ip
+        level = 'warn' if attrs.threat_status == 'active' and lower(str(attrs.classification)) in ['malware', 'phish'] else 'info'
+        msg = 'Proofpoint click ' + attrs.disposition + ' (' + str(attrs.classification) + ', ' + str(attrs.threat_status) + ') by ' + str(user_id) + ' on ' + str(attrs.url)
+        attrs.ocsf.class_uid = 4012
+        attrs.ocsf.class_name = 'Email URL Activity'
+        attrs.ocsf.category_uid = 4
+        attrs.ocsf.activity_id = 3
+        attrs.ocsf.email_uid = attrs.message_id
+        attrs.ocsf.url.url_string = attrs.url
+        attrs.ocsf.src_endpoint.ip = src_ip
+        attrs.ocsf.actor.user.name = user_id
+        attrs.ocsf.http_request.user_agent = attrs.user_agent
+        attrs.ocsf.disposition = 'Blocked' if attrs.disposition == 'blocked' else 'Allowed'
+        attrs.ocsf.disposition_id = 2 if attrs.disposition == 'blocked' else 1
+  - remove: {field: attrs.tap}
+  - compact: {field: attrs}

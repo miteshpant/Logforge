@@ -168,6 +168,7 @@ class Col:
     literal: Any = None       # the Python value, for literals
     items: Optional[List["Col"]] = None  # for lists
     json_text: Optional[str] = None      # attrs.<path>: the JSON column it is read from
+    numeric_sql: Optional[str] = None    # a typed column holding exactly toFloat64OrNull(sql)
 
 
 def q(name: str) -> str:
@@ -209,6 +210,7 @@ class CompiledQuery:
     limit: int
     explicit_limit: bool
     rollup: bool = False
+    attrs_keys: List[str] = field(default_factory=list)  # top-level attrs keys read (field_usage.py)
 
 
 @dataclass
@@ -242,6 +244,10 @@ class Compiler:
             known = ", ".join(sorted(self.lookups)) or "none uploaded"
             raise PipelineError(f"Unknown lookup: {name}. Lookups: {known}")
         return meta
+
+    def next_lookup_id(self) -> int:
+        self._lookups_used = getattr(self, "_lookups_used", 0) + 1
+        return self._lookups_used
 
     def lookup_rows(self, meta: "LookupMeta") -> str:
         """The current version's rows of a tenant's lookup, as a subquery."""
@@ -285,7 +291,12 @@ class Compiler:
                  f"ts <= {self.bind(self.end)}"]
         if text_search:
             where.append(f"msg LIKE {self.bind('%' + like_escape(text_search) + '%')}")
-        sql = f"SELECT * FROM {self.table} WHERE {' AND '.join(where)}"
+        import promoted_attrs
+
+        # `*` leaves out MATERIALIZED columns: name the promoted ones so later
+        # stages can read them (ClickHouse drops the ones a query doesn't use).
+        extra = "".join(f", {c}" for c in promoted_attrs.columns_of(self.table))
+        sql = f"SELECT *{extra} FROM {self.table} WHERE {' AND '.join(where)}"
         return Scope(sql=sql, cols={}, open=True, events=True, real=set(LOG_COLUMNS))
 
     def rollup_base(self) -> Scope:
@@ -327,6 +338,21 @@ class Compiler:
         try:
             if is_complex_field(name):
                 field_name = validate_field(name)
+                import promoted_attrs
+
+                if field_name.startswith("attrs."):
+                    top = field_name[len("attrs."):].split(".", 1)[0]
+                    if not hasattr(self, "attrs_read"):
+                        self.attrs_read = set()
+                    self.attrs_read.add(top)
+
+                # A promoted key has its own column holding exactly this value. No `json_text`: the
+                # position(attrs, ...) pre-filter it enables would read the whole JSON column again,
+                # which is what promoting avoids (q01 2.3 s -> 0.87 s at 100 M rows).
+                promoted = promoted_attrs.column_for(field_name, self.table)
+                if promoted:
+                    numeric = promoted_attrs.numeric_column_for(field_name, self.table)
+                    return Col(promoted, STR, numeric_sql=numeric)
                 return Col(f"({complex_field_sql(field_name, self.bind_hint)})", STR,
                            json_text="attrs" if field_name.startswith("attrs.") else None)
             validate_field(name)
@@ -365,7 +391,7 @@ def to_num(col: Col) -> str:
     if col.type in (NUM, BOOL, NULL):
         return col.sql
     if col.type == STR:
-        return f"toFloat64OrNull({col.sql})"
+        return col.numeric_sql or f"toFloat64OrNull({col.sql})"
     if col.type == TIME:
         raise PipelineError("Arithmetic on a time is not supported; use a function such as hour(ts)")
     raise PipelineError("A list cannot be used here")
@@ -1380,31 +1406,45 @@ class Pipeline:
                                     f"(columns: {', '.join(c for c in meta.columns if c != meta.key)})")
             if not _NAME_RE.match(alias):
                 raise PipelineError(f"`lookup`: {alias!r} is not a valid name")
-        key = Col(f"toString({self.c.resolve(scope, field_name).sql})", STR)
-        scope = self.add_column(scope, "__lk", key)
-        visible = self.visible(scope)
-        joined = (f"FROM ({scope.sql}) AS l ANY LEFT JOIN ({self.c.lookup_rows(meta)}) AS r "
-                  f"ON l.`__lk` = r.key")
-        values = [(alias, Col(f"if(r.key = '', NULL, r.values[{self.c.bind(column)}])", STR))
-                  for column, alias in outputs]
+        key_sql = f"toString({self.c.resolve(scope, field_name).sql})"
+        # The lookup (at most lookup_tables.MAX_ROWS rows) is read once, as a scalar: its keys and each
+        # output column's values, in one aggregate so they stay aligned. transform() on constant arrays
+        # is a hash lookup per event. This was an ANY LEFT JOIN, which took 9 s at 100 M events (q14)
+        # against 1.7 s for this. A key missing from the lookup gives NULL, as the join did; a key present
+        # without that column gives '', as the join's map access did.
+        n = self.c.next_lookup_id()
+        table = f"__lt{n}"
+        arrays = ", ".join(f"groupArray(values[{self.c.bind(column)}])" for column, _ in outputs)
+        scalar = (f"(SELECT (groupArray(key), {arrays}) FROM (SELECT key, any(values) AS values "
+                  f"FROM ({self.c.lookup_rows(meta)}) GROUP BY key))")
+        values = [(alias, Col(f"transform({key_sql}, tupleElement({table}, 1), "
+                              f"CAST(tupleElement({table}, {i + 2}) AS Array(Nullable(String))), "
+                              f"CAST(NULL AS Nullable(String)))", STR))
+                  for i, (_column, alias) in enumerate(outputs)]
+        aliases = {a for a, _ in values}
+        with_clause = f"WITH {scalar} AS {table} "
         if scope.open:
-            kept = [n for n in scope.real if n != "__lk"]
-            select = [f"l.{q(n)} AS {q(n)}" for n in sorted(kept) if n not in {a for a, _ in values}]
-            select += [f"{c.sql} AS {q(a)}" for a, c in values]
-            computed = [n for n in scope.computed if n != "__lk" and n not in {a for a, _ in values}]
-            cols = {n: c for n, c in scope.cols.items() if n != "__lk"}
-            for alias, c in values:
+            present = set(scope.real) | set(scope.computed)
+            replace = [f"{c.sql} AS {q(a)}" for a, c in values if a in present]
+            added = [f"{c.sql} AS {q(a)}" for a, c in values if a not in present]
+            star = "*" + (f" REPLACE ({', '.join(replace)})" if replace else "")
+            computed = [n for n in scope.computed if n not in aliases]
+            cols = dict(scope.cols)
+            for alias, _ in values:
                 cols[alias] = Col(q(alias), STR)
-            return Scope(**{**scope.__dict__, "sql": f"SELECT {', '.join(select)} {joined}", "cols": cols,
-                            "real": (set(kept) | {a for a, _ in values}), "computed": computed + [a for a, _ in values],
-                            "hidden": scope.hidden - {a for a, _ in values}})
-        names = [n for n in visible if n != "__lk" and n not in {a for a, _ in values}]
-        select = [f"l.{q(n)} AS {q(n)}" for n in names] + [f"{c.sql} AS {q(a)}" for a, c in values]
+            return Scope(**{**scope.__dict__,
+                            "sql": f"{with_clause}SELECT {', '.join([star] + added)} FROM ({scope.sql})",
+                            "cols": cols, "real": set(scope.real) | aliases,
+                            "computed": computed + [a for a, _ in values if a not in present],
+                            "hidden": scope.hidden - aliases})
+        visible = self.visible(scope)
+        names = [n for n in visible if n not in aliases]
+        select = [q(n) for n in names] + [f"{c.sql} AS {q(a)}" for a, c in values]
         cols = {n: Col(q(n), scope.cols[n].type) for n in names}
         cols.update({a: Col(q(a), STR) for a, _ in values})
         order = [(s, d) for s, d in scope.order if s in {q(n) for n in names}]
-        return Scope(**{**scope.__dict__, "sql": f"SELECT {', '.join(select)} {joined}", "cols": cols,
-                        "order": order})
+        return Scope(**{**scope.__dict__, "sql": f"{with_clause}SELECT {', '.join(select)} FROM ({scope.sql})",
+                        "cols": cols, "order": order})
 
     def join(self, scope: Scope, body: str) -> Scope:
         """join [type=inner|left] [max=N] key[, key] [ subsearch ]"""
@@ -1732,7 +1772,8 @@ def _finish(compiler: Compiler, pipeline: "Pipeline", scope: Scope, explicit_lim
     limit = scope.limit if scope.limit is not None else (DEFAULT_EVENT_ROWS if scope.events else max_rows)
     sql, columns = final_select(pipeline, scope, limit)
     return CompiledQuery(sql=sql, params=compiler.params, columns=columns, result_type=scope.kind,
-                         limit=int(limit), explicit_limit=explicit_limit, rollup=rolled)
+                         limit=int(limit), explicit_limit=explicit_limit, rollup=rolled,
+                         attrs_keys=sorted(getattr(compiler, "attrs_read", set())))
 
 
 # ---------------------------------------------------------------------------

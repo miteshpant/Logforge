@@ -1,0 +1,33 @@
+id: crowdstrike
+name: CrowdStrike Falcon Data Replicator
+version: 1.0.0
+description: >
+  CrowdStrike Falcon Data Replicator (FDR) telemetry, read from the FDR S3
+  bucket by the S3/SQS connector: process launches (ProcessRollup2),
+  network connections (NetworkConnectIP4) and logons (UserLogon,
+  UserLogonFailed2), mapped to OCSF Process Activity, Network Activity and
+  Authentication with flat fields: event_type, process_name,
+  parent_process, command_line, sha256, dst_ip, dst_port, logon_type,
+  outcome. Rules for Office applications starting shells, encoded
+  PowerShell, LSASS dumps through comsvcs.dll, shadow copy deletion and
+  remote desktop logons from public addresses.
+sources:
+  - name: >-
+      Falcon Data Replicator: its S3 bucket and SQS queue in Settings →
+      Connectors → AWS S3 via SQS, format json_lines, service crowdstrike_fdr
+    service: crowdstrike_fdr
+samples:
+  - file: samples/fdr.jsonl
+    service: crowdstrike_fdr
+    pipeline: crowdstrike-fdr
+    expect:
+      - contains: process powershell.exe started by winword.exe
+        fields: {attrs.event_type: ProcessRollup2, user_id: dana, host: WS-044, attrs.ocsf.class_uid: 1007,
+                 attrs.ocsf.process.name: powershell.exe}
+      - contains: to 198.51.100.77:4444/tcp
+        fields: {src_ip: 10.0.0.44, attrs.dst_port: 4444, attrs.ocsf.class_uid: 4001}
+      - contains: logon FAILURE for administrator
+        fields: {attrs.outcome: FAILURE, level: warn, src_ip: 203.0.113.50, attrs.ocsf.status_id: 2,
+                 attrs.ocsf.class_uid: 3002}
+    rules: [crowdstrike-office-spawns-shell, crowdstrike-encoded-powershell, crowdstrike-lsass-minidump,
+            crowdstrike-shadow-copy-deletion, crowdstrike-rdp-logon]

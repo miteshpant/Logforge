@@ -1,6 +1,6 @@
 id: windows
 name: Windows Security and Sysmon
-version: 1.0.0
+version: 1.1.0
 description: >
   Windows event logs as JSON, from NXLog (im_msvistalog with to_json, event
   data as top-level fields) or Winlogbeat (winlog.event_data): the Security

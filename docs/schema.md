@@ -57,6 +57,17 @@ is checked against it in CI.
 | `http_request.url.url_string` | url_t | `attrs.url` | `url.full` | Full URL. |
 | `http_request.user_agent` | string_t | `attrs.user_agent`, `attrs.http_user_agent` | `user_agent.original` | User agent. |
 | `http_response.code` | integer_t | `attrs.status_code`, `attrs.response`, `status` (nonzero_int) | `http.response.status_code` | HTTP status code. |
+| `api.operation` | string_t | set by the source's pipeline | `rpc.method` | The API call, e.g. ConsoleLogin, SetIamPolicy, MailItemsAccessed, create (Kubernetes verb). |
+| `api.service.name` | string_t | set by the source's pipeline | `rpc.service` | The service called, e.g. iam.amazonaws.com, storage.googleapis.com, Exchange. |
+| `cloud.provider` | string_t | set by the source's pipeline | `cloud.provider` | The cloud, e.g. AWS, GCP. |
+| `finding_info.uid` | string_t | set by the source's pipeline | `finding.uid` | The finding's id in the product that raised it. |
+| `finding_info.title` | string_t | set by the source's pipeline | `finding.title` | The finding's title. |
+| `finding_info.types` | string_t | set by the source's pipeline | `finding.type` | The finding's type, e.g. a GuardDuty type or an ASFF type. |
+| `cloud.account.uid` | string_t | set by the source's pipeline | `cloud.account.id` | The cloud account, e.g. an AWS account id. |
+| `cloud.region` | string_t | set by the source's pipeline | `cloud.region` | The cloud region. |
+| `resources.type` | string_t | set by the source's pipeline | — | The type of the resource acted on, e.g. AwsS3Bucket, pods. |
+| `resources.name` | string_t | set by the source's pipeline | — | The resource acted on. |
+| `group.name` | string_t | `attrs.group`, `attrs.group_name` | — | The group in a group membership change. |
 | `process.name` | string_t | `attrs.process_name`, `attrs.Image` | `process.executable.name` | Process name or image. |
 | `process.cmd_line` | string_t | `attrs.command_line`, `attrs.CommandLine` | `process.command_line` | Command line. |
 | `process.pid` | integer_t | `attrs.process_id`, `attrs.pid` (int) | `process.pid` | Process id. |
@@ -136,7 +147,139 @@ Click a field to see its exact top values and their share. Click **+** or
 The query bar also autocompletes these field names.
 
 The same data is available through the API:
-- `GET /v1/fields?window=24h`: the catalogue, computed from a sample of the
-  most recent events (2,000 by default);
+- `GET /v1/fields?window=24h`: the catalogue (see below);
 - `GET /v1/fields/values?field=attrs.http.status&window=24h`: exact top
-  values, plus total and distinct counts.
+  values, plus total and distinct counts;
+- `GET /v1/fields/history?field=attrs.status&window=31d`: per day, the
+  events, how many had the field, each type it had, and the days its main
+  type changed.
+
+### The persistent field catalogue
+
+Every field of every event is counted as it is stored (migration 047, a
+materialized view into `field_index_mt`). The counts are kept per tenant,
+day, service and type for 400 days. Covered fields:
+
+- the top-level columns that have a value;
+- `attrs` paths three levels deep (`attrs.a`, `attrs.a.b`, `attrs.a.b.c`).
+  A deeper object is recorded as `object`.
+
+Types are `string`, `number`, `boolean`, `array`, `object` and `ip` (a
+string that parses as an address).
+
+So the catalogue lists:
+
+- every field in the window, including one that appeared in a single event
+  a week ago, which a sample would miss;
+- exact event counts and presence;
+- first and last seen;
+- every type a field has had: `types` and `type_changed`, for example a
+  `status` that was a number and became a string after a shipper change.
+
+Example values, cardinality and the derived `ocsf.*` fields still come from
+a sample of the most recent events (2,000 by default). Fields marked
+`indexed: false` are known only from that sample.
+
+Events stored before migration 047 aren't in the index. Index them once with:
+
+```bash
+python scripts/backfill_field_index.py
+```
+
+It runs the view's own SELECT over `logs_raw_mt`, day by day, for events
+older than the view. Run it once: running it again counts those days twice.
+
+**What it costs.** Measured on ClickHouse 23.8 by inserting a million events
+with ten `attrs` fields, three levels deep: 13.0 s with the index against
+7.2 s without, about 6 µs more per event. The view expands each event into
+one row per field and groups them. At this stack's measured end-to-end
+ingest (about 180 to 1,900 events per second, bounded by detection;
+[benchmarks](benchmarks/README.md)), that is roughly 1% of one ClickHouse
+core. The end-to-end benchmark could not complete in the container where
+this was built, so the end-to-end effect is not measured here.
+
+## OCSF classes and conformance
+
+Each pack's pipelines set an event's OCSF class (`attrs.ocsf.class_uid`) and
+the class's fields. `apps/api/config/schema/ocsf_classes.yml` lists, for each
+class the packs use, the fields an event of that class should carry. A
+field is on the list only if the sources sending that class can supply it.
+auditd's SYSCALL record, for example, has neither the command line nor the
+file path, so neither is required of Process or File System Activity.
+
+Pack CI checks every pack's sample events against it. Every event needs a
+class, and at least 95% of the listed fields must resolve (as `ocsf.<path>`
+does in a query). Samples marked `ocsf: false`, plain application lines, are
+left out.
+
+| Class | Fields checked |
+|---|---|
+| 1001 File System Activity | time, actor.user.name, process.name, device.hostname |
+| 1007 Process Activity | time, actor.user.name, process.name, device.hostname |
+| 1008 Event Log Activity | time, actor.user.name, device.hostname |
+| 2004 Detection Finding | time, finding_info.uid, finding_info.title, severity_id |
+| 3001 Account Change | time, actor.user.name, user.name, status, activity_name |
+| 3002 Authentication | time, user.name (who signed in), status, status_id, activity_id (1 Logon, 2 Logoff), src_endpoint.ip |
+| 3004 Entity Management | time, actor.user.name, entity.name, entity.type, activity_name |
+| 3006 Group Management | time, actor.user.name, user.name, activity_name |
+| 4001 Network Activity | time, src_endpoint.ip, dst_endpoint.ip, dst_endpoint.port, connection_info.protocol_name |
+| 4002 HTTP Activity | time, src_endpoint.ip, http_request.http_method, http_request.url.path, http_response.code |
+| 4003 DNS Activity | time, src_endpoint.ip, dst_endpoint.ip, query.hostname, query.type |
+| 4009 Email Activity | time, email.from, email.to, email.subject, email.message_uid, src_endpoint.ip |
+| 4012 Email URL Activity | time, email_uid, url.url_string, disposition |
+| 6003 API Activity | time, actor.user.name, api.operation, src_endpoint.ip, status |
+| 6006 File Hosting Activity | time, actor.user.name, file.name, src_endpoint.ip, activity_name |
+
+Results on the shipped packs' samples (2026-11-29):
+
+| Pack | Classes | Fields mapped |
+|---|---|---|
+| aws | Network Activity, API Activity | 100% |
+| entra | Authentication, Account Change | 100% |
+| gcp | API Activity | 100% |
+| github | API Activity, Account Change | 100% |
+| identity (Okta, Google Workspace) | Authentication, Account Change | 97.9%: one admin event names no target user |
+| kubernetes | API Activity (container logs: none) | 100% |
+| linux | Authentication, Process, File System Activity (syslog: none) | 98.4%: one file read by a system process has no login user |
+| m365 | Authentication, API Activity | 100% |
+| web | HTTP Activity (error log: none) | 100% |
+| zeek, suricata, fortinet | Network, DNS, HTTP Activity, Detection Finding, Authentication | 100% |
+| cisco-asa | Network Activity, Authentication, Detection Finding | 97%: AAA success (113004) carries no client address; ICMP has no port |
+| duo, proofpoint, slack | Authentication, Account Change, Email and Email URL Activity, API and File Hosting Activity, Group Management | 100% |
+| pingone | Authentication, Account Change, Entity Management | 98.5%: admin-console access checks carry no client address |
+| windows | Authentication, Group Management, Process, Network, Event Log Activity | 100% |
+
+The first measurement found 63% to 91% on six packs. The fixes:
+
+- network events now set their protocol (VPC Flow, Sysmon);
+- API events carry their operation and outcome (GitHub, Microsoft 365);
+- sign-ins set `user.name`, the user who signed in (Okta, Google Workspace,
+  sshd);
+- sudo commands are Process Activity;
+- auditd file opens are File System Activity and auditd logins are
+  Authentication;
+- Sysmon events carry the process name, and Windows group changes the member
+  and the activity.
+
+## Rules on the schema
+
+These rules name OCSF fields only, so one rule covers every source mapped to
+the class. `tests/test_schema_rules_across_packs.py` runs each one over
+every pack's parsed samples. Each must fire on exactly the events it
+describes, from at least two sources.
+
+| Rule | Class | Fires on (pack samples) |
+|---|---|---|
+| `lf-schema-failed-logon`: a failed logon | Authentication: activity Logon, status Failure | every failed sign-in in crowdstrike, entra, identity (Okta and Google Workspace), linux (sshd), m365, mde and windows |
+| `lf-schema-logon-brute-force`: 5 or more failed logons from one address in 5 minutes, counted across sources | the rule above | (a correlation, see `tests/test_schema_detection_across_sources.py`) |
+| `lf-schema-process-from-temp`: a process started from a temporary directory | Process Activity | Linux auditd (`/tmp/.cache/xmrig`), Windows Sysmon (`AppData\Local\Temp\winupdate.exe`), Defender for Endpoint (`AppData\Local\Temp\procdump64.exe`) |
+| `lf-schema-cloud-audit-logging-disabled`: a cloud audit trail stopped or deleted | API Activity | AWS CloudTrail `StopLogging`, GCP `DeleteSink` |
+
+Before this check, the failed-logon rule fired only on Linux among the
+packs. The Entra, Okta, Google Workspace, Microsoft 365 and Windows
+mappings didn't set `activity_id`, and Windows didn't set `status_id`.
+Authentication now requires both, so pack CI catches it if they go missing.
+
+Each pack's own rules still use its flat fields (`event_type`, `outcome`
+and so on), which its pipeline writes next to the OCSF ones. Both keep
+working.

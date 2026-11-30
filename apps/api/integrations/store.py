@@ -6,7 +6,17 @@ import json
 import uuid
 from typing import Any, Dict, List, Optional
 
+from cmk import KeyError_, open_for, seal_for
+
 from .secrets import SecretBox
+
+
+def _names(tenant_id: str, sealed: str, box) -> List[str]:
+    """The secret names set, for listings; a customer key that's unavailable shows as such, not as an error."""
+    try:
+        return sorted(open_for(tenant_id, sealed, box))
+    except KeyError_:
+        return ["(customer key unavailable)"]
 
 
 class IntegrationStore:
@@ -33,15 +43,15 @@ class IntegrationStore:
         return out
 
     def list(self, tenant_id: str) -> List[Dict[str, Any]]:
-        return [self.public(r, list(self.box.open(r["_secrets"]))) for r in self._rows(tenant_id)]
+        return [self.public(r, _names(tenant_id, r["_secrets"], self.box)) for r in self._rows(tenant_id)]
 
     def get(self, tenant_id: str, integration_id: str, with_secrets: bool = False) -> Optional[Dict[str, Any]]:
         rows = self._rows(tenant_id, integration_id)
         if not rows:
             return None
         row = rows[0]
-        opened = self.box.open(row["_secrets"])
-        out = self.public(row, list(opened))
+        opened = open_for(tenant_id, row["_secrets"], self.box) if with_secrets else {}
+        out = self.public(row, list(opened) if with_secrets else _names(tenant_id, row["_secrets"], self.box))
         if with_secrets:
             out["secrets"] = opened
         return out
@@ -64,7 +74,7 @@ class IntegrationStore:
             else:
                 merged.pop(name, None)
         row = {**row, "id": row.get("id") or uuid.uuid4().hex}
-        self._write(tenant_id, row, self.box.seal(merged), user_id)
+        self._write(tenant_id, row, seal_for(tenant_id, merged, self.box), user_id)
         return self.public({**row, "updated_by": user_id}, list(merged))
 
     def merged_secrets(self, tenant_id: str, integration_id: Optional[str], secrets: Optional[Dict[str, str]]

@@ -388,63 +388,110 @@ async def initialize_engines():
             # This is not critical for startup, so don't fail
             alert_rule_cache_instance = None
 
-        # Initialize quota reset scheduler (disabled during development)
-        # ENH-030: re-enabled. The scheduler was disabled pending "database
-        # permissions"; the actual cause was that QuotaResetService was missing
-        # from DatabaseLayer.AUTHORIZED_SERVICES, so construction raised
-        # SecurityError. That registry gap is fixed.
-        #
-        # Without this running, tenant quotas never reset: usage accumulates
-        # forever until tenants are wrongly blocked or wrongly billed.
-        try:
-            from services.quota_reset_service import get_quota_reset_scheduler
-            scheduler = get_quota_reset_scheduler()
-            asyncio.create_task(scheduler.start_scheduler())
-            logger.info("Quota reset scheduler started")
-        except Exception as e:
-            # Billing correctness matters, but a scheduler failure must not
-            # block the API from serving traffic. Logged at error level so it
-            # is visible rather than silently skipped.
-            logger.error(f"Failed to start quota reset scheduler: {e}")
+        # Schedulers run in the API (or all-in-one) process, not in ingest
+        # workers (LOGFORGE_ROLE, process_role.py).
+        from process_role import runs_schedulers
+        if runs_schedulers():
+            # Initialize quota reset scheduler (disabled during development)
+            # ENH-030: re-enabled. The scheduler was disabled pending "database
+            # permissions"; the actual cause was that QuotaResetService was missing
+            # from DatabaseLayer.AUTHORIZED_SERVICES, so construction raised
+            # SecurityError. That registry gap is fixed.
+            #
+            # Without this running, tenant quotas never reset: usage accumulates
+            # forever until tenants are wrongly blocked or wrongly billed.
+            try:
+                from services.quota_reset_service import get_quota_reset_scheduler
+                scheduler = get_quota_reset_scheduler()
+                asyncio.create_task(scheduler.start_scheduler())
+                logger.info("Quota reset scheduler started")
+            except Exception as e:
+                # Billing correctness matters, but a scheduler failure must not
+                # block the API from serving traffic. Logged at error level so it
+                # is visible rather than silently skipped.
+                logger.error(f"Failed to start quota reset scheduler: {e}")
 
-        # Threat intelligence feeds (Phase 3): runs each tenant's due feeds.
-        try:
-            from threat_feed_scheduler import start_scheduler as start_threat_feeds
-            if start_threat_feeds():
-                logger.info("Threat feed scheduler started")
-        except Exception as e:
-            logger.error(f"Failed to start the threat feed scheduler: {e}")
+            # Threat intelligence feeds (Phase 3): runs each tenant's due feeds.
+            try:
+                from threat_feed_scheduler import start_scheduler as start_threat_feeds
+                if start_threat_feeds():
+                    logger.info("Threat feed scheduler started")
+            except Exception as e:
+                logger.error(f"Failed to start the threat feed scheduler: {e}")
 
-        # Saved searches (Phase 6): runs each tenant's due scheduled searches.
-        try:
-            from routers.searches_api import start_scheduler as start_saved_searches
-            if start_saved_searches():
-                logger.info("Saved search scheduler started")
-        except Exception as e:
-            logger.error(f"Failed to start the saved search scheduler: {e}")
+            # Saved searches (Phase 6): runs each tenant's due scheduled searches.
+            try:
+                from routers.searches_api import start_scheduler as start_saved_searches
+                if start_saved_searches():
+                    logger.info("Saved search scheduler started")
+            except Exception as e:
+                logger.error(f"Failed to start the saved search scheduler: {e}")
 
-        # Storage tiers (Phase 12): buckets, the tiered policy and table TTLs,
-        # then the hourly retention job (LOGFORGE_RETENTION_JOB).
-        try:
-            from routers.storage_tiers_api import start as start_storage_tiers
-            if start_storage_tiers():
-                logger.info("Retention job started")
-        except Exception as e:
-            logger.error(f"Failed to start storage tiers: {e}")
+            # Storage tiers (Phase 12): buckets, the tiered policy and table TTLs,
+            # then the hourly retention job (LOGFORGE_RETENTION_JOB).
+            try:
+                from routers.storage_tiers_api import start as start_storage_tiers
+                if start_storage_tiers():
+                    logger.info("Retention job started")
+            except Exception as e:
+                logger.error(f"Failed to start storage tiers: {e}")
 
-        # Playbooks (Phase 13): start runs from new alerts and cases.
-        try:
-            from playbooks.service import start as start_playbooks
-            if start_playbooks():
-                logger.info("Playbook dispatcher started")
-            from integrations.sync_service import start as start_ticket_sync
-            if start_ticket_sync():
-                logger.info("Ticket sync started")
-            from routers.reports_api import start as start_reports
-            if start_reports():
-                logger.info("Report scheduler started")
-        except Exception as e:
-            logger.error(f"Failed to start playbooks: {e}")
+            # Playbooks (Phase 13): start runs from new alerts and cases.
+            try:
+                from playbooks.service import start as start_playbooks
+                if start_playbooks():
+                    logger.info("Playbook dispatcher started")
+                from integrations.sync_service import start as start_ticket_sync
+                if start_ticket_sync():
+                    logger.info("Ticket sync started")
+                from routers.reports_api import start as start_reports
+                if start_reports():
+                    logger.info("Report scheduler started")
+            except Exception as e:
+                logger.error(f"Failed to start playbooks: {e}")
+
+            # Stored daily risk (enterprise plan 3.3): hourly, LOGFORGE_RISK_HISTORY_JOB.
+            try:
+                from entity_risk_history import start as start_risk_history
+                if start_risk_history():
+                    logger.info("Risk history job started")
+            except Exception as e:
+                logger.error(f"Failed to start the risk history job: {e}")
+
+            # Log patterns kept per service (enterprise plan 3.3): hourly, LOGFORGE_PATTERN_INDEX_JOB.
+            try:
+                from pattern_index import start as start_pattern_index
+                if start_pattern_index():
+                    logger.info("Pattern index job started")
+            except Exception as e:
+                logger.error(f"Failed to start the pattern index job: {e}")
+
+            # Entity activity per hour for behaviour baselines (enterprise plan 3.3): LOGFORGE_ENTITY_ACTIVITY_JOB.
+            try:
+                from entity_activity import start as start_entity_activity
+                if start_entity_activity():
+                    logger.info("Entity activity job started")
+            except Exception as e:
+                logger.error(f"Failed to start the entity activity job: {e}")
+
+            # Immutable audit log (enterprise plan Phase 6): LOGFORGE_AUDIT_SEAL_JOB.
+            try:
+                from routers.audit_chain_api import start as start_audit_seal
+                if start_audit_seal():
+                    logger.info("Audit sealing job started")
+            except Exception as e:
+                logger.error(f"Failed to start the audit sealing job: {e}")
+
+            # Pull connectors (enterprise plan 2.1): one replica per tick (lease).
+            if os.getenv("LOGFORGE_PULL_CONNECTORS", "on").lower() not in ("off", "false", "0"):
+                try:
+                    from connectors.runner import loop as connectors_loop
+                    from connectors.store import ConnectorStore
+
+                    asyncio.create_task(connectors_loop(lambda: ConnectorStore(get_clickhouse_client())))
+                    logger.info("Pull connectors started")
+                except Exception as e:
+                    logger.error(f"Failed to start pull connectors: {e}")
 
         logger.info("All engines initialized successfully")
 
@@ -615,6 +662,15 @@ async def lifespan(app):
     from ingest_pipeline import start_ingest_pipeline
     await start_ingest_pipeline()
 
+    # Ingest metering for the free tier (LICENSING.md): flushed every minute.
+    import ingest_meter
+    ingest_meter.start()
+    import licensing
+    from process_role import role as process_role
+    if process_role() != "worker":
+        licensing.start()
+    logger.info(f"Process role: {process_role()}")
+
     logger.info("Logforge API server started successfully")
 
     yield
@@ -631,6 +687,11 @@ async def lifespan(app):
         logger.warning(f"Failed to stop storage quota sync service: {str(e)}")
 
     # Shutdown write buffer service (flushes remaining logs)
+    try:
+        import ingest_meter
+        await asyncio.to_thread(ingest_meter.flush_now)
+    except Exception as e:
+        logger.warning(f"Failed to flush the ingest meter: {str(e)}")
     try:
         from services.write_buffer_service import shutdown_write_buffer
         await shutdown_write_buffer()

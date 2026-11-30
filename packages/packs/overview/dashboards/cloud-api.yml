@@ -1,0 +1,21 @@
+name: Cloud and SaaS API activity
+description: API calls (OCSF class 6003) from AWS, Google Cloud, Microsoft 365, GitHub and Kubernetes.
+panels:
+  - name: API calls
+    type: metric
+    query: '| where ocsf.class_uid = 6003 | stats count() as calls'
+  - name: Denied or failed calls
+    type: metric
+    query: '| where ocsf.class_uid = 6003 and ocsf.status_id = 2 | stats count() as failed'
+  - name: Calls by source
+    type: bar_chart
+    query: '| where ocsf.class_uid = 6003 | stats count() as events by service | sort -events | head 15'
+  - name: Outcome over time
+    type: line_chart
+    query: '| where ocsf.class_uid = 6003 | timechart count() by ocsf.status'
+  - name: Actors across platforms
+    type: table
+    query: '| where ocsf.class_uid = 6003 | stats count() as calls, dc(service) as platforms, dc(ocsf.api.operation) as operations by ocsf.actor.user.name | sort -platforms, -calls | head 20'
+  - name: Most failed operations
+    type: table
+    query: '| where ocsf.class_uid = 6003 and ocsf.status_id = 2 | stats count() as failed by service, ocsf.api.operation | sort -failed | head 20'

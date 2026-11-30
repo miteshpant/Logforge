@@ -1,0 +1,63 @@
+# Azure Activity Log records, as Azure Monitor exports them (diagnostic
+# settings to an Event Hub): one record per line. The Kafka receiver, reading
+# the Event Hub through its Kafka endpoint, splits each {"records": [...]}
+# message into one event per record.
+name: azure-activity
+description: Azure Activity Log (control-plane operations on subscriptions and resources)
+routing: {services: [azure_activity, azure-activity, activitylog]}
+processors:
+  # The caller's UPN is a claim whose name is a URL, which a path can't reach.
+  - regex:
+      field: msg
+      patterns: ['"http://schemas\.xmlsoap\.org/ws/2005/05/identity/claims/upn":"(?P<caller>[^"]+)"']
+    ignore_failure: true
+  # An NSG rule opened to any source.
+  - regex:
+      field: msg
+      patterns: ['\\"sourceAddressPrefix\\": ?\\"(?P<source_prefix>[^\\"]+)\\"']
+    ignore_failure: true
+  - json: {field: msg, target: attrs.az}
+  - date: {field: attrs.az.time, formats: [ISO8601]}
+    ignore_failure: true
+  - regex:
+      field: attrs.az.resourceId
+      patterns: ['(?i)^/subscriptions/(?P<subscription>[^/]+)(?:/resourcegroups/(?P<resource_group>[^/]+))?(?:/.*)?/(?P<resource_name>[^/]+)$']
+    ignore_failure: true
+  - regex:
+      field: attrs.az.operationName
+      patterns: ['^(?P<provider>[^/]+)/']
+    ignore_failure: true
+  - script:
+      source: |
+        attrs.operation = lower(attrs.az.operationName)
+        attrs.provider = lower(attrs.provider)
+        attrs.category = attrs.az.category
+        attrs.outcome = 'SUCCESS' if attrs.az.resultType in ['Success', 'Succeeded', 'Start', 'Accept'] else 'FAILURE'
+        attrs.result = attrs.az.resultSignature
+        attrs.resource_id = lower(attrs.az.resourceId)
+        attrs.subscription = lower(attrs.subscription)
+        attrs.resource_group = lower(attrs.resource_group) if attrs.resource_group else None
+        attrs.resource_name = lower(attrs.resource_name)
+        attrs.role = field('attrs.az.identity.authorization.evidence.role')
+        attrs.open_to_internet = 'yes' if attrs.source_prefix in ['*', '0.0.0.0/0', 'Internet', 'Any'] else None
+        user_id = attrs.caller or field('attrs.az.identity.claims.name') or ''
+        src_ip = attrs.az.callerIpAddress
+        level = 'warn' if attrs.outcome == 'FAILURE' else 'info'
+        msg = attrs.operation + ' ' + attrs.outcome + ' by ' + str(user_id) + ' on ' + str(attrs.resource_name)
+        host = attrs.subscription or 'azure'
+        service = 'azure_activity'
+        attrs.ocsf.class_uid = 6003
+        attrs.ocsf.class_name = 'API Activity'
+        attrs.ocsf.api.operation = attrs.operation
+        attrs.ocsf.api.service.name = attrs.provider
+        attrs.ocsf.actor.user.name = user_id
+        attrs.ocsf.src_endpoint.ip = src_ip
+        attrs.ocsf.status = 'Success' if attrs.outcome == 'SUCCESS' else 'Failure'
+        attrs.ocsf.status_id = 1 if attrs.outcome == 'SUCCESS' else 2
+        attrs.ocsf.cloud.provider = 'Azure'
+        attrs.ocsf.cloud.account.uid = attrs.subscription
+        attrs.ocsf.resources.name = attrs.resource_id
+  # The record stays under attrs.az with its Azure names (operationName, resourceId ...),
+  # which SigmaHQ rules use.
+  - remove: {field: [attrs.caller, attrs.source_prefix], ignore_missing: true}
+  - compact: {field: attrs}

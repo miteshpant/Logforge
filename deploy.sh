@@ -177,7 +177,7 @@ main() {
     
     # Step 5: Start application services
     print_status "Starting application services..."
-    docker compose -f infra/docker/compose.yml up -d api ui admin-ui
+    docker compose -f infra/docker/compose.yml up -d api ingest-worker ui admin-ui
     
     # Step 6: Wait for application services
     print_status "Waiting for application services to start..."

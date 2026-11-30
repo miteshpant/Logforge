@@ -1,0 +1,1893 @@
+{
+"source": "MITRE ATT&CK Enterprise v16.1 (attack-stix-data), detects relationships; sub-techniques folded into their parent",
+"license": "ATT&CK is (c) The MITRE Corporation, used under its terms of use (https://attack.mitre.org/resources/legal-and-branding/terms-of-use/)",
+"techniques": {
+"T1001": {
+"name": "Data Obfuscation",
+"data_components": [
+"Network Traffic: Network Traffic Content"
+]
+},
+"T1003": {
+"name": "OS Credential Dumping",
+"data_components": [
+"Active Directory: Active Directory Object Access",
+"Command: Command Execution",
+"File: File Access",
+"File: File Creation",
+"Logon Session: Logon Session Creation",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow",
+"Process: OS API Execution",
+"Process: Process Access",
+"Process: Process Creation",
+"Windows Registry: Windows Registry Key Access",
+"Windows Registry: Windows Registry Key Modification"
+]
+},
+"T1005": {
+"name": "Data from Local System",
+"data_components": [
+"Command: Command Execution",
+"File: File Access",
+"Process: OS API Execution",
+"Process: Process Creation",
+"Script: Script Execution"
+]
+},
+"T1006": {
+"name": "Direct Volume Access",
+"data_components": [
+"Command: Command Execution",
+"Drive: Drive Access",
+"File: File Creation"
+]
+},
+"T1007": {
+"name": "System Service Discovery",
+"data_components": [
+"Command: Command Execution",
+"Process: OS API Execution",
+"Process: Process Creation"
+]
+},
+"T1008": {
+"name": "Fallback Channels",
+"data_components": [
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1010": {
+"name": "Application Window Discovery",
+"data_components": [
+"Command: Command Execution",
+"Process: OS API Execution",
+"Process: Process Creation"
+]
+},
+"T1011": {
+"name": "Exfiltration Over Other Network Medium",
+"data_components": [
+"Command: Command Execution",
+"File: File Access",
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1012": {
+"name": "Query Registry",
+"data_components": [
+"Command: Command Execution",
+"Process: OS API Execution",
+"Process: Process Creation",
+"Windows Registry: Windows Registry Key Access"
+]
+},
+"T1014": {
+"name": "Rootkit",
+"data_components": [
+"Drive: Drive Modification",
+"File: File Modification",
+"Firmware: Firmware Modification"
+]
+},
+"T1016": {
+"name": "System Network Configuration Discovery",
+"data_components": [
+"Command: Command Execution",
+"Process: OS API Execution",
+"Process: Process Creation",
+"Script: Script Execution"
+]
+},
+"T1018": {
+"name": "Remote System Discovery",
+"data_components": [
+"Command: Command Execution",
+"File: File Access",
+"Network Traffic: Network Connection Creation",
+"Process: Process Creation"
+]
+},
+"T1020": {
+"name": "Automated Exfiltration",
+"data_components": [
+"Command: Command Execution",
+"File: File Access",
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow",
+"Script: Script Execution"
+]
+},
+"T1021": {
+"name": "Remote Services",
+"data_components": [
+"Command: Command Execution",
+"Logon Session: Logon Session Creation",
+"Logon Session: Logon Session Metadata",
+"Module: Module Load",
+"Network Share: Network Share Access",
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Flow",
+"Process: Process Creation",
+"Service: Service Metadata",
+"WMI: WMI Creation"
+]
+},
+"T1025": {
+"name": "Data from Removable Media",
+"data_components": [
+"Command: Command Execution",
+"File: File Access"
+]
+},
+"T1027": {
+"name": "Obfuscated Files or Information",
+"data_components": [
+"Application Log: Application Log Content",
+"Command: Command Execution",
+"File: File Creation",
+"File: File Metadata",
+"Module: Module Load",
+"Process: OS API Execution",
+"Process: Process Creation",
+"Script: Script Execution",
+"WMI: WMI Creation",
+"Windows Registry: Windows Registry Key Creation"
+]
+},
+"T1029": {
+"name": "Scheduled Transfer",
+"data_components": [
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1030": {
+"name": "Data Transfer Size Limits",
+"data_components": [
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1033": {
+"name": "System Owner/User Discovery",
+"data_components": [
+"Active Directory: Active Directory Object Access",
+"Command: Command Execution",
+"File: File Access",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow",
+"Process: OS API Execution",
+"Process: Process Access",
+"Process: Process Creation",
+"Windows Registry: Windows Registry Key Access"
+]
+},
+"T1036": {
+"name": "Masquerading",
+"data_components": [
+"Command: Command Execution",
+"File: File Creation",
+"File: File Metadata",
+"File: File Modification",
+"Image: Image Metadata",
+"Process: OS API Execution",
+"Process: Process Creation",
+"Process: Process Metadata",
+"Scheduled Job: Scheduled Job Metadata",
+"Scheduled Job: Scheduled Job Modification",
+"Service: Service Creation",
+"Service: Service Metadata",
+"User Account: User Account Creation"
+]
+},
+"T1037": {
+"name": "Boot or Logon Initialization Scripts",
+"data_components": [
+"Active Directory: Active Directory Object Modification",
+"Command: Command Execution",
+"File: File Creation",
+"File: File Modification",
+"Process: Process Creation",
+"Windows Registry: Windows Registry Key Creation"
+]
+},
+"T1039": {
+"name": "Data from Network Shared Drive",
+"data_components": [
+"Command: Command Execution",
+"File: File Access",
+"Network Share: Network Share Access",
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1040": {
+"name": "Network Sniffing",
+"data_components": [
+"Command: Command Execution",
+"Process: Process Creation"
+]
+},
+"T1041": {
+"name": "Exfiltration Over C2 Channel",
+"data_components": [
+"Command: Command Execution",
+"File: File Access",
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1046": {
+"name": "Network Service Discovery",
+"data_components": [
+"Cloud Service: Cloud Service Enumeration",
+"Command: Command Execution",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1047": {
+"name": "Windows Management Instrumentation",
+"data_components": [
+"Command: Command Execution",
+"Network Traffic: Network Connection Creation",
+"Process: Process Creation",
+"WMI: WMI Creation"
+]
+},
+"T1048": {
+"name": "Exfiltration Over Alternative Protocol",
+"data_components": [
+"Application Log: Application Log Content",
+"Cloud Storage: Cloud Storage Access",
+"Command: Command Execution",
+"File: File Access",
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1049": {
+"name": "System Network Connections Discovery",
+"data_components": [
+"Command: Command Execution",
+"Process: OS API Execution",
+"Process: Process Creation"
+]
+},
+"T1052": {
+"name": "Exfiltration Over Physical Medium",
+"data_components": [
+"Command: Command Execution",
+"Drive: Drive Creation",
+"File: File Access",
+"Process: Process Creation"
+]
+},
+"T1053": {
+"name": "Scheduled Task/Job",
+"data_components": [
+"Command: Command Execution",
+"Container: Container Creation",
+"File: File Creation",
+"File: File Modification",
+"Network Traffic: Network Traffic Flow",
+"Process: Process Creation",
+"Scheduled Job: Scheduled Job Creation",
+"Windows Registry: Windows Registry Key Creation"
+]
+},
+"T1055": {
+"name": "Process Injection",
+"data_components": [
+"File: File Metadata",
+"File: File Modification",
+"Module: Module Load",
+"Process: OS API Execution",
+"Process: Process Access",
+"Process: Process Creation",
+"Process: Process Metadata",
+"Process: Process Modification"
+]
+},
+"T1056": {
+"name": "Input Capture",
+"data_components": [
+"Command: Command Execution",
+"Driver: Driver Load",
+"File: File Modification",
+"Process: OS API Execution",
+"Process: Process Creation",
+"Process: Process Metadata",
+"Script: Script Execution",
+"Windows Registry: Windows Registry Key Modification"
+]
+},
+"T1057": {
+"name": "Process Discovery",
+"data_components": [
+"Command: Command Execution",
+"Process: OS API Execution",
+"Process: Process Creation"
+]
+},
+"T1059": {
+"name": "Command and Scripting Interpreter",
+"data_components": [
+"Command: Command Execution",
+"Module: Module Load",
+"Process: OS API Execution",
+"Process: Process Creation",
+"Process: Process Metadata",
+"Script: Script Execution"
+]
+},
+"T1068": {
+"name": "Exploitation for Privilege Escalation",
+"data_components": [
+"Driver: Driver Load",
+"Process: Process Creation"
+]
+},
+"T1069": {
+"name": "Permission Groups Discovery",
+"data_components": [
+"Application Log: Application Log Content",
+"Command: Command Execution",
+"Group: Group Enumeration",
+"Group: Group Metadata",
+"Process: OS API Execution",
+"Process: Process Creation"
+]
+},
+"T1070": {
+"name": "Indicator Removal",
+"data_components": [
+"Application Log: Application Log Content",
+"Command: Command Execution",
+"File: File Deletion",
+"File: File Metadata",
+"File: File Modification",
+"Firewall: Firewall Rule Modification",
+"Network Traffic: Network Traffic Content",
+"Process: OS API Execution",
+"Process: Process Creation",
+"Scheduled Job: Scheduled Job Modification",
+"User Account: User Account Authentication",
+"User Account: User Account Deletion",
+"Windows Registry: Windows Registry Key Deletion",
+"Windows Registry: Windows Registry Key Modification"
+]
+},
+"T1071": {
+"name": "Application Layer Protocol",
+"data_components": [
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1072": {
+"name": "Software Deployment Tools",
+"data_components": [
+"Application Log: Application Log Content",
+"Process: Process Creation"
+]
+},
+"T1074": {
+"name": "Data Staged",
+"data_components": [
+"Command: Command Execution",
+"File: File Access",
+"File: File Creation",
+"Windows Registry: Windows Registry Key Modification"
+]
+},
+"T1078": {
+"name": "Valid Accounts",
+"data_components": [
+"Logon Session: Logon Session Creation",
+"Logon Session: Logon Session Metadata",
+"User Account: User Account Authentication"
+]
+},
+"T1080": {
+"name": "Taint Shared Content",
+"data_components": [
+"File: File Creation",
+"File: File Modification",
+"Network Share: Network Share Access",
+"Process: Process Creation"
+]
+},
+"T1082": {
+"name": "System Information Discovery",
+"data_components": [
+"Command: Command Execution",
+"Process: OS API Execution",
+"Process: Process Creation"
+]
+},
+"T1083": {
+"name": "File and Directory Discovery",
+"data_components": [
+"Command: Command Execution",
+"Process: OS API Execution",
+"Process: Process Creation"
+]
+},
+"T1087": {
+"name": "Account Discovery",
+"data_components": [
+"Command: Command Execution",
+"File: File Access",
+"Group: Group Enumeration",
+"Network Traffic: Network Traffic Content",
+"Process: OS API Execution",
+"Process: Process Creation"
+]
+},
+"T1090": {
+"name": "Proxy",
+"data_components": [
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1091": {
+"name": "Replication Through Removable Media",
+"data_components": [
+"Drive: Drive Creation",
+"File: File Access",
+"File: File Creation",
+"Process: Process Creation"
+]
+},
+"T1092": {
+"name": "Communication Through Removable Media",
+"data_components": [
+"Drive: Drive Access",
+"Drive: Drive Creation"
+]
+},
+"T1095": {
+"name": "Non-Application Layer Protocol",
+"data_components": [
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1098": {
+"name": "Account Manipulation",
+"data_components": [
+"Active Directory: Active Directory Object Creation",
+"Active Directory: Active Directory Object Modification",
+"Application Log: Application Log Content",
+"Command: Command Execution",
+"File: File Modification",
+"Group: Group Modification",
+"Process: Process Creation",
+"User Account: User Account Modification"
+]
+},
+"T1102": {
+"name": "Web Service",
+"data_components": [
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1104": {
+"name": "Multi-Stage Channels",
+"data_components": [
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1105": {
+"name": "Ingress Tool Transfer",
+"data_components": [
+"Command: Command Execution",
+"File: File Creation",
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1106": {
+"name": "Native API",
+"data_components": [
+"Module: Module Load",
+"Process: OS API Execution"
+]
+},
+"T1110": {
+"name": "Brute Force",
+"data_components": [
+"Application Log: Application Log Content",
+"Command: Command Execution",
+"User Account: User Account Authentication"
+]
+},
+"T1111": {
+"name": "Multi-Factor Authentication Interception",
+"data_components": [
+"Driver: Driver Load",
+"Process: OS API Execution",
+"Windows Registry: Windows Registry Key Modification"
+]
+},
+"T1112": {
+"name": "Modify Registry",
+"data_components": [
+"Command: Command Execution",
+"Network Traffic: Network Traffic Flow",
+"Process: OS API Execution",
+"Process: Process Creation",
+"Windows Registry: Windows Registry Key Creation",
+"Windows Registry: Windows Registry Key Deletion",
+"Windows Registry: Windows Registry Key Modification"
+]
+},
+"T1113": {
+"name": "Screen Capture",
+"data_components": [
+"Command: Command Execution",
+"Process: OS API Execution"
+]
+},
+"T1114": {
+"name": "Email Collection",
+"data_components": [
+"Application Log: Application Log Content",
+"Cloud Service: Cloud Service Metadata",
+"Command: Command Execution",
+"File: File Access",
+"Logon Session: Logon Session Creation",
+"Network Traffic: Network Connection Creation"
+]
+},
+"T1115": {
+"name": "Clipboard Data",
+"data_components": [
+"Command: Command Execution",
+"Process: OS API Execution"
+]
+},
+"T1119": {
+"name": "Automated Collection",
+"data_components": [
+"Command: Command Execution",
+"File: File Access",
+"Script: Script Execution",
+"User Account: User Account Authentication"
+]
+},
+"T1120": {
+"name": "Peripheral Device Discovery",
+"data_components": [
+"Command: Command Execution",
+"Process: OS API Execution",
+"Process: Process Creation"
+]
+},
+"T1123": {
+"name": "Audio Capture",
+"data_components": [
+"Command: Command Execution",
+"Process: OS API Execution"
+]
+},
+"T1124": {
+"name": "System Time Discovery",
+"data_components": [
+"Command: Command Execution",
+"Process: OS API Execution",
+"Process: Process Creation"
+]
+},
+"T1125": {
+"name": "Video Capture",
+"data_components": [
+"Command: Command Execution",
+"Process: OS API Execution"
+]
+},
+"T1127": {
+"name": "Trusted Developer Utilities Proxy Execution",
+"data_components": [
+"Command: Command Execution",
+"Module: Module Load",
+"Process: Process Creation",
+"Process: Process Metadata"
+]
+},
+"T1129": {
+"name": "Shared Modules",
+"data_components": [
+"Module: Module Load",
+"Process: OS API Execution"
+]
+},
+"T1132": {
+"name": "Data Encoding",
+"data_components": [
+"Network Traffic: Network Traffic Content"
+]
+},
+"T1133": {
+"name": "External Remote Services",
+"data_components": [
+"Application Log: Application Log Content",
+"Logon Session: Logon Session Metadata",
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1134": {
+"name": "Access Token Manipulation",
+"data_components": [
+"Active Directory: Active Directory Object Modification",
+"Command: Command Execution",
+"Process: OS API Execution",
+"Process: Process Creation",
+"Process: Process Metadata",
+"User Account: User Account Metadata"
+]
+},
+"T1135": {
+"name": "Network Share Discovery",
+"data_components": [
+"Command: Command Execution",
+"Process: OS API Execution",
+"Process: Process Creation"
+]
+},
+"T1136": {
+"name": "Create Account",
+"data_components": [
+"Command: Command Execution",
+"Process: Process Creation",
+"User Account: User Account Creation"
+]
+},
+"T1137": {
+"name": "Office Application Startup",
+"data_components": [
+"Application Log: Application Log Content",
+"Command: Command Execution",
+"File: File Creation",
+"File: File Modification",
+"Module: Module Load",
+"Process: Process Creation",
+"Windows Registry: Windows Registry Key Creation",
+"Windows Registry: Windows Registry Key Modification"
+]
+},
+"T1140": {
+"name": "Deobfuscate/Decode Files or Information",
+"data_components": [
+"File: File Modification",
+"Process: Process Creation",
+"Script: Script Execution"
+]
+},
+"T1176": {
+"name": "Browser Extensions",
+"data_components": [
+"Command: Command Execution",
+"File: File Creation",
+"Network Traffic: Network Connection Creation",
+"Process: Process Creation",
+"Windows Registry: Windows Registry Key Creation"
+]
+},
+"T1185": {
+"name": "Browser Session Hijacking",
+"data_components": [
+"Logon Session: Logon Session Creation",
+"Process: Process Access",
+"Process: Process Modification"
+]
+},
+"T1187": {
+"name": "Forced Authentication",
+"data_components": [
+"File: File Access",
+"File: File Creation",
+"File: File Modification",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1189": {
+"name": "Drive-by Compromise",
+"data_components": [
+"Application Log: Application Log Content",
+"File: File Creation",
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Content",
+"Process: Process Creation"
+]
+},
+"T1190": {
+"name": "Exploit Public-Facing Application",
+"data_components": [
+"Application Log: Application Log Content",
+"Network Traffic: Network Traffic Content"
+]
+},
+"T1195": {
+"name": "Supply Chain Compromise",
+"data_components": [
+"File: File Metadata",
+"Sensor Health: Host Status"
+]
+},
+"T1197": {
+"name": "BITS Jobs",
+"data_components": [
+"Command: Command Execution",
+"Network Traffic: Network Connection Creation",
+"Process: Process Creation",
+"Service: Service Metadata"
+]
+},
+"T1199": {
+"name": "Trusted Relationship",
+"data_components": [
+"Application Log: Application Log Content",
+"Logon Session: Logon Session Creation",
+"Logon Session: Logon Session Metadata",
+"Network Traffic: Network Traffic Content"
+]
+},
+"T1200": {
+"name": "Hardware Additions",
+"data_components": [
+"Application Log: Application Log Content",
+"Drive: Drive Creation",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1201": {
+"name": "Password Policy Discovery",
+"data_components": [
+"Command: Command Execution",
+"Process: Process Creation",
+"User Account: User Account Metadata"
+]
+},
+"T1202": {
+"name": "Indirect Command Execution",
+"data_components": [
+"Command: Command Execution",
+"Process: Process Creation"
+]
+},
+"T1203": {
+"name": "Exploitation for Client Execution",
+"data_components": [
+"Application Log: Application Log Content",
+"File: File Modification",
+"Network Traffic: Network Traffic Flow",
+"Process: Process Creation"
+]
+},
+"T1204": {
+"name": "User Execution",
+"data_components": [
+"Application Log: Application Log Content",
+"Command: Command Execution",
+"Container: Container Creation",
+"Container: Container Start",
+"File: File Creation",
+"Image: Image Creation",
+"Instance: Instance Creation",
+"Instance: Instance Start",
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Content",
+"Process: Process Creation"
+]
+},
+"T1205": {
+"name": "Traffic Signaling",
+"data_components": [
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow",
+"Process: Process Creation"
+]
+},
+"T1207": {
+"name": "Rogue Domain Controller",
+"data_components": [
+"Active Directory: Active Directory Object Creation",
+"Active Directory: Active Directory Object Modification",
+"Network Traffic: Network Traffic Content",
+"User Account: User Account Authentication"
+]
+},
+"T1210": {
+"name": "Exploitation of Remote Services",
+"data_components": [
+"Application Log: Application Log Content",
+"Network Traffic: Network Traffic Content"
+]
+},
+"T1211": {
+"name": "Exploitation for Defense Evasion",
+"data_components": [
+"Application Log: Application Log Content",
+"Process: Process Creation"
+]
+},
+"T1212": {
+"name": "Exploitation for Credential Access",
+"data_components": [
+"Application Log: Application Log Content",
+"Process: Process Creation",
+"User Account: User Account Authentication"
+]
+},
+"T1213": {
+"name": "Data from Information Repositories",
+"data_components": [
+"Application Log: Application Log Content",
+"Cloud Service: Cloud Service Metadata",
+"Logon Session: Logon Session Creation"
+]
+},
+"T1216": {
+"name": "System Script Proxy Execution",
+"data_components": [
+"Command: Command Execution",
+"Process: Process Creation",
+"Script: Script Execution"
+]
+},
+"T1217": {
+"name": "Browser Information Discovery",
+"data_components": [
+"Command: Command Execution",
+"File: File Access",
+"Process: Process Creation"
+]
+},
+"T1218": {
+"name": "System Binary Proxy Execution",
+"data_components": [
+"Command: Command Execution",
+"File: File Creation",
+"File: File Metadata",
+"Module: Module Load",
+"Network Traffic: Network Connection Creation",
+"Process: OS API Execution",
+"Process: Process Creation",
+"Windows Registry: Windows Registry Key Modification"
+]
+},
+"T1219": {
+"name": "Remote Access Software",
+"data_components": [
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow",
+"Process: Process Creation"
+]
+},
+"T1220": {
+"name": "XSL Script Processing",
+"data_components": [
+"Module: Module Load",
+"Process: Process Creation"
+]
+},
+"T1221": {
+"name": "Template Injection",
+"data_components": [
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Content",
+"Process: Process Creation"
+]
+},
+"T1222": {
+"name": "File and Directory Permissions Modification",
+"data_components": [
+"Active Directory: Active Directory Object Modification",
+"Command: Command Execution",
+"File: File Metadata",
+"Process: Process Creation"
+]
+},
+"T1480": {
+"name": "Execution Guardrails",
+"data_components": [
+"Command: Command Execution",
+"File: File Creation",
+"Process: OS API Execution",
+"Process: Process Creation"
+]
+},
+"T1482": {
+"name": "Domain Trust Discovery",
+"data_components": [
+"Command: Command Execution",
+"Network Traffic: Network Traffic Content",
+"Process: OS API Execution",
+"Process: Process Creation",
+"Script: Script Execution"
+]
+},
+"T1484": {
+"name": "Domain or Tenant Policy Modification",
+"data_components": [
+"Active Directory: Active Directory Object Creation",
+"Active Directory: Active Directory Object Deletion",
+"Active Directory: Active Directory Object Modification",
+"Application Log: Application Log Content",
+"Command: Command Execution"
+]
+},
+"T1485": {
+"name": "Data Destruction",
+"data_components": [
+"Cloud Storage: Cloud Storage Deletion",
+"Cloud Storage: Cloud Storage Modification",
+"Command: Command Execution",
+"File: File Deletion",
+"File: File Modification",
+"Image: Image Deletion",
+"Instance: Instance Deletion",
+"Process: Process Creation",
+"Snapshot: Snapshot Deletion",
+"Volume: Volume Deletion"
+]
+},
+"T1486": {
+"name": "Data Encrypted for Impact",
+"data_components": [
+"Cloud Storage: Cloud Storage Modification",
+"Command: Command Execution",
+"File: File Creation",
+"File: File Modification",
+"Network Share: Network Share Access",
+"Process: Process Creation"
+]
+},
+"T1489": {
+"name": "Service Stop",
+"data_components": [
+"Command: Command Execution",
+"File: File Modification",
+"Process: OS API Execution",
+"Process: Process Creation",
+"Process: Process Termination",
+"Service: Service Metadata",
+"Windows Registry: Windows Registry Key Modification"
+]
+},
+"T1490": {
+"name": "Inhibit System Recovery",
+"data_components": [
+"Cloud Storage: Cloud Storage Deletion",
+"Command: Command Execution",
+"File: File Deletion",
+"Process: Process Creation",
+"Service: Service Metadata",
+"Snapshot: Snapshot Deletion",
+"Windows Registry: Windows Registry Key Modification"
+]
+},
+"T1491": {
+"name": "Defacement",
+"data_components": [
+"Application Log: Application Log Content",
+"File: File Creation",
+"File: File Modification",
+"Network Traffic: Network Traffic Content"
+]
+},
+"T1495": {
+"name": "Firmware Corruption",
+"data_components": [
+"Firmware: Firmware Modification"
+]
+},
+"T1496": {
+"name": "Resource Hijacking",
+"data_components": [
+"Application Log: Application Log Content",
+"Cloud Service: Cloud Service Modification",
+"Command: Command Execution",
+"File: File Creation",
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow",
+"Process: Process Creation",
+"Sensor Health: Host Status"
+]
+},
+"T1497": {
+"name": "Virtualization/Sandbox Evasion",
+"data_components": [
+"Command: Command Execution",
+"Process: OS API Execution",
+"Process: Process Creation"
+]
+},
+"T1498": {
+"name": "Network Denial of Service",
+"data_components": [
+"Network Traffic: Network Traffic Flow",
+"Sensor Health: Host Status"
+]
+},
+"T1499": {
+"name": "Endpoint Denial of Service",
+"data_components": [
+"Application Log: Application Log Content",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow",
+"Sensor Health: Host Status"
+]
+},
+"T1505": {
+"name": "Server Software Component",
+"data_components": [
+"Application Log: Application Log Content",
+"Command: Command Execution",
+"File: File Creation",
+"File: File Modification",
+"Module: Module Load",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow",
+"Process: Process Creation",
+"Windows Registry: Windows Registry Key Modification"
+]
+},
+"T1518": {
+"name": "Software Discovery",
+"data_components": [
+"Command: Command Execution",
+"Firewall: Firewall Enumeration",
+"Firewall: Firewall Metadata",
+"Process: OS API Execution",
+"Process: Process Creation"
+]
+},
+"T1525": {
+"name": "Implant Internal Image",
+"data_components": [
+"Image: Image Creation",
+"Image: Image Metadata",
+"Image: Image Modification"
+]
+},
+"T1526": {
+"name": "Cloud Service Discovery",
+"data_components": [
+"Cloud Service: Cloud Service Enumeration",
+"Logon Session: Logon Session Creation"
+]
+},
+"T1528": {
+"name": "Steal Application Access Token",
+"data_components": [
+"Active Directory: Active Directory Object Modification",
+"User Account: User Account Modification"
+]
+},
+"T1529": {
+"name": "System Shutdown/Reboot",
+"data_components": [
+"Command: Command Execution",
+"Process: Process Creation",
+"Sensor Health: Host Status"
+]
+},
+"T1530": {
+"name": "Data from Cloud Storage",
+"data_components": [
+"Cloud Service: Cloud Service Metadata",
+"Cloud Storage: Cloud Storage Access"
+]
+},
+"T1531": {
+"name": "Account Access Removal",
+"data_components": [
+"Active Directory: Active Directory Object Modification",
+"User Account: User Account Deletion",
+"User Account: User Account Modification"
+]
+},
+"T1534": {
+"name": "Internal Spearphishing",
+"data_components": [
+"Application Log: Application Log Content",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1535": {
+"name": "Unused/Unsupported Cloud Regions",
+"data_components": [
+"Instance: Instance Creation",
+"Instance: Instance Metadata"
+]
+},
+"T1537": {
+"name": "Transfer Data to Cloud Account",
+"data_components": [
+"Application Log: Application Log Content",
+"Cloud Storage: Cloud Storage Creation",
+"Cloud Storage: Cloud Storage Metadata",
+"Cloud Storage: Cloud Storage Modification",
+"Network Traffic: Network Traffic Content",
+"Snapshot: Snapshot Creation",
+"Snapshot: Snapshot Metadata",
+"Snapshot: Snapshot Modification"
+]
+},
+"T1538": {
+"name": "Cloud Service Dashboard",
+"data_components": [
+"Logon Session: Logon Session Creation",
+"User Account: User Account Authentication"
+]
+},
+"T1539": {
+"name": "Steal Web Session Cookie",
+"data_components": [
+"File: File Access",
+"Process: Process Access"
+]
+},
+"T1542": {
+"name": "Pre-OS Boot",
+"data_components": [
+"Command: Command Execution",
+"Drive: Drive Modification",
+"Driver: Driver Metadata",
+"Firmware: Firmware Modification",
+"Network Traffic: Network Connection Creation",
+"Process: OS API Execution"
+]
+},
+"T1543": {
+"name": "Create or Modify System Process",
+"data_components": [
+"Command: Command Execution",
+"Container: Container Creation",
+"Driver: Driver Load",
+"File: File Creation",
+"File: File Metadata",
+"File: File Modification",
+"Network Traffic: Network Traffic Flow",
+"Process: OS API Execution",
+"Process: Process Creation",
+"Service: Service Creation",
+"Service: Service Modification",
+"Windows Registry: Windows Registry Key Creation",
+"Windows Registry: Windows Registry Key Modification"
+]
+},
+"T1546": {
+"name": "Event Triggered Execution",
+"data_components": [
+"Cloud Service: Cloud Service Modification",
+"Command: Command Execution",
+"File: File Creation",
+"File: File Metadata",
+"File: File Modification",
+"Module: Module Load",
+"Process: OS API Execution",
+"Process: Process Creation",
+"WMI: WMI Creation",
+"Windows Registry: Windows Registry Key Modification"
+]
+},
+"T1547": {
+"name": "Boot or Logon Autostart Execution",
+"data_components": [
+"Command: Command Execution",
+"Driver: Driver Load",
+"File: File Creation",
+"File: File Modification",
+"Kernel: Kernel Module Load",
+"Module: Module Load",
+"Process: OS API Execution",
+"Process: Process Creation",
+"Windows Registry: Windows Registry Key Creation",
+"Windows Registry: Windows Registry Key Modification"
+]
+},
+"T1548": {
+"name": "Abuse Elevation Control Mechanism",
+"data_components": [
+"Command: Command Execution",
+"File: File Metadata",
+"File: File Modification",
+"Process: OS API Execution",
+"Process: Process Creation",
+"Process: Process Metadata",
+"User Account: User Account Modification",
+"Windows Registry: Windows Registry Key Modification"
+]
+},
+"T1550": {
+"name": "Use Alternate Authentication Material",
+"data_components": [
+"Active Directory: Active Directory Credential Request",
+"Application Log: Application Log Content",
+"Logon Session: Logon Session Creation",
+"User Account: User Account Authentication",
+"Web Credential: Web Credential Usage"
+]
+},
+"T1552": {
+"name": "Unsecured Credentials",
+"data_components": [
+"Application Log: Application Log Content",
+"Command: Command Execution",
+"File: File Access",
+"Process: Process Creation",
+"User Account: User Account Authentication",
+"Windows Registry: Windows Registry Key Access"
+]
+},
+"T1553": {
+"name": "Subvert Trust Controls",
+"data_components": [
+"Command: Command Execution",
+"File: File Creation",
+"File: File Metadata",
+"File: File Modification",
+"Module: Module Load",
+"Process: Process Creation",
+"Windows Registry: Windows Registry Key Creation",
+"Windows Registry: Windows Registry Key Modification"
+]
+},
+"T1554": {
+"name": "Compromise Host Software Binary",
+"data_components": [
+"File: File Creation",
+"File: File Deletion",
+"File: File Metadata",
+"File: File Modification"
+]
+},
+"T1555": {
+"name": "Credentials from Password Stores",
+"data_components": [
+"Cloud Service: Cloud Service Enumeration",
+"Command: Command Execution",
+"File: File Access",
+"Process: OS API Execution",
+"Process: Process Access",
+"Process: Process Creation"
+]
+},
+"T1556": {
+"name": "Modify Authentication Process",
+"data_components": [
+"Active Directory: Active Directory Object Modification",
+"Application Log: Application Log Content",
+"Cloud Service: Cloud Service Modification",
+"Command: Command Execution",
+"File: File Creation",
+"File: File Modification",
+"Logon Session: Logon Session Creation",
+"Module: Module Load",
+"Process: OS API Execution",
+"Process: Process Access",
+"Script: Script Execution",
+"User Account: User Account Authentication",
+"User Account: User Account Metadata",
+"User Account: User Account Modification",
+"Windows Registry: Windows Registry Key Creation",
+"Windows Registry: Windows Registry Key Modification"
+]
+},
+"T1557": {
+"name": "Adversary-in-the-Middle",
+"data_components": [
+"Application Log: Application Log Content",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow",
+"Service: Service Creation",
+"Windows Registry: Windows Registry Key Modification"
+]
+},
+"T1558": {
+"name": "Steal or Forge Kerberos Tickets",
+"data_components": [
+"Active Directory: Active Directory Credential Request",
+"Command: Command Execution",
+"File: File Access",
+"Logon Session: Logon Session Metadata"
+]
+},
+"T1559": {
+"name": "Inter-Process Communication",
+"data_components": [
+"Module: Module Load",
+"Process: Process Access",
+"Process: Process Creation",
+"Script: Script Execution"
+]
+},
+"T1560": {
+"name": "Archive Collected Data",
+"data_components": [
+"Command: Command Execution",
+"File: File Creation",
+"Process: Process Creation",
+"Script: Script Execution"
+]
+},
+"T1561": {
+"name": "Disk Wipe",
+"data_components": [
+"Command: Command Execution",
+"Drive: Drive Access",
+"Drive: Drive Modification",
+"Driver: Driver Load",
+"Process: Process Creation"
+]
+},
+"T1562": {
+"name": "Impair Defenses",
+"data_components": [
+"Application Log: Application Log Content",
+"Cloud Service: Cloud Service Disable",
+"Cloud Service: Cloud Service Modification",
+"Command: Command Execution",
+"Driver: Driver Load",
+"File: File Deletion",
+"File: File Modification",
+"Firewall: Firewall Disable",
+"Firewall: Firewall Rule Modification",
+"Process: OS API Execution",
+"Process: Process Creation",
+"Process: Process Metadata",
+"Process: Process Modification",
+"Process: Process Termination",
+"Script: Script Execution",
+"Sensor Health: Host Status",
+"Service: Service Metadata",
+"User Account: User Account Modification",
+"Windows Registry: Windows Registry Key Creation",
+"Windows Registry: Windows Registry Key Deletion",
+"Windows Registry: Windows Registry Key Modification"
+]
+},
+"T1563": {
+"name": "Remote Service Session Hijacking",
+"data_components": [
+"Command: Command Execution",
+"Logon Session: Logon Session Creation",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow",
+"Process: Process Creation"
+]
+},
+"T1564": {
+"name": "Hide Artifacts",
+"data_components": [
+"Application Log: Application Log Content",
+"Command: Command Execution",
+"File: File Creation",
+"File: File Metadata",
+"File: File Modification",
+"Firmware: Firmware Modification",
+"Image: Image Metadata",
+"Process: OS API Execution",
+"Process: Process Creation",
+"Script: Script Execution",
+"Service: Service Creation",
+"User Account: User Account Creation",
+"User Account: User Account Metadata",
+"Windows Registry: Windows Registry Key Modification"
+]
+},
+"T1565": {
+"name": "Data Manipulation",
+"data_components": [
+"File: File Creation",
+"File: File Deletion",
+"File: File Metadata",
+"File: File Modification",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow",
+"Process: OS API Execution"
+]
+},
+"T1566": {
+"name": "Phishing",
+"data_components": [
+"Application Log: Application Log Content",
+"File: File Creation",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1567": {
+"name": "Exfiltration Over Web Service",
+"data_components": [
+"Application Log: Application Log Content",
+"Command: Command Execution",
+"File: File Access",
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1568": {
+"name": "Dynamic Resolution",
+"data_components": [
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1569": {
+"name": "System Services",
+"data_components": [
+"Command: Command Execution",
+"File: File Modification",
+"Network Traffic: Network Traffic Flow",
+"Process: Process Creation",
+"Service: Service Creation",
+"Windows Registry: Windows Registry Key Modification"
+]
+},
+"T1570": {
+"name": "Lateral Tool Transfer",
+"data_components": [
+"Command: Command Execution",
+"File: File Creation",
+"File: File Metadata",
+"Named Pipe: Named Pipe Metadata",
+"Network Share: Network Share Access",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow",
+"Process: Process Creation"
+]
+},
+"T1571": {
+"name": "Non-Standard Port",
+"data_components": [
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1572": {
+"name": "Protocol Tunneling",
+"data_components": [
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1573": {
+"name": "Encrypted Channel",
+"data_components": [
+"Network Traffic: Network Traffic Content"
+]
+},
+"T1574": {
+"name": "Hijack Execution Flow",
+"data_components": [
+"Command: Command Execution",
+"File: File Creation",
+"File: File Modification",
+"Module: Module Load",
+"Process: OS API Execution",
+"Process: Process Creation",
+"Service: Service Metadata",
+"Service: Service Modification",
+"Windows Registry: Windows Registry Key Modification"
+]
+},
+"T1578": {
+"name": "Modify Cloud Compute Infrastructure",
+"data_components": [
+"Cloud Service: Cloud Service Metadata",
+"Cloud Service: Cloud Service Modification",
+"Instance: Instance Creation",
+"Instance: Instance Deletion",
+"Instance: Instance Metadata",
+"Instance: Instance Modification",
+"Instance: Instance Start",
+"Instance: Instance Stop",
+"Snapshot: Snapshot Creation",
+"Snapshot: Snapshot Deletion",
+"Snapshot: Snapshot Metadata",
+"Snapshot: Snapshot Modification",
+"Volume: Volume Creation",
+"Volume: Volume Deletion",
+"Volume: Volume Metadata",
+"Volume: Volume Modification"
+]
+},
+"T1580": {
+"name": "Cloud Infrastructure Discovery",
+"data_components": [
+"Cloud Storage: Cloud Storage Enumeration",
+"Instance: Instance Enumeration",
+"Snapshot: Snapshot Enumeration",
+"Volume: Volume Enumeration"
+]
+},
+"T1583": {
+"name": "Acquire Infrastructure",
+"data_components": [
+"Domain Name: Active DNS",
+"Domain Name: Domain Registration",
+"Domain Name: Passive DNS",
+"Internet Scan: Response Content",
+"Internet Scan: Response Metadata"
+]
+},
+"T1584": {
+"name": "Compromise Infrastructure",
+"data_components": [
+"Domain Name: Active DNS",
+"Domain Name: Domain Registration",
+"Domain Name: Passive DNS",
+"Internet Scan: Response Content",
+"Internet Scan: Response Metadata"
+]
+},
+"T1585": {
+"name": "Establish Accounts",
+"data_components": [
+"Network Traffic: Network Traffic Content",
+"Persona: Social Media"
+]
+},
+"T1586": {
+"name": "Compromise Accounts",
+"data_components": [
+"Network Traffic: Network Traffic Content",
+"Persona: Social Media"
+]
+},
+"T1587": {
+"name": "Develop Capabilities",
+"data_components": [
+"Internet Scan: Response Content",
+"Malware Repository: Malware Content",
+"Malware Repository: Malware Metadata"
+]
+},
+"T1588": {
+"name": "Obtain Capabilities",
+"data_components": [
+"Certificate: Certificate Registration",
+"Internet Scan: Response Content",
+"Malware Repository: Malware Content",
+"Malware Repository: Malware Metadata"
+]
+},
+"T1589": {
+"name": "Gather Victim Identity Information",
+"data_components": [
+"Network Traffic: Network Traffic Content"
+]
+},
+"T1590": {
+"name": "Gather Victim Network Information",
+"data_components": []
+},
+"T1591": {
+"name": "Gather Victim Org Information",
+"data_components": []
+},
+"T1592": {
+"name": "Gather Victim Host Information",
+"data_components": [
+"Internet Scan: Response Content"
+]
+},
+"T1593": {
+"name": "Search Open Websites/Domains",
+"data_components": []
+},
+"T1594": {
+"name": "Search Victim-Owned Websites",
+"data_components": [
+"Application Log: Application Log Content"
+]
+},
+"T1595": {
+"name": "Active Scanning",
+"data_components": [
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1596": {
+"name": "Search Open Technical Databases",
+"data_components": []
+},
+"T1597": {
+"name": "Search Closed Sources",
+"data_components": []
+},
+"T1598": {
+"name": "Phishing for Information",
+"data_components": [
+"Application Log: Application Log Content",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1599": {
+"name": "Network Boundary Bridging",
+"data_components": [
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1600": {
+"name": "Weaken Encryption",
+"data_components": [
+"File: File Modification"
+]
+},
+"T1601": {
+"name": "Modify System Image",
+"data_components": [
+"File: File Modification"
+]
+},
+"T1602": {
+"name": "Data from Configuration Repository",
+"data_components": [
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Content"
+]
+},
+"T1606": {
+"name": "Forge Web Credentials",
+"data_components": [
+"Logon Session: Logon Session Creation",
+"Logon Session: Logon Session Metadata",
+"Process: Process Creation",
+"User Account: User Account Authentication",
+"Web Credential: Web Credential Creation",
+"Web Credential: Web Credential Usage"
+]
+},
+"T1608": {
+"name": "Stage Capabilities",
+"data_components": [
+"Internet Scan: Response Content"
+]
+},
+"T1609": {
+"name": "Container Administration Command",
+"data_components": [
+"Command: Command Execution",
+"Process: Process Creation"
+]
+},
+"T1610": {
+"name": "Deploy Container",
+"data_components": [
+"Application Log: Application Log Content",
+"Container: Container Creation",
+"Container: Container Start",
+"Pod: Pod Creation",
+"Pod: Pod Modification"
+]
+},
+"T1611": {
+"name": "Escape to Host",
+"data_components": [
+"Container: Container Creation",
+"Kernel: Kernel Module Load",
+"Process: OS API Execution",
+"Process: Process Creation",
+"Volume: Volume Modification"
+]
+},
+"T1612": {
+"name": "Build Image on Host",
+"data_components": [
+"Image: Image Creation",
+"Network Traffic: Network Connection Creation",
+"Network Traffic: Network Traffic Content",
+"Network Traffic: Network Traffic Flow"
+]
+},
+"T1613": {
+"name": "Container and Resource Discovery",
+"data_components": [
+"Container: Container Enumeration",
+"Pod: Pod Enumeration"
+]
+},
+"T1614": {
+"name": "System Location Discovery",
+"data_components": [
+"Command: Command Execution",
+"Process: OS API Execution",
+"Process: Process Creation",
+"Windows Registry: Windows Registry Key Access"
+]
+},
+"T1615": {
+"name": "Group Policy Discovery",
+"data_components": [
+"Active Directory: Active Directory Object Access",
+"Command: Command Execution",
+"Network Traffic: Network Traffic Content",
+"Process: Process Creation",
+"Script: Script Execution"
+]
+},
+"T1619": {
+"name": "Cloud Storage Object Discovery",
+"data_components": [
+"Cloud Storage: Cloud Storage Access",
+"Cloud Storage: Cloud Storage Enumeration"
+]
+},
+"T1620": {
+"name": "Reflective Code Loading",
+"data_components": [
+"Module: Module Load",
+"Process: OS API Execution",
+"Script: Script Execution"
+]
+},
+"T1621": {
+"name": "Multi-Factor Authentication Request Generation",
+"data_components": [
+"Application Log: Application Log Content",
+"Logon Session: Logon Session Creation",
+"Logon Session: Logon Session Metadata",
+"User Account: User Account Authentication"
+]
+},
+"T1622": {
+"name": "Debugger Evasion",
+"data_components": [
+"Application Log: Application Log Content",
+"Command: Command Execution",
+"Process: OS API Execution",
+"Process: Process Creation"
+]
+},
+"T1647": {
+"name": "Plist File Modification",
+"data_components": [
+"Command: Command Execution",
+"File: File Modification",
+"Process: Process Creation"
+]
+},
+"T1648": {
+"name": "Serverless Execution",
+"data_components": [
+"Application Log: Application Log Content",
+"Cloud Service: Cloud Service Modification"
+]
+},
+"T1649": {
+"name": "Steal or Forge Authentication Certificates",
+"data_components": [
+"Active Directory: Active Directory Credential Request",
+"Active Directory: Active Directory Object Modification",
+"Application Log: Application Log Content",
+"Command: Command Execution",
+"File: File Access",
+"Logon Session: Logon Session Creation",
+"Windows Registry: Windows Registry Key Access"
+]
+},
+"T1650": {
+"name": "Acquire Access",
+"data_components": []
+},
+"T1651": {
+"name": "Cloud Administration Command",
+"data_components": [
+"Command: Command Execution",
+"Process: Process Creation",
+"Script: Script Execution"
+]
+},
+"T1652": {
+"name": "Device Driver Discovery",
+"data_components": [
+"Command: Command Execution",
+"Process: OS API Execution",
+"Process: Process Creation",
+"Windows Registry: Windows Registry Key Access"
+]
+},
+"T1653": {
+"name": "Power Settings",
+"data_components": [
+"Command: Command Execution",
+"File: File Modification"
+]
+},
+"T1654": {
+"name": "Log Enumeration",
+"data_components": [
+"Command: Command Execution",
+"File: File Access",
+"Process: Process Creation"
+]
+},
+"T1656": {
+"name": "Impersonation",
+"data_components": [
+"Application Log: Application Log Content"
+]
+},
+"T1657": {
+"name": "Financial Theft",
+"data_components": [
+"Application Log: Application Log Content"
+]
+},
+"T1659": {
+"name": "Content Injection",
+"data_components": [
+"File: File Creation",
+"Network Traffic: Network Traffic Content",
+"Process: Process Creation"
+]
+},
+"T1665": {
+"name": "Hide Infrastructure",
+"data_components": [
+"Domain Name: Domain Registration",
+"Internet Scan: Response Content",
+"Internet Scan: Response Metadata",
+"Network Traffic: Network Traffic Content"
+]
+},
+"T1666": {
+"name": "Modify Cloud Resource Hierarchy",
+"data_components": [
+"Cloud Service: Cloud Service Modification"
+]
+}
+}
+}

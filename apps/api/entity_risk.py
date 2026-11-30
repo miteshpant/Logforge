@@ -28,6 +28,12 @@ For an entity, over the window (14 days by default):
 * anomalies: a deviation from the entity's baseline adds 5, 10 or 20 points
   (low, medium, high), decaying.
 
+* exposure (Phase 9, exposure/store.py): when the entity has alerts, what an attacker could do with
+  it adds points: its open vulnerabilities and misconfigurations by severity (critical 25, high 12,
+  medium 5), internet reachability 15, a critical asset 10, an identity's attack paths by the
+  capability they reach (admin and IAM changes 25), at most 50 in all. Exposure alone, without an
+  alert, adds nothing: it ranks alerts, it doesn't raise them (UC10).
+
 The raw sum maps to 0-100 (100 * (1 - e^(-raw/120))): rising quickly at
 first, saturating for entities with many strong signals. `factors` lists
 each contribution, so the score explains itself.
@@ -135,7 +141,8 @@ def _progression(alerts: List[Tuple[datetime, List[str]]]) -> List[str]:
 def score(entity: EntityKey, alerts: Iterable[Dict[str, Any]], now: datetime,
           intel: Iterable[Dict[str, Any]] = (), anomalies: Iterable[Dict[str, Any]] = (),
           window: timedelta = WINDOW, rarity: Optional[Dict[Tuple[str, str], float]] = None,
-          linked_tactics: Optional[List[str]] = None, linked: Optional[List[EntityKey]] = None) -> Risk:
+          linked_tactics: Optional[List[str]] = None, linked: Optional[List[EntityKey]] = None,
+          exposures: Iterable[Dict[str, Any]] = ()) -> Risk:
     """alerts: {id, rule_id, title, severity, ts, mitre_techniques}; intel: {value, confidence, source, ts};
     anomalies: {label, severity, ts}; rarity: (rule, entity type) -> weight in (0, 1] (default 1)."""
     factors: List[Factor] = []
@@ -189,6 +196,14 @@ def score(entity: EntityKey, alerts: Iterable[Dict[str, Any]], now: datetime,
         factors.append(Factor("anomaly", str(anomaly.get("label") or "unusual behaviour"), points,
                               at=str(anomaly.get("ts") or "")))
         raw += points
+    exposures = list(exposures)
+    if in_window and exposures:
+        from exposure.store import points as exposure_points
+
+        total, kept = exposure_points(exposures)
+        for e in kept:
+            factors.append(Factor("exposure", e["label"], e["points"], ref=str(e.get("ref") or "")))
+        raw += total
     last = max((str(a.get("ts")) for a in in_window), default=None)
     return Risk(entity_type=entity[0], value=entity[1], score=round(100 * (1 - math.exp(-raw / SCALE))), raw=raw,
                 factors=factors, alerts=len(in_window), tactics=tactics, last_alert=last)
@@ -296,7 +311,7 @@ def linked_groups(alerts: List[Dict[str, Any]], rarity: Dict[Tuple[str, str], fl
 
 def rank(alerts: List[Dict[str, Any]], now: datetime, intel: Optional[Dict[EntityKey, List[Dict]]] = None,
          anomalies: Optional[Dict[EntityKey, List[Dict]]] = None, limit: int = 50,
-         window: timedelta = WINDOW) -> List[Risk]:
+         window: timedelta = WINDOW, exposures: Optional[Dict[EntityKey, List[Dict]]] = None) -> List[Risk]:
     """Every entity named by an alert, an intel hit or an anomaly, highest risk first."""
     by_entity = attribute(alerts)
     intel = intel if intel is not None else intel_hits(alerts)
@@ -309,6 +324,7 @@ def rank(alerts: List[Dict[str, Any]], now: datetime, intel: Optional[Dict[Entit
         members = groups.get(k)
         risks.append(score(k, by_entity.get(k, []), now, intel.get(k, []), anomalies.get(k, []), window, rarity,
                            linked_tactics=members["tactics"] if members else None,
-                           linked=members["entities"] if members else None))
+                           linked=members["entities"] if members else None,
+                           exposures=(exposures or {}).get(k, [])))
     risks.sort(key=lambda r: (-r.raw, r.entity_type, r.value))
     return risks[:limit]

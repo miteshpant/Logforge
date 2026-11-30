@@ -6,7 +6,11 @@ Everything it calls is under `/v1/admin`, which needs the platform admin
 role.
 
 Its pages: tenants and their subscriptions, usage, admin users, and the
-three below.
+three below. Its home page shows the deployment's **license status**: the
+30-day average ingest, the busiest day and the number of tenants against the
+free tier (50 GB/day, one tenant) or the commercial license, with any notice
+(over a limit, license expiring, expired or invalid). It's informational:
+nothing is ever stopped ([LICENSING.md](https://github.com/miteshpant/Logforge/blob/main/LICENSING.md)).
 
 ## Billing
 

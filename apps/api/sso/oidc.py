@@ -52,6 +52,9 @@ class Provider:
     default_role: Optional[str] = "viewer"
     allowed_domains: List[str] = field(default_factory=list)
     enabled: bool = True
+    protocol: str = "oidc"  # or "saml" (sso/saml.py): issuer is then the IdP's entity id
+    saml_sso_url: str = ""
+    saml_certificate: str = ""
 
 
 def _b64(data: bytes) -> str:

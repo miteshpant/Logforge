@@ -457,6 +457,9 @@ export default function DashboardsPage() {
                           e.stopPropagation()
                           setShowMenuFor(showMenuFor === dashboard.id ? null : dashboard.id)
                         }}
+                        aria-label={`Actions for ${dashboard.name}`}
+                        aria-haspopup="menu"
+                        aria-expanded={showMenuFor === dashboard.id}
                         className="p-1 rounded hover:bg-slate-700 text-slate-400 hover:text-white"
                       >
                         <MoreVertical className="w-4 h-4" />
@@ -527,6 +530,8 @@ export default function DashboardsPage() {
                         e.stopPropagation()
                         toggleFavorite(dashboard.id)
                       }}
+                      aria-label={`${dashboard.is_favorite ? 'Remove' : 'Add'} ${dashboard.name} ${dashboard.is_favorite ? 'from' : 'to'} favorites`}
+                      aria-pressed={!!dashboard.is_favorite}
                       className={`p-1 rounded transition-colors ${
                         dashboard.is_favorite
                           ? 'text-yellow-500 hover:text-yellow-400'

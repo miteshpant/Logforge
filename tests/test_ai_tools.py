@@ -29,7 +29,7 @@ def run(coro):
 
 def test_the_tool_list_is_read_only_and_described():
     specs = {s.name: s for s in tools.tool_specs()}
-    assert set(specs) == {"run_query", "get_alert", "get_case", "lookup_indicator"}
+    assert set(specs) == {"run_query", "get_alert", "get_case", "lookup_indicator", "alert_history"}
     for spec in specs.values():
         assert spec.description and spec.input_schema["type"] == "object"
     for tool in tools.TOOLS.values():

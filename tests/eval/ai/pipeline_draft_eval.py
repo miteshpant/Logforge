@@ -9,15 +9,16 @@ Per sample file:
   without failing and extracted fields);
 * value recall: the pack's expectations name field values its own pipeline
   extracts (attrs.result: failed, user_id: deploy, ...). Those that appear
-  literally in the raw line can be recovered by any parser, whatever it
+  in the raw line as a whole token can be recovered by any parser, whatever it
   names the field; recall is the share of them found among the values the
   draft extracted from the same lines. Values a pack derives (an OCSF class
-  id, a normalised word) aren't in the line and are not counted.
+  id, a normalised word, part of a token) aren't counted.
 """
 
 from __future__ import annotations
 
 import asyncio
+import re
 from pathlib import Path
 from typing import Any, Callable
 
@@ -46,13 +47,16 @@ def _values(value: Any) -> list[str]:
 
 
 def recoverable(item: dict[str, Any]) -> list[tuple[str, str]]:
-    """(contains, value) pairs: expected values present in a matching raw line."""
+    """(contains, value) pairs: expected values present in a matching raw line as a whole token. A value
+    a pack derives from part of one (osquery's `pack_logforge_crontab` -> `crontab`) isn't recoverable
+    by a drafter that hasn't seen the pack, so it doesn't count."""
     out = []
     for expected in item["expect"]:
         lines = [line for line in item["lines"] if not expected.get("contains") or expected["contains"] in line]
         for value in (expected.get("fields") or {}).values():
             text = str(value)
-            if len(text) >= 2 and any(text in line for line in lines):
+            token = re.compile(r"(?<![\w.\-/])" + re.escape(text) + r"(?![\w.\-/])")
+            if len(text) >= 2 and any(token.search(line) for line in lines):
                 out.append((expected.get("contains") or "", text))
     return out
 

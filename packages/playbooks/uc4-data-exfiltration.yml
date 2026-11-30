@@ -1,0 +1,25 @@
+# UC4 Data exfiltration (enterprise plan): a large upload to file sharing, a DLP hit, outbound SMB;
+# after approval, the destination is blocked at the egress control. Role: egress (PAN-OS, FortiGate,
+# Cloudflare: by address), chat, ticket.
+name: UC4 Data exfiltration
+description: Block the destination address at the egress control after a large upload, DLP hit or outbound SMB.
+trigger:
+  on: alert
+  when: alert.rule_id in ["zscaler-large-upload-file-sharing", "zscaler-dlp-violation", "panos-outbound-smb"]
+steps:
+  - id: volume
+    search: {query: 'dst_ip="{{ alert.entities.dst_ip.0 }}" | stats count() by user_id, host', since: 24h}
+  - id: approve
+    approval:
+      prompt: "Possible exfiltration to {{ alert.entities.dst_ip.0 }} by {{ alert.entities.user.0 }} ({{ alert.title }}). Block it at the egress?"
+      timeout: 30m
+      notify: [$chat]
+  - id: block
+    action:
+      integration: $egress
+      inputs: {operation: $egress.block_ip, target: "{{ alert.entities.dst_ip.0 }}", reason: "UC4: {{ alert.title }}"}
+  - id: ticket
+    action:
+      integration: $ticket
+      inputs: {summary: "Egress blocked: {{ alert.entities.dst_ip.0 }}", description: "{{ alert.title }}. Blocked after approval by {{ steps.approve.decision.by }}."}
+    link_case: true

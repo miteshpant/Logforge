@@ -2,9 +2,11 @@
 Entity analytics API (Phase 11), under /v1/entities (security:read).
 
   GET /v1/entities                         entities, newest first; ?type=user|host|ip|service|cloud_account&q=
-  GET /v1/entities/risk                    entities ranked by risk, with the factors behind each score
-  GET /v1/entities/{type}/{value}          one entity: summary, risk and its factors, baseline anomalies,
-                                           its alerts and cases, related entities, the query for its events
+  GET /v1/entities/risk                    entities ranked by risk, with the factors behind each score and
+                                           the score a week ago (stored daily risk)
+  GET /v1/entities/{type}/{value}          one entity: summary, risk and its factors, its risk per day over
+                                           30 days, baseline anomalies, its alerts and cases, related
+                                           entities, the query for its events
 """
 
 from __future__ import annotations
@@ -52,6 +54,27 @@ async def _baseline(tenant_id: str, entity_type: str, value: str) -> list[dict[s
     return [a.to_public() for a in found.get(value, [])]
 
 
+def _history_store():
+    from dependencies import get_clickhouse_client
+    from entity_risk_history import RiskHistoryStore
+
+    return RiskHistoryStore(get_clickhouse_client())
+
+
+async def _risk_history(tenant_id: str, entity_type: str, value: str) -> list[dict[str, Any]]:
+    import asyncio
+
+    return await asyncio.to_thread(_history_store().history, tenant_id, entity_type, value)
+
+
+async def _week_ago(tenant_id: str) -> dict:
+    import asyncio
+    from datetime import datetime, timedelta, timezone
+
+    day = datetime.now(timezone.utc).date() - timedelta(days=7)
+    return await asyncio.to_thread(_history_store().scores_on, tenant_id, day)
+
+
 async def _cases(tenant_id: str, value: str) -> list[dict[str, Any]]:
     from services.case_service import CaseService, case_to_dict
 
@@ -70,8 +93,15 @@ async def entity_risk(customer_id: str = MiddlewareTenant, type: str | None = Qu
         ranked, _, flags = await _ranking(customer_id)
     except Exception as e:
         raise internal_error(e, "Failed to rank entities by risk", customer_id=customer_id)
-    rows = [r for r in ranked if r.raw > 0 and (type is None or r.entity_type == type)]
-    return {"entities": [r.to_public(top=5) for r in rows[:limit]], "window_days": 14, "flags": flags}
+    rows = [r for r in ranked if r.raw > 0 and (type is None or r.entity_type == type)][:limit]
+    try:
+        before = await _week_ago(customer_id)
+    except Exception:  # noqa: BLE001 - the ranking stands without the history
+        before, flags = None, flags + ["risk_history_unavailable"]
+    # score_7d_ago: null when the history has no run that day (else 0 for an entity without risk then).
+    entities = [r.to_public(top=5) | {"score_7d_ago": None if before is None else before.get((r.entity_type, r.value), 0)}
+                for r in rows]
+    return {"entities": entities, "window_days": 14, "flags": flags}
 
 
 @router.get("/{entity_type}/{value:path}")
@@ -98,9 +128,13 @@ async def get_entity(entity_type: str, value: str, customer_id: str = Middleware
         anomalies = await _baseline(customer_id, entity_type, value)
     except Exception:  # noqa: BLE001 - the rest of the page stands without it
         anomalies, flags = [], flags + ["baselines_unavailable"]
+    try:
+        history = await _risk_history(customer_id, entity_type, value)
+    except Exception:  # noqa: BLE001 - the rest of the page stands without it
+        history, flags = [], flags + ["risk_history_unavailable"]
     risk = next((r for r in ranked if r.entity_type == entity_type and r.value == value), None)
     position = next((i + 1 for i, r in enumerate(ranked) if r is risk), None)
     alerts = sorted(by_entity.get((entity_type, value), []), key=lambda a: str(a.get("ts")), reverse=True)[:50]
     return {"entity": summary, "risk": risk.to_public(top=20) if risk else None, "rank": position,
-            "anomalies": anomalies, "alerts": alerts, "cases": cases, "related": related,
+            "risk_history": history, "anomalies": anomalies, "alerts": alerts, "cases": cases, "related": related,
             "query": query_for(entity_type, value), "flags": flags}

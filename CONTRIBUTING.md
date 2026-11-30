@@ -71,8 +71,10 @@ open a public issue - see [SECURITY.md](./SECURITY.md).
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the
-[Apache License 2.0](./LICENSE).
+Logforge is source-available under the [Business Source License 1.1](./LICENSE)
+(see [LICENSING.md](./LICENSING.md)). Contributions are accepted under the
+[Contributor License Agreement](./CLA.md): add the line it gives to your first
+pull request. You keep the copyright of what you write.
 
 ## Code of Conduct
 

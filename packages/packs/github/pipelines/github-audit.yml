@@ -1,0 +1,39 @@
+# GitHub organization audit log events
+# (https://docs.github.com/en/organizations/keeping-your-organization-secure/managing-security-settings-for-your-organization/audit-log-events-for-your-organization),
+# one JSON event per line.
+name: github-audit
+description: GitHub organization audit log
+routing: {services: [github, github-audit]}
+processors:
+  - regex:
+      field: msg
+      patterns: ['"action": ?"(?P<category>[^".]+)\.']
+    ignore_failure: true
+  - json: {field: msg, target: attrs.gh}
+  - date: {field: attrs.gh.@timestamp, formats: [UNIX_MS]}
+    ignore_failure: true
+  # The audit log records actions that took place: status is Success.
+  - script:
+      source: |
+        attrs.action = attrs.gh.action
+        attrs.org = attrs.gh.org
+        attrs.repo = attrs.gh.repo
+        attrs.target_user = attrs.gh.user
+        attrs.permission = attrs.gh.permission
+        attrs.visibility = attrs.gh.visibility
+        attrs.country = field('attrs.gh.actor_location.country_code')
+        user_id = attrs.gh.actor
+        src_ip = attrs.gh.actor_ip
+        level = 'warn' if attrs.gh.action in ['org.disable_two_factor_requirement', 'protected_branch.destroy', 'repo.destroy', 'audit_log_streaming.destroy'] else 'info'
+        msg = str(attrs.gh.action) + ' by ' + str(user_id) + (' on ' + str(attrs.repo) if attrs.repo else '') + (' for ' + str(attrs.target_user) if attrs.target_user else '')
+        attrs.ocsf.class_uid = 3001 if attrs.category in ['org', 'team', 'business'] and attrs.target_user else 6003
+        attrs.ocsf.class_name = 'Account Change' if attrs.ocsf.class_uid == 3001 else 'API Activity'
+        attrs.ocsf.actor.user.name = user_id
+        attrs.ocsf.src_endpoint.ip = src_ip
+        attrs.ocsf.api.operation = attrs.gh.action
+        attrs.ocsf.activity_name = attrs.gh.action
+        attrs.ocsf.user.name = attrs.target_user
+        attrs.ocsf.status = 'Success'
+        attrs.ocsf.status_id = 1
+        service = 'github'
+  - compact: {field: attrs}

@@ -5,7 +5,8 @@ parse_feed(kind, payload, source) turns a provider's payload into
 Indicators of the canonical types ip, domain, url, hash and email.
 
 Kinds: feodo_json, plain (one indicator per line), csv, urlhaus (API),
-threatfox (API), otx (pulses), misp (attribute search), stix (2.1 bundle).
+threatfox (API), otx (pulses), misp (attribute search), stix (2.1 bundle);
+taxii, opencti and misp_sync are read page by page (threat_feed_pagers).
 
 Values are normalised (defanged forms, case), ports are stripped from
 ip:port, and invalid values and internal addresses (RFC 1918, loopback,
@@ -26,7 +27,9 @@ from typing import Any, Dict, Iterable, List, Optional
 
 from threat_intel import Indicator, infer_indicator_type, normalize_indicator
 
-KINDS = ("feodo_json", "plain", "csv", "urlhaus", "threatfox", "otx", "misp", "stix")
+KINDS = ("feodo_json", "plain", "csv", "urlhaus", "threatfox", "otx", "misp", "stix",
+         "taxii", "opencti", "misp_sync",  # these page: threat_feed_pagers
+         "community")  # opt-in community intel: community_intel
 TYPES = ("ip", "domain", "url", "hash", "email")
 _INTERNAL_V4 = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8",
                                                     "169.254.0.0/16", "0.0.0.0/8", "100.64.0.0/10", "224.0.0.0/4",

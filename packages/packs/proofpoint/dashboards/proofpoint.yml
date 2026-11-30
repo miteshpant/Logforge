@@ -1,0 +1,36 @@
+name: Proofpoint TAP
+description: Threats in mail and clicks on malicious links (proofpoint pack)
+variables:
+  - name: classification
+    label: Classification
+    type: custom
+    values: [MALWARE, PHISH, SPAM, IMPOSTOR]
+    include_all: true
+    default: "*"
+panels:
+  - name: Threat messages delivered
+    type: metric
+    query: '| where service = "proofpoint" and attrs.record_type = "message" and attrs.disposition = "delivered" and attrs.classification = $classification | stats count() as delivered'
+  - name: Messages blocked
+    type: metric
+    query: '| where service = "proofpoint" and attrs.record_type = "message" and attrs.disposition = "blocked" and attrs.classification = $classification | stats count() as blocked'
+  - name: Clicks permitted
+    type: metric
+    query: '| where service = "proofpoint" and attrs.record_type = "click" and attrs.disposition = "permitted" and attrs.classification = $classification | stats count() as permitted'
+  - name: Clicks blocked
+    type: metric
+    query: '| where service = "proofpoint" and attrs.record_type = "click" and attrs.disposition = "blocked" and attrs.classification = $classification | stats count() as blocked'
+  - name: Threats over time
+    type: line_chart
+    query: '| where service = "proofpoint" and attrs.classification = $classification | timechart count() by attrs.classification'
+  - name: Top senders
+    type: bar_chart
+    query: '| where service = "proofpoint" and attrs.record_type = "message" and attrs.classification = $classification | top limit=10 attrs.sender'
+  - name: Most targeted recipients
+    type: table
+    size: {w: 2, h: 2}
+    query: '| where service = "proofpoint" and attrs.classification = $classification | stats count() as threats, dc(attrs.campaign_id) as campaigns by user_id | sort -threats | head 10'
+  - name: Clicks on malicious links
+    type: table
+    size: {w: 2, h: 2}
+    query: '| where service = "proofpoint" and attrs.record_type = "click" and attrs.classification in ["MALWARE", "PHISH"] | fields ts, user_id, attrs.disposition, attrs.url | sort -ts | head 20'

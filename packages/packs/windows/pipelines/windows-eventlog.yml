@@ -20,6 +20,7 @@ processors:
         attrs.win.Hostname = attrs.wlb.winlog.computer_name if exists('attrs.wlb.winlog.computer_name') else attrs.wlb.host.name
         attrs.win.EventTime = field('attrs.wlb.@timestamp')
         attrs.win.Message = attrs.wlb.message
+        attrs.win.SourceName = attrs.wlb.winlog.provider_name
     if: "exists('attrs.wlb')"
   - remove: {field: attrs.wlb}
     if: "exists('attrs.wlb')"
@@ -39,7 +40,7 @@ processors:
         attrs.subject_user = attrs.win.SubjectUserName
         attrs.logon_failure = 'yes' if attrs.event_id == 4625 else 'no'
         attrs.failure_status = attrs.win.Status
-        attrs.group_name = attrs.win.TargetUserName if attrs.event_id in [4728, 4732, 4756] else None
+        attrs.group_name = attrs.win.TargetUserName if attrs.event_id in [4728, 4729, 4732, 4733, 4756, 4757] else None
         attrs.member_name = attrs.win.MemberName
         attrs.image = attrs.win.Image
         attrs.parent_image = attrs.win.ParentImage
@@ -50,6 +51,7 @@ processors:
         attrs.granted_access = attrs.win.GrantedAccess
         attrs.dst_ip = attrs.win.DestinationIp
         attrs.dst_port = int(attrs.win.DestinationPort) if exists('attrs.win.DestinationPort') else None
+        attrs.protocol = attrs.win.Protocol
         attrs.hashes = attrs.win.Hashes
         user_id = attrs.win.TargetUserName if attrs.event_id in [4624, 4625, 4634, 4648, 4720, 4740] else (attrs.win.User if exists('attrs.win.User') else attrs.win.SubjectUserName)
         src_ip = attrs.win.IpAddress if exists('attrs.win.IpAddress') and attrs.win.IpAddress != '-' else (attrs.win.SourceIp if exists('attrs.win.SourceIp') else None)
@@ -58,16 +60,35 @@ processors:
         service = 'windows'
   - script:
       source: |
-        attrs.ocsf.class_uid = 3002 if attrs.event_id in [4624, 4625, 4634, 4648] else (3006 if attrs.event_id in [4728, 4729, 4732, 4733, 4756] else (3001 if attrs.event_id in [4720, 4722, 4724, 4725, 4726, 4738, 4740] else (1007 if attrs.sysmon == 'yes' and attrs.event_id in [1, 5, 10] else (4001 if attrs.sysmon == 'yes' and attrs.event_id == 3 else (1008 if attrs.event_id in [1102, 104] else 0)))))
+        attrs.ocsf.class_uid = 3002 if attrs.event_id in [4624, 4625, 4634, 4648] else (3006 if attrs.event_id in [4728, 4729, 4732, 4733, 4756, 4757] else (3001 if attrs.event_id in [4720, 4722, 4724, 4725, 4726, 4738, 4740] else (1007 if attrs.sysmon == 'yes' and attrs.event_id in [1, 5, 10] else (4001 if attrs.sysmon == 'yes' and attrs.event_id == 3 else (1008 if attrs.event_id in [1102, 104] else 0)))))
         attrs.ocsf.class_name = 'Authentication' if attrs.ocsf.class_uid == 3002 else ('Group Management' if attrs.ocsf.class_uid == 3006 else ('Account Change' if attrs.ocsf.class_uid == 3001 else ('Process Activity' if attrs.ocsf.class_uid == 1007 else ('Network Activity' if attrs.ocsf.class_uid == 4001 else ('Event Log Activity' if attrs.ocsf.class_uid == 1008 else None)))))
         attrs.ocsf.device.hostname = host
         attrs.ocsf.actor.user.name = user_id
         attrs.ocsf.src_endpoint.ip = src_ip
-        attrs.ocsf.process.file.path = attrs.image
+        attrs.ocsf.process.file.path = attrs.image or attrs.target_image
         attrs.ocsf.process.cmd_line = attrs.command_line
         attrs.ocsf.actor.process.file.path = attrs.parent_image if attrs.event_id == 1 else attrs.source_image
         attrs.ocsf.status = 'Failure' if attrs.logon_failure == 'yes' else 'Success'
-  - remove: {field: attrs.win}
+        attrs.ocsf.status_id = 2 if attrs.logon_failure == 'yes' else 1
+        attrs.ocsf.activity_id = (2 if attrs.event_id == 4634 else 1) if attrs.ocsf.class_uid == 3002 else None
+  # The process's name: the last part of its path (C:\Windows\System32\cmd.exe -> cmd.exe).
+  - regex:
+      field: attrs.ocsf.process.file.path
+      patterns: ['(?P<process_name>[^\\/]+)$']
+    ignore_failure: true
+  - script:
+      source: |
+        attrs.ocsf.process.name = attrs.process_name
+        attrs.ocsf.connection_info.protocol_name = attrs.protocol
+        attrs.ocsf.user.name = attrs.member_name if attrs.event_id in [4728, 4729, 4732, 4733, 4756, 4757] else attrs.target_user
+        attrs.ocsf.group.name = attrs.group_name
+        attrs.ocsf.activity_name = 'Add User' if attrs.event_id in [4728, 4732, 4756] else ('Remove User' if attrs.event_id in [4729, 4733, 4757] else None)
+        del attrs.process_name
+  # The event's own fields stay under attrs.win with their Windows names
+  # (Image, TargetObject, ServiceName, ...), which SigmaHQ rules use; the
+  # rendered message text does not.
+  - remove: {field: attrs.win.Message}
+    ignore_failure: true
   - remove: {field: attrs.summary}
     ignore_failure: true
   - compact: {field: attrs}

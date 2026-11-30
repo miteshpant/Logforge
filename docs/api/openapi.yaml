@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   description: Open Observability + SIEM Platform API
   title: Logforge API
-  version: 0.1.0
+  version: 0.2.0
 servers:
 - description: Local Docker Compose stack
   url: http://localhost:7080
@@ -32,6 +32,23 @@ paths:
                 $ref: '#/components/schemas/HealthResponse'
           description: Successful Response
       summary: Health Check
+      tags:
+      - Health
+  /health/consumers:
+    get:
+      description: 'Liveness of an ingest worker''s Kafka consumers: 503 when one has stopped
+
+        progressing with messages waiting (the Helm chart restarts the pod), 200
+
+        otherwise, including in a process that runs no consumers.'
+      operationId: consumers_check_health_consumers_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+      summary: Consumers Check
       tags:
       - Health
   /health/detailed:
@@ -275,6 +292,126 @@ paths:
       summary: Replace User
       tags:
       - scim
+  /v1/access/elevations:
+    get:
+      operationId: list_elevations_v1_access_elevations_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Elevations V1 Access Elevations Get
+                type: object
+          description: Successful Response
+      summary: List Elevations
+      tags:
+      - access
+    post:
+      operationId: request_elevation_v1_access_elevations_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ElevationBody'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Request Elevation
+      tags:
+      - access
+  /v1/access/elevations/{elevation_id}/{action}:
+    post:
+      operationId: decide_elevation_v1_access_elevations__elevation_id___action__post
+      parameters:
+      - in: path
+        name: elevation_id
+        required: true
+        schema:
+          title: Elevation Id
+          type: string
+      - in: path
+        name: action
+        required: true
+        schema:
+          title: Action
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/routers__access_api__DecisionBody'
+              - type: 'null'
+              title: Body
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Decide Elevation
+      tags:
+      - access
+  /v1/access/policy:
+    get:
+      operationId: get_policy_v1_access_policy_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Get Policy V1 Access Policy Get
+                type: object
+          description: Successful Response
+      summary: Get Policy
+      tags:
+      - access
+    put:
+      operationId: put_policy_v1_access_policy_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              additionalProperties: true
+              title: Body
+              type: object
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Put Policy V1 Access Policy Put
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Put Policy
+      tags:
+      - access
   /v1/admin/audit/bulk-insert:
     post:
       description: Bulk insert audit records (for testing/migration)
@@ -535,6 +672,85 @@ paths:
       summary: Feature Matrix
       tags:
       - Platform admin
+  /v1/admin/license:
+    get:
+      description: 'Free-tier usage (30-day average ingest, tenants) and the commercial
+
+        license, if any (LICENSING.md). Informational: nothing is ever stopped.'
+      operationId: license_status_v1_admin_license_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response License Status V1 Admin License Get
+                type: object
+          description: Successful Response
+      summary: License Status
+      tags:
+      - Platform admin
+  /v1/admin/msp/tenants/{tenant_id}:
+    delete:
+      operationId: remove_v1_admin_msp_tenants__tenant_id__delete
+      parameters:
+      - in: path
+        name: tenant_id
+        required: true
+        schema:
+          title: Tenant Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Remove V1 Admin Msp Tenants  Tenant Id  Delete
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Remove
+      tags:
+      - msp
+    put:
+      operationId: place_v1_admin_msp_tenants__tenant_id__put
+      parameters:
+      - in: path
+        name: tenant_id
+        required: true
+        schema:
+          title: Tenant Id
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NodeBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Place V1 Admin Msp Tenants  Tenant Id  Put
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Place
+      tags:
+      - msp
   /v1/admin/quotas/check-and-reset:
     post:
       description: Manually trigger quota reset check (admin operation)
@@ -862,6 +1078,67 @@ paths:
       summary: Get Rate History
       tags:
       - subscription
+  /v1/admin/residency/{tenant_id}:
+    get:
+      operationId: get_pin_v1_admin_residency__tenant_id__get
+      parameters:
+      - in: path
+        name: tenant_id
+        required: true
+        schema:
+          title: Tenant Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Get Pin V1 Admin Residency  Tenant Id  Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Get Pin
+      tags:
+      - residency
+    put:
+      operationId: pin_v1_admin_residency__tenant_id__put
+      parameters:
+      - in: path
+        name: tenant_id
+        required: true
+        schema:
+          title: Tenant Id
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/routers__residency_api__PinBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Pin V1 Admin Residency  Tenant Id  Put
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Pin
+      tags:
+      - residency
   /v1/admin/support/tickets:
     get:
       description: Every tenant's tickets, most recently updated first, with the tenant's name.
@@ -1752,6 +2029,38 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
           description: Validation Error
       summary: Ai Audit
+      tags:
+      - ai-assistant
+  /v1/ai/auto-triage:
+    post:
+      description: 'Verdicts for the tenant''s new alerts of the last since_hours; benign high-confidence
+        ones closed when the
+
+        tenant''s auto-close is on. Returns what happened to each, so the share handled without a person
+        is known.'
+      operationId: ai_auto_triage_v1_ai_auto_triage_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AutoTriageBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Ai Auto Triage V1 Ai Auto Triage Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Ai Auto Triage
       tags:
       - ai-assistant
   /v1/ai/baselines:
@@ -3052,7 +3361,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/SettingsBody'
+              $ref: '#/components/schemas/routers__ai_assistant_api__SettingsBody'
         required: true
       responses:
         '200':
@@ -3135,6 +3444,37 @@ paths:
                 type: object
           description: Successful Response
       summary: Ai Usage
+      tags:
+      - ai-assistant
+  /v1/ai/verdict:
+    post:
+      description: 'Benign, suspicious or malicious, with cited reasons and a next step; with apply, closes
+        the alert as a
+
+        false positive when the tenant''s auto-close policy allows it (docs/ai.md#auto-triage).'
+      operationId: ai_verdict_v1_ai_verdict_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerdictBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Ai Verdict V1 Ai Verdict Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Ai Verdict
       tags:
       - ai-assistant
   /v1/alerts:
@@ -4158,6 +4498,51 @@ paths:
       summary: Get Platform Usage Trends
       tags:
       - Usage Analytics & Billing
+  /v1/audit/immutable:
+    get:
+      operationId: list_segments_v1_audit_immutable_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Segments V1 Audit Immutable Get
+                type: object
+          description: Successful Response
+      summary: List Segments
+      tags:
+      - audit
+  /v1/audit/immutable/seal:
+    post:
+      operationId: seal_v1_audit_immutable_seal_post
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Seal V1 Audit Immutable Seal Post
+                type: object
+          description: Successful Response
+      summary: Seal
+      tags:
+      - audit
+  /v1/audit/immutable/verify:
+    post:
+      operationId: verify_v1_audit_immutable_verify_post
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Verify V1 Audit Immutable Verify Post
+                type: object
+          description: Successful Response
+      summary: Verify
+      tags:
+      - audit
   /v1/auth/accept-invite:
     post:
       description: Accept user invitation and create account
@@ -4745,6 +5130,61 @@ paths:
       summary: Discover Providers
       tags:
       - sso
+  /v1/auth/sso/saml/{provider_id}/acs:
+    post:
+      operationId: saml_acs_v1_auth_sso_saml__provider_id__acs_post
+      parameters:
+      - in: path
+        name: provider_id
+        required: true
+        schema:
+          title: Provider Id
+          type: string
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Body_saml_acs_v1_auth_sso_saml__provider_id__acs_post'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Saml Acs
+      tags:
+      - sso
+  /v1/auth/sso/saml/{provider_id}/metadata:
+    get:
+      operationId: saml_metadata_v1_auth_sso_saml__provider_id__metadata_get
+      parameters:
+      - in: path
+        name: provider_id
+        required: true
+        schema:
+          title: Provider Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Saml Metadata
+      tags:
+      - sso
   /v1/auth/sso/{provider_id}/start:
     get:
       operationId: start_v1_auth_sso__provider_id__start_get
@@ -4929,6 +5369,37 @@ paths:
       summary: Generate Invoice
       tags:
       - Usage Analytics & Billing
+  /v1/branding:
+    get:
+      description: 'Public: the sign-in page''s branding for the host it is served on.'
+      operationId: branding_for_host_v1_branding_get
+      parameters:
+      - in: query
+        name: host
+        required: false
+        schema:
+          default: ''
+          maxLength: 253
+          title: Host
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Branding For Host V1 Branding Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Branding For Host
+      tags:
+      - msp
   /v1/check-permission:
     post:
       description: Check if current user has specific permission
@@ -4956,6 +5427,183 @@ paths:
       summary: Check User Permission
       tags:
       - Role Management
+  /v1/connectors:
+    get:
+      description: 'Your connectors with their health: last run, last success, last error,
+
+        failures in a row, events in the last run and in total, next run.'
+      operationId: list_connectors_v1_connectors_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Connectors V1 Connectors Get
+                type: object
+          description: Successful Response
+      summary: List Connectors
+      tags:
+      - connectors
+    post:
+      operationId: create_v1_connectors_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectorBody'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Create V1 Connectors Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Create
+      tags:
+      - connectors
+  /v1/connectors/kinds:
+    get:
+      description: The connectors that ship, with the fields each needs.
+      operationId: kinds_v1_connectors_kinds_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Kinds V1 Connectors Kinds Get
+                type: object
+          description: Successful Response
+      summary: Kinds
+      tags:
+      - connectors
+  /v1/connectors/{connector_id}:
+    delete:
+      operationId: delete_v1_connectors__connector_id__delete
+      parameters:
+      - in: path
+        name: connector_id
+        required: true
+        schema:
+          title: Connector Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Delete V1 Connectors  Connector Id  Delete
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Delete
+      tags:
+      - connectors
+    get:
+      operationId: get_one_v1_connectors__connector_id__get
+      parameters:
+      - in: path
+        name: connector_id
+        required: true
+        schema:
+          title: Connector Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Get One V1 Connectors  Connector Id  Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Get One
+      tags:
+      - connectors
+    put:
+      operationId: update_v1_connectors__connector_id__put
+      parameters:
+      - in: path
+        name: connector_id
+        required: true
+        schema:
+          title: Connector Id
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectorBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Update V1 Connectors  Connector Id  Put
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Update
+      tags:
+      - connectors
+  /v1/connectors/{connector_id}/run:
+    post:
+      description: Run it now (up to 20 pages), whatever its schedule; returns what it did.
+      operationId: run_now_v1_connectors__connector_id__run_post
+      parameters:
+      - in: path
+        name: connector_id
+        required: true
+        schema:
+          title: Connector Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Run Now V1 Connectors  Connector Id  Run Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Run Now
+      tags:
+      - connectors
   /v1/costs/alerts/{tenant_id}:
     post:
       description: Create cost threshold alert for tenant
@@ -6210,6 +6858,233 @@ paths:
       summary: Export Query Results
       tags:
       - Query
+  /v1/exposure/assets:
+    get:
+      operationId: list_assets_v1_exposure_assets_get
+      parameters:
+      - in: query
+        name: q
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Assets V1 Exposure Assets Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: List Assets
+      tags:
+      - exposure
+  /v1/exposure/assets/import:
+    post:
+      operationId: import_assets_v1_exposure_assets_import_post
+      parameters:
+      - in: query
+        name: source
+        required: true
+        schema:
+          title: Source
+          type: string
+      - in: query
+        name: cluster
+        required: false
+        schema:
+          default: ''
+          title: Cluster
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Import Assets V1 Exposure Assets Import Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Import Assets
+      tags:
+      - exposure
+  /v1/exposure/attack-paths:
+    get:
+      operationId: attack_paths_v1_exposure_attack_paths_get
+      parameters:
+      - in: query
+        name: principal
+        required: true
+        schema:
+          minLength: 1
+          title: Principal
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Attack Paths
+      tags:
+      - exposure
+  /v1/exposure/entity:
+    get:
+      operationId: entity_exposure_v1_exposure_entity_get
+      parameters:
+      - in: query
+        name: type
+        required: true
+        schema:
+          title: Type
+          type: string
+      - in: query
+        name: value
+        required: true
+        schema:
+          minLength: 1
+          title: Value
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Entity Exposure V1 Exposure Entity Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Entity Exposure
+      tags:
+      - exposure
+  /v1/exposure/findings:
+    get:
+      operationId: list_findings_v1_exposure_findings_get
+      parameters:
+      - in: query
+        name: handle
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Handle
+      - in: query
+        name: status
+        required: false
+        schema:
+          default: open
+          pattern: ^(open|resolved)$
+          title: Status
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Findings V1 Exposure Findings Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: List Findings
+      tags:
+      - exposure
+  /v1/exposure/findings/import:
+    post:
+      operationId: import_findings_v1_exposure_findings_import_post
+      parameters:
+      - in: query
+        name: source
+        required: true
+        schema:
+          title: Source
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Import Findings
+      tags:
+      - exposure
+  /v1/exposure/iam/import:
+    post:
+      operationId: import_iam_v1_exposure_iam_import_post
+      parameters:
+      - in: query
+        name: account
+        required: true
+        schema:
+          maxLength: 128
+          minLength: 1
+          title: Account
+          type: string
+      - in: query
+        name: provider
+        required: false
+        schema:
+          default: aws
+          pattern: ^(aws|azure|gcp)$
+          title: Provider
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Import Iam V1 Exposure Iam Import Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Import Iam
+      tags:
+      - exposure
   /v1/features/available:
     get:
       description: List all available features in the system
@@ -6301,6 +7176,59 @@ paths:
       summary: Field Catalogue
       tags:
       - fields
+  /v1/fields/history:
+    get:
+      description: 'Per day: how many events there were, how many had `field`, and with
+
+        which types; plus the days its main type changed.'
+      operationId: field_history_v1_fields_history_get
+      parameters:
+      - in: query
+        name: field
+        required: true
+        schema:
+          maxLength: 300
+          title: Field
+          type: string
+      - in: query
+        name: window
+        required: false
+        schema:
+          default: 31d
+          title: Window
+          type: string
+      - in: query
+        name: service
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 200
+            type: string
+          - type: 'null'
+          title: Service
+      - in: header
+        name: X-Customer-ID
+        required: true
+        schema:
+          title: X-Customer-Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: Field History
+      tags:
+      - fields
   /v1/fields/values:
     get:
       operationId: field_values_v1_fields_values_get
@@ -6360,6 +7288,445 @@ paths:
       summary: Field Values
       tags:
       - fields
+  /v1/fleet/agent/enroll:
+    post:
+      description: A collector enrolls with an enrollment token and gets its own key.
+      operationId: agent_enroll_v1_fleet_agent_enroll_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnrollBody'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Agent Enroll V1 Fleet Agent Enroll Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Agent Enroll
+      tags:
+      - fleet
+  /v1/fleet/agent/heartbeat:
+    post:
+      description: 'Health in, configuration out: the response carries the group''s
+
+        configuration only when it differs from what the collector runs.'
+      operationId: agent_heartbeat_v1_fleet_agent_heartbeat_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HeartbeatBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Agent Heartbeat V1 Fleet Agent Heartbeat Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Agent Heartbeat
+      tags:
+      - fleet
+  /v1/fleet/agent/logs:
+    post:
+      description: 'Events from a collector: a JSON array, {"logs": [...]}, or newline-
+
+        delimited JSON, gzip allowed. Queued exactly like a pull connector''s
+
+        events (pipelines, detection, storage, the ingest meter).'
+      operationId: agent_logs_v1_fleet_agent_logs_post
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Agent Logs V1 Fleet Agent Logs Post
+                type: object
+          description: Successful Response
+      summary: Agent Logs
+      tags:
+      - fleet
+  /v1/fleet/collectors:
+    get:
+      description: 'Every collector with its health (online, stale, offline, never_seen),
+
+        agent and supervisor versions, and whether it runs its group''s current
+
+        configuration (current, pending, failed).'
+      operationId: list_collectors_v1_fleet_collectors_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Collectors V1 Fleet Collectors Get
+                type: object
+          description: Successful Response
+      summary: List Collectors
+      tags:
+      - fleet
+  /v1/fleet/collectors/{collector_id}:
+    delete:
+      description: 'Revoke a collector: its key stops working (within 30 seconds on every
+
+        API replica) and its supervisor stops the agent.'
+      operationId: remove_collector_v1_fleet_collectors__collector_id__delete
+      parameters:
+      - in: path
+        name: collector_id
+        required: true
+        schema:
+          title: Collector Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Remove Collector V1 Fleet Collectors  Collector Id  Delete
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Remove Collector
+      tags:
+      - fleet
+    patch:
+      description: 'Move a collector to another group (it picks up that group''s
+
+        configuration at its next heartbeat) or change its labels.'
+      operationId: update_collector_v1_fleet_collectors__collector_id__patch
+      parameters:
+      - in: path
+        name: collector_id
+        required: true
+        schema:
+          title: Collector Id
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectorPatch'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Update Collector V1 Fleet Collectors  Collector Id  Patch
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Update Collector
+      tags:
+      - fleet
+  /v1/fleet/configs:
+    get:
+      description: 'The configuration of each group that has its own; every other group
+
+        gets the built-in default (GET /v1/fleet/configs/{group} shows it).'
+      operationId: list_configs_v1_fleet_configs_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Configs V1 Fleet Configs Get
+                type: object
+          description: Successful Response
+      summary: List Configs
+      tags:
+      - fleet
+  /v1/fleet/configs/{group}:
+    delete:
+      description: Back to the built-in default configuration.
+      operationId: delete_config_v1_fleet_configs__group__delete
+      parameters:
+      - in: path
+        name: group
+        required: true
+        schema:
+          title: Group
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Delete Config V1 Fleet Configs  Group  Delete
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Delete Config
+      tags:
+      - fleet
+    get:
+      operationId: get_config_v1_fleet_configs__group__get
+      parameters:
+      - in: path
+        name: group
+        required: true
+        schema:
+          title: Group
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Get Config V1 Fleet Configs  Group  Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Get Config
+      tags:
+      - fleet
+    put:
+      description: 'Set a group''s configuration. Its collectors apply it at their next
+
+        heartbeat; one whose agent rejects it keeps running the previous one and
+
+        reports `config.state: failed` with the agent''s error.'
+      operationId: put_config_v1_fleet_configs__group__put
+      parameters:
+      - in: path
+        name: group
+        required: true
+        schema:
+          title: Group
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfigBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Put Config V1 Fleet Configs  Group  Put
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Put Config
+      tags:
+      - fleet
+  /v1/fleet/configs/{group}/osquery:
+    delete:
+      description: Stop osqueryd on the group's collectors.
+      operationId: delete_osquery_v1_fleet_configs__group__osquery_delete
+      parameters:
+      - in: path
+        name: group
+        required: true
+        schema:
+          title: Group
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Delete Osquery V1 Fleet Configs  Group  Osquery Delete
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Delete Osquery
+      tags:
+      - fleet
+    get:
+      operationId: get_osquery_v1_fleet_configs__group__osquery_get
+      parameters:
+      - in: path
+        name: group
+        required: true
+        schema:
+          title: Group
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Get Osquery V1 Fleet Configs  Group  Osquery Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Get Osquery
+      tags:
+      - fleet
+    put:
+      description: 'Run osqueryd on the group''s collectors with this configuration (osquery''s JSON format),
+        or with the
+
+        osquery pack''s (use_pack_default). They check it with osqueryd --config_check before switching.'
+      operationId: put_osquery_v1_fleet_configs__group__osquery_put
+      parameters:
+      - in: path
+        name: group
+        required: true
+        schema:
+          title: Group
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OsqueryBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Put Osquery
+      tags:
+      - fleet
+  /v1/fleet/enrollment-tokens:
+    get:
+      operationId: list_tokens_v1_fleet_enrollment_tokens_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Tokens V1 Fleet Enrollment Tokens Get
+                type: object
+          description: Successful Response
+      summary: List Tokens
+      tags:
+      - fleet
+    post:
+      description: 'A token collectors enroll with, into `group`. Shown once; any number of
+
+        collectors can use it until it expires or is revoked.'
+      operationId: create_token_v1_fleet_enrollment_tokens_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/routers__fleet_api__TokenBody'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Create Token V1 Fleet Enrollment Tokens Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Create Token
+      tags:
+      - fleet
+  /v1/fleet/enrollment-tokens/{token_id}:
+    delete:
+      operationId: revoke_token_v1_fleet_enrollment_tokens__token_id__delete
+      parameters:
+      - in: path
+        name: token_id
+        required: true
+        schema:
+          title: Token Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Revoke Token V1 Fleet Enrollment Tokens  Token Id  Delete
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Revoke Token
+      tags:
+      - fleet
   /v1/hooks/{tenant_id}/{integration_id}:
     post:
       description: 'A ticket changed in Jira or GitHub: bring the linked cases in step.'
@@ -6393,6 +7760,41 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
           description: Validation Error
       summary: Webhook
+      tags:
+      - integrations
+  /v1/hooks/{tenant_id}/{integration_id}/slack:
+    post:
+      description: A click on a playbook approval posted to Slack (playbooks/chat.py, docs/response.md#approving-from-chat).
+      operationId: slack_interactive_v1_hooks__tenant_id___integration_id__slack_post
+      parameters:
+      - in: path
+        name: tenant_id
+        required: true
+        schema:
+          title: Tenant Id
+          type: string
+      - in: path
+        name: integration_id
+        required: true
+        schema:
+          title: Integration Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Slack Interactive V1 Hooks  Tenant Id   Integration Id  Slack Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Slack Interactive
       tags:
       - integrations
   /v1/inbox:
@@ -6981,6 +8383,78 @@ paths:
       summary: Test
       tags:
       - integrations
+  /v1/keys:
+    delete:
+      operationId: disable_key_v1_keys_delete
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Disable Key V1 Keys Delete
+                type: object
+          description: Successful Response
+      summary: Disable Key
+      tags:
+      - keys
+    get:
+      operationId: get_key_v1_keys_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Get Key V1 Keys Get
+                type: object
+          description: Successful Response
+      summary: Get Key
+      tags:
+      - keys
+    put:
+      operationId: put_key_v1_keys_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KeyBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Put Key V1 Keys Put
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Put Key
+      tags:
+      - keys
+  /v1/keys/reseal:
+    post:
+      description: Open and save each stored secret again, so it is sealed under the tenant's key (or
+        the platform key).
+      operationId: reseal_v1_keys_reseal_post
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Reseal V1 Keys Reseal Post
+                type: object
+          description: Successful Response
+      summary: Reseal
+      tags:
+      - keys
   /v1/logs:
     get:
       description: 'Simple log retrieval endpoint for basic queries (M0 compatibility).
@@ -7084,6 +8558,353 @@ paths:
       summary: Get Logs
       tags:
       - Query
+  /v1/msp/branding:
+    get:
+      operationId: get_branding_v1_msp_branding_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Get Branding V1 Msp Branding Get
+                type: object
+          description: Successful Response
+      summary: Get Branding
+      tags:
+      - msp
+    put:
+      operationId: put_branding_v1_msp_branding_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              additionalProperties: true
+              title: Body
+              type: object
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Put Branding V1 Msp Branding Put
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Put Branding
+      tags:
+      - msp
+  /v1/msp/cases:
+    get:
+      operationId: cases_v1_msp_cases_get
+      parameters:
+      - in: query
+        name: status
+        required: false
+        schema:
+          default:
+          - new
+          - investigating
+          items:
+            type: string
+          title: Status
+          type: array
+      - in: query
+        name: severity
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Severity
+      - in: query
+        name: limit
+        required: false
+        schema:
+          default: 50
+          maximum: 500
+          minimum: 1
+          title: Limit
+          type: integer
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Cases V1 Msp Cases Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Cases
+      tags:
+      - msp
+  /v1/msp/consent:
+    put:
+      operationId: consent_v1_msp_consent_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConsentBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Consent V1 Msp Consent Put
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Consent
+      tags:
+      - msp
+  /v1/msp/content:
+    get:
+      operationId: content_versions_v1_msp_content_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Content Versions V1 Msp Content Get
+                type: object
+          description: Successful Response
+      summary: Content Versions
+      tags:
+      - msp
+    post:
+      operationId: publish_v1_msp_content_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishBody'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Publish V1 Msp Content Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Publish
+      tags:
+      - msp
+  /v1/msp/hunt:
+    post:
+      operationId: hunt_v1_msp_hunt_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HuntBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Hunt V1 Msp Hunt Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Hunt
+      tags:
+      - msp
+  /v1/msp/pins:
+    put:
+      description: 'Pin one of the provider''s packs to a version in this tenant (empty version: follow
+        rollouts).'
+      operationId: pin_v1_msp_pins_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/routers__msp_api__PinBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Pin V1 Msp Pins Put
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Pin
+      tags:
+      - msp
+  /v1/msp/rollouts:
+    get:
+      operationId: list_rollouts_v1_msp_rollouts_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Rollouts V1 Msp Rollouts Get
+                type: object
+          description: Successful Response
+      summary: List Rollouts
+      tags:
+      - msp
+    post:
+      operationId: start_rollout_v1_msp_rollouts_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RolloutBody'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Start Rollout V1 Msp Rollouts Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Start Rollout
+      tags:
+      - msp
+  /v1/msp/rollouts/{rollout_id}/{action}:
+    post:
+      operationId: rollout_action_v1_msp_rollouts__rollout_id___action__post
+      parameters:
+      - in: path
+        name: rollout_id
+        required: true
+        schema:
+          title: Rollout Id
+          type: string
+      - in: path
+        name: action
+        required: true
+        schema:
+          title: Action
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Rollout Action V1 Msp Rollouts  Rollout Id   Action  Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Rollout Action
+      tags:
+      - msp
+  /v1/msp/tree:
+    get:
+      operationId: tree_v1_msp_tree_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Tree V1 Msp Tree Get
+                type: object
+          description: Successful Response
+      summary: Tree
+      tags:
+      - msp
+  /v1/msp/usage:
+    get:
+      description: Ingest per tenant and day below this one, for the provider's own invoicing.
+      operationId: usage_v1_msp_usage_get
+      parameters:
+      - in: query
+        name: start
+        required: true
+        schema:
+          title: Start
+          type: string
+      - in: query
+        name: end
+        required: true
+        schema:
+          title: End
+          type: string
+      - in: query
+        name: format
+        required: false
+        schema:
+          default: json
+          pattern: ^(json|csv)$
+          title: Format
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Usage
+      tags:
+      - msp
   /v1/observability/analytics:
     get:
       description: Get comprehensive trace analytics
@@ -8644,6 +10465,57 @@ paths:
       summary: Create
       tags:
       - playbooks
+  /v1/playbooks/library:
+    get:
+      description: The UC1-UC5 playbooks, and the roles each needs (docs/response.md#playbook-library).
+      operationId: library_v1_playbooks_library_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Library V1 Playbooks Library Get
+                type: object
+          description: Successful Response
+      summary: Library
+      tags:
+      - playbooks
+  /v1/playbooks/library/{library_id}/install:
+    post:
+      description: Map the playbook's roles to this tenant's integrations and save it, disabled, for review.
+      operationId: install_library_v1_playbooks_library__library_id__install_post
+      parameters:
+      - in: path
+        name: library_id
+        required: true
+        schema:
+          title: Library Id
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LibraryInstall'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Install Library V1 Playbooks Library  Library Id  Install Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Install Library
+      tags:
+      - playbooks
   /v1/playbooks/runs:
     get:
       operationId: list_runs_v1_playbooks_runs_get
@@ -8725,7 +10597,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/DecisionBody'
+              $ref: '#/components/schemas/routers__playbooks_api__DecisionBody'
         required: true
       responses:
         '200':
@@ -8894,6 +10766,119 @@ paths:
       summary: Run Now
       tags:
       - playbooks
+  /v1/privacy/purges:
+    get:
+      operationId: list_purges_v1_privacy_purges_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Purges V1 Privacy Purges Get
+                type: object
+          description: Successful Response
+      summary: List Purges
+      tags:
+      - privacy
+    post:
+      operationId: plan_purge_v1_privacy_purges_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanBody'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Plan Purge
+      tags:
+      - privacy
+  /v1/privacy/purges/{purge_id}:
+    get:
+      operationId: get_purge_v1_privacy_purges__purge_id__get
+      parameters:
+      - in: path
+        name: purge_id
+        required: true
+        schema:
+          title: Purge Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Get Purge
+      tags:
+      - privacy
+  /v1/privacy/purges/{purge_id}/approve:
+    post:
+      operationId: approve_purge_v1_privacy_purges__purge_id__approve_post
+      parameters:
+      - in: path
+        name: purge_id
+        required: true
+        schema:
+          title: Purge Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Approve Purge
+      tags:
+      - privacy
+  /v1/privacy/purges/{purge_id}/cancel:
+    post:
+      operationId: cancel_purge_v1_privacy_purges__purge_id__cancel_post
+      parameters:
+      - in: path
+        name: purge_id
+        required: true
+        schema:
+          title: Purge Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Cancel Purge
+      tags:
+      - privacy
   /v1/query/advanced:
     post:
       description: Advanced log querying with filters, aggregations, and analysis
@@ -9185,6 +11170,54 @@ paths:
       summary: Change List Values
       tags:
       - lookups
+  /v1/query/running:
+    get:
+      description: 'Your organization''s queries running now, across API replicas, with the
+
+        plan''s limits. Pass your own `query_id` (a UUID) in a query body to find
+
+        and cancel that query here before it returns.'
+      operationId: running_queries_v1_query_running_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+      summary: Running Queries
+      tags:
+      - Query
+  /v1/query/running/{query_id}:
+    delete:
+      description: 'Cancel one of your organization''s running queries. Its caller gets 409.
+
+
+        `query_id` is the full id (`lf-<tenant>-<hex>`, from GET /v1/query/running)
+
+        or the UUID the caller sent as the query''s `query_id`.'
+      operationId: cancel_query_v1_query_running__query_id__delete
+      parameters:
+      - in: path
+        name: query_id
+        required: true
+        schema:
+          title: Query Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Cancel Query
+      tags:
+      - Query
   /v1/query/saved:
     get:
       description: List saved queries for the customer
@@ -9647,7 +11680,9 @@ paths:
     get:
       description: 'Evidence for SOC 2 and ISO 27001 controls: access review, API keys, audit
 
-        trail, retention, legal holds and incident response.'
+        trail, retention, legal holds and incident response. framework=pci_dss or
+
+        hipaa adds that framework''s controls, checked against the same records.'
       operationId: compliance_report_v1_reports_compliance_get
       parameters:
       - in: query
@@ -9666,6 +11701,14 @@ paths:
           default: json
           pattern: ^(json|csv|pdf)$
           title: Format
+          type: string
+      - in: query
+        name: framework
+        required: false
+        schema:
+          default: soc2_iso27001
+          pattern: ^(soc2_iso27001|pci_dss|hipaa)$
+          title: Framework
           type: string
       responses:
         '200':
@@ -9836,6 +11879,246 @@ paths:
       summary: Soc Report
       tags:
       - reports
+  /v1/residency:
+    get:
+      operationId: tenant_region_v1_residency_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Tenant Region V1 Residency Get
+                type: object
+          description: Successful Response
+      summary: Tenant Region
+      tags:
+      - residency
+  /v1/response/actions:
+    get:
+      operationId: list_actions_v1_response_actions_get
+      parameters:
+      - in: query
+        name: limit
+        required: false
+        schema:
+          default: 100
+          maximum: 1000
+          minimum: 1
+          title: Limit
+          type: integer
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Actions V1 Response Actions Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: List Actions
+      tags:
+      - response
+    post:
+      operationId: request_action_v1_response_actions_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActionBody'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Request Action V1 Response Actions Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Request Action
+      tags:
+      - response
+  /v1/response/actions/{action_id}:
+    get:
+      operationId: get_action_v1_response_actions__action_id__get
+      parameters:
+      - in: path
+        name: action_id
+        required: true
+        schema:
+          title: Action Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Get Action V1 Response Actions  Action Id  Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Get Action
+      tags:
+      - response
+  /v1/response/actions/{action_id}/approve:
+    post:
+      operationId: approve_v1_response_actions__action_id__approve_post
+      parameters:
+      - in: path
+        name: action_id
+        required: true
+        schema:
+          title: Action Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Approve V1 Response Actions  Action Id  Approve Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Approve
+      tags:
+      - response
+  /v1/response/actions/{action_id}/reject:
+    post:
+      operationId: reject_v1_response_actions__action_id__reject_post
+      parameters:
+      - in: path
+        name: action_id
+        required: true
+        schema:
+          title: Action Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Reject V1 Response Actions  Action Id  Reject Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Reject
+      tags:
+      - response
+  /v1/response/actions/{action_id}/undo:
+    post:
+      operationId: undo_v1_response_actions__action_id__undo_post
+      parameters:
+      - in: path
+        name: action_id
+        required: true
+        schema:
+          title: Action Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Undo V1 Response Actions  Action Id  Undo Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Undo
+      tags:
+      - response
+  /v1/response/providers:
+    get:
+      operationId: providers_v1_response_providers_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Providers V1 Response Providers Get
+                type: object
+          description: Successful Response
+      summary: Providers
+      tags:
+      - response
+  /v1/response/settings:
+    get:
+      operationId: get_settings_v1_response_settings_get
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Get Settings V1 Response Settings Get
+                type: object
+          description: Successful Response
+      summary: Get Settings
+      tags:
+      - response
+    put:
+      operationId: put_settings_v1_response_settings_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/routers__response_api__SettingsBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Put Settings V1 Response Settings Put
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Put Settings
+      tags:
+      - response
   /v1/roles:
     get:
       description: List available roles and their permissions
@@ -10268,7 +12551,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/TokenBody'
+              $ref: '#/components/schemas/routers__scim_api__TokenBody'
         required: true
       responses:
         '201':
@@ -11288,6 +13571,74 @@ paths:
       summary: Security Health
       tags:
       - security-analytics
+  /v1/security/intel/community:
+    get:
+      description: Whether this tenant shares and receives community intel, and what is published.
+      operationId: community_status_v1_security_intel_community_get
+      parameters:
+      - in: header
+        name: X-Customer-ID
+        required: true
+        schema:
+          title: X-Customer-Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Community Status V1 Security Intel Community Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: Community Status
+      tags:
+      - threat-intel
+    put:
+      description: Opt in or out (settings:write, checked by the middleware). Opting out withdraws every
+        contribution.
+      operationId: set_community_v1_security_intel_community_put
+      parameters:
+      - in: header
+        name: X-Customer-ID
+        required: true
+        schema:
+          title: X-Customer-Id
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommunityMembership'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Set Community V1 Security Intel Community Put
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: Set Community
+      tags:
+      - threat-intel
   /v1/security/intel/feeds:
     get:
       operationId: list_feeds_v1_security_intel_feeds_get
@@ -11713,6 +14064,41 @@ paths:
       summary: Export Rules
       tags:
       - security-analytics
+  /v1/security/rules/lifecycle:
+    get:
+      description: 'Every rule with a lifecycle: stage, owner, review date, and for staged
+
+        rules what they would have alerted on in the last 14 days. Rules not
+
+        listed are enabled. `reviews_due`: rules whose review date has passed.'
+      operationId: list_rule_lifecycle_v1_security_rules_lifecycle_get
+      parameters:
+      - in: header
+        name: X-Customer-ID
+        required: true
+        schema:
+          title: X-Customer-Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response List Rule Lifecycle V1 Security Rules Lifecycle Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: List Rule Lifecycle
+      tags:
+      - security-analytics
   /v1/security/rules/sync:
     post:
       description: 'Sync the tenant''s rules from a git rule set. Every rule goes through
@@ -11991,6 +14377,134 @@ paths:
       security:
       - HTTPBearer: []
       summary: Bulk Investigate By Rule
+      tags:
+      - security-analytics
+  /v1/security/rules/{rule_id}/lifecycle:
+    get:
+      description: 'The rule''s stage (enabled when it has no lifecycle), owner, review date,
+
+        every change and backtest, and its staged matches.'
+      operationId: get_rule_lifecycle_v1_security_rules__rule_id__lifecycle_get
+      parameters:
+      - in: path
+        name: rule_id
+        required: true
+        schema:
+          title: Rule Id
+          type: string
+      - in: header
+        name: X-Customer-ID
+        required: true
+        schema:
+          title: X-Customer-Id
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Get Rule Lifecycle V1 Security Rules  Rule Id  Lifecycle Get
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: Get Rule Lifecycle
+      tags:
+      - security-analytics
+    post:
+      description: 'Move a rule to another stage. testing needs its fixtures to pass;
+
+        staged needs a backtest in the last 7 days (POST /rules/{id}/backtest);
+
+        leaving draft needs an owner. 422 says which gate failed.'
+      operationId: move_rule_v1_security_rules__rule_id__lifecycle_post
+      parameters:
+      - in: path
+        name: rule_id
+        required: true
+        schema:
+          title: Rule Id
+          type: string
+      - in: header
+        name: X-Customer-ID
+        required: true
+        schema:
+          title: X-Customer-Id
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LifecycleRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Move Rule V1 Security Rules  Rule Id  Lifecycle Post
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: Move Rule
+      tags:
+      - security-analytics
+  /v1/security/rules/{rule_id}/lifecycle/owner:
+    put:
+      description: Change the rule's owner or review date (its stage stays).
+      operationId: set_rule_owner_v1_security_rules__rule_id__lifecycle_owner_put
+      parameters:
+      - in: path
+        name: rule_id
+        required: true
+        schema:
+          title: Rule Id
+          type: string
+      - in: header
+        name: X-Customer-ID
+        required: true
+        schema:
+          title: X-Customer-Id
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OwnerRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                title: Response Set Rule Owner V1 Security Rules  Rule Id  Lifecycle Owner Put
+                type: object
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - HTTPBearer: []
+      summary: Set Rule Owner
       tags:
       - security-analytics
   /v1/security/rules/{rule_id}/resolve-all:
@@ -16072,6 +18586,39 @@ components:
       - tenant_id
       title: AcceptInviteRequest
       type: object
+    ActionBody:
+      properties:
+        dry_run:
+          default: false
+          title: Dry Run
+          type: boolean
+        integration:
+          description: The integration's id or name
+          title: Integration
+          type: string
+        operation:
+          title: Operation
+          type: string
+        params:
+          additionalProperties: true
+          title: Params
+          type: object
+        reason:
+          default: ''
+          maxLength: 2000
+          title: Reason
+          type: string
+        target:
+          maxLength: 512
+          minLength: 1
+          title: Target
+          type: string
+      required:
+      - integration
+      - operation
+      - target
+      title: ActionBody
+      type: object
     AdminSetupRequest:
       description: Initial admin setup request
       properties:
@@ -16477,6 +19024,22 @@ components:
           title: Assignee
       title: Assign
       type: object
+    AutoTriageBody:
+      properties:
+        limit:
+          default: 200
+          maximum: 1000.0
+          minimum: 1.0
+          title: Limit
+          type: integer
+        since_hours:
+          default: 1
+          maximum: 72.0
+          minimum: 1.0
+          title: Since Hours
+          type: integer
+      title: AutoTriageBody
+      type: object
     BacktestRequest:
       properties:
         apply_tuning:
@@ -16735,6 +19298,18 @@ components:
       - reason
       title: Body_dismiss_anomaly_v1_ai_anomalies__anomaly_id__dismiss_post
       type: object
+    Body_saml_acs_v1_auth_sso_saml__provider_id__acs_post:
+      properties:
+        RelayState:
+          default: ''
+          title: Relaystate
+          type: string
+        SAMLResponse:
+          default: ''
+          title: Samlresponse
+          type: string
+      title: Body_saml_acs_v1_auth_sso_saml__provider_id__acs_post
+      type: object
     Bulk:
       properties:
         action:
@@ -16878,6 +19453,23 @@ components:
           title: Title
       title: CaseUpdate
       type: object
+    CollectorPatch:
+      properties:
+        group:
+          anyOf:
+          - pattern: ^[a-z0-9][a-z0-9_.-]{0,62}$
+            type: string
+          - type: 'null'
+          title: Group
+        labels:
+          anyOf:
+          - additionalProperties:
+              type: string
+            type: object
+          - type: 'null'
+          title: Labels
+      title: CollectorPatch
+      type: object
     Comment:
       properties:
         text:
@@ -16888,6 +19480,77 @@ components:
       required:
       - text
       title: Comment
+      type: object
+    CommunityMembership:
+      properties:
+        opted_in:
+          title: Opted In
+          type: boolean
+      required:
+      - opted_in
+      title: CommunityMembership
+      type: object
+    ConfigBody:
+      properties:
+        agent:
+          default: vector
+          title: Agent
+          type: string
+        config:
+          minLength: 1
+          title: Config
+          type: string
+      required:
+      - config
+      title: ConfigBody
+      type: object
+    ConnectorBody:
+      properties:
+        config:
+          additionalProperties: true
+          title: Config
+          type: object
+        enabled:
+          default: true
+          title: Enabled
+          type: boolean
+        interval_seconds:
+          default: 300
+          maximum: 86400.0
+          minimum: 60.0
+          title: Interval Seconds
+          type: integer
+        kind:
+          title: Kind
+          type: string
+        name:
+          maxLength: 120
+          minLength: 1
+          title: Name
+          type: string
+        secrets:
+          anyOf:
+          - additionalProperties:
+              type: string
+            type: object
+          - type: 'null'
+          description: Write-only. A name given replaces, "" removes.
+          title: Secrets
+      required:
+      - name
+      - kind
+      title: ConnectorBody
+      type: object
+    ConsentBody:
+      properties:
+        delegated_roles:
+          items:
+            type: string
+          title: Delegated Roles
+          type: array
+      required:
+      - delegated_roles
+      title: ConsentBody
       type: object
     CopilotBody:
       properties:
@@ -17063,24 +19726,6 @@ components:
           title: Pipeline Id
       title: DeadLetterAction
       type: object
-    DecisionBody:
-      properties:
-        decision:
-          title: Decision
-          type: string
-        note:
-          default: ''
-          maxLength: 2000
-          title: Note
-          type: string
-        step:
-          title: Step
-          type: string
-      required:
-      - step
-      - decision
-      title: DecisionBody
-      type: object
     DeletionType:
       description: Tenant deletion types
       enum:
@@ -17155,6 +19800,57 @@ components:
       - last_fired
       - span_minutes
       title: DuplicateGroupDetail
+      type: object
+    ElevationBody:
+      properties:
+        minutes:
+          maximum: 480.0
+          minimum: 1.0
+          title: Minutes
+          type: integer
+        reason:
+          maxLength: 1000
+          title: Reason
+          type: string
+        role:
+          title: Role
+          type: string
+      required:
+      - role
+      - minutes
+      - reason
+      title: ElevationBody
+      type: object
+    EnrollBody:
+      properties:
+        agent:
+          default: vector
+          maxLength: 32
+          title: Agent
+          type: string
+        arch:
+          default: ''
+          maxLength: 32
+          title: Arch
+          type: string
+        hostname:
+          maxLength: 255
+          minLength: 1
+          title: Hostname
+          type: string
+        labels:
+          additionalProperties:
+            type: string
+          title: Labels
+          type: object
+        os:
+          default: ''
+          maxLength: 64
+          title: Os
+          type: string
+      required:
+      - hostname
+      title: EnrollBody
       type: object
     Evidence:
       properties:
@@ -17458,11 +20154,108 @@ components:
           format: date-time
           title: Timestamp
           type: string
+        version:
+          default: ''
+          title: Version
+          type: string
       required:
       - status
       - timestamp
       - services
       title: HealthResponse
+      type: object
+    HeartbeatBody:
+      properties:
+        agent_version:
+          default: ''
+          maxLength: 64
+          title: Agent Version
+          type: string
+        config_hash:
+          default: ''
+          maxLength: 64
+          title: Config Hash
+          type: string
+        error:
+          default: ''
+          maxLength: 2000
+          title: Error
+          type: string
+        events_sent:
+          default: 0
+          minimum: 0.0
+          title: Events Sent
+          type: integer
+        osquery_error:
+          default: ''
+          maxLength: 2000
+          title: Osquery Error
+          type: string
+        osquery_hash:
+          default: ''
+          maxLength: 64
+          title: Osquery Hash
+          type: string
+        osquery_status:
+          default: 'off'
+          maxLength: 32
+          title: Osquery Status
+          type: string
+        restarts:
+          default: 0
+          minimum: 0.0
+          title: Restarts
+          type: integer
+        status:
+          default: running
+          maxLength: 32
+          title: Status
+          type: string
+        supervisor_version:
+          default: ''
+          maxLength: 32
+          title: Supervisor Version
+          type: string
+      title: HeartbeatBody
+      type: object
+    HuntBody:
+      properties:
+        end_time:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: End Time
+        limit_per_tenant:
+          default: 100
+          maximum: 1000.0
+          minimum: 1.0
+          title: Limit Per Tenant
+          type: integer
+        query:
+          maxLength: 20000
+          minLength: 1
+          title: Query
+          type: string
+        since:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Since
+        start_time:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Start Time
+        tenants:
+          anyOf:
+          - items:
+              type: string
+            type: array
+          - type: 'null'
+          title: Tenants
+      required:
+      - query
+      title: HuntBody
       type: object
     IndicatorCreate:
       properties:
@@ -17655,6 +20448,25 @@ components:
       - role
       title: InvitationResponse
       type: object
+    KeyBody:
+      properties:
+        config:
+          additionalProperties: true
+          title: Config
+          type: object
+        credentials:
+          additionalProperties:
+            type: string
+          title: Credentials
+          type: object
+        provider:
+          pattern: ^(aws_kms|azure_key_vault|gcp_kms|vault_transit)$
+          title: Provider
+          type: string
+      required:
+      - provider
+      title: KeyBody
+      type: object
     KnowledgeSearchRequest:
       description: Knowledge base search request
       properties:
@@ -17677,6 +20489,43 @@ components:
       required:
       - symptoms
       title: KnowledgeSearchRequest
+      type: object
+    LibraryInstall:
+      properties:
+        integrations:
+          additionalProperties:
+            type: string
+          description: role -> integration name
+          title: Integrations
+          type: object
+      title: LibraryInstall
+      type: object
+    LifecycleRequest:
+      properties:
+        note:
+          default: ''
+          maxLength: 2000
+          title: Note
+          type: string
+        owner:
+          anyOf:
+          - maxLength: 200
+            type: string
+          - type: 'null'
+          title: Owner
+        review_by:
+          anyOf:
+          - format: date
+            type: string
+          - type: 'null'
+          title: Review By
+        stage:
+          description: draft | testing | staged | enabled | disabled
+          title: Stage
+          type: string
+      required:
+      - stage
+      title: LifecycleRequest
       type: object
     LogEntry:
       additionalProperties: true
@@ -18208,6 +21057,29 @@ components:
       - text
       title: NewTicket
       type: object
+    NodeBody:
+      properties:
+        delegated_roles:
+          items:
+            type: string
+          title: Delegated Roles
+          type: array
+        level:
+          title: Level
+          type: string
+        name:
+          default: ''
+          maxLength: 200
+          title: Name
+          type: string
+        parent_id:
+          default: ''
+          title: Parent Id
+          type: string
+      required:
+      - level
+      title: NodeBody
+      type: object
     NormalizerStatsResponse:
       description: Normalizer performance statistics
       properties:
@@ -18384,6 +21256,42 @@ components:
       - log_records
       title: OTLPScopeLogs
       type: object
+    OsqueryBody:
+      properties:
+        config:
+          anyOf:
+          - maxLength: 262144
+            type: string
+          - type: 'null'
+          title: Config
+        use_pack_default:
+          default: false
+          title: Use Pack Default
+          type: boolean
+      title: OsqueryBody
+      type: object
+    OwnerRequest:
+      properties:
+        note:
+          default: ''
+          maxLength: 2000
+          title: Note
+          type: string
+        owner:
+          maxLength: 200
+          minLength: 1
+          title: Owner
+          type: string
+        review_by:
+          anyOf:
+          - format: date
+            type: string
+          - type: 'null'
+          title: Review By
+      required:
+      - owner
+      title: OwnerRequest
+      type: object
     PasswordChangeRequest:
       description: Password change request
       properties:
@@ -18499,6 +21407,24 @@ components:
       - samples
       title: PipelineDraftBody
       type: object
+    PlanBody:
+      properties:
+        identifiers:
+          items:
+            type: string
+          maxItems: 20
+          minItems: 1
+          title: Identifiers
+          type: array
+        reason:
+          maxLength: 1000
+          title: Reason
+          type: string
+      required:
+      - identifiers
+      - reason
+      title: PlanBody
+      type: object
     PlaybookBody:
       properties:
         definition:
@@ -18546,7 +21472,7 @@ components:
           title: Allowed Domains
           type: array
         client_id:
-          minLength: 1
+          default: ''
           title: Client Id
           type: string
         client_secret:
@@ -18568,7 +21494,8 @@ components:
           title: Groups Claim
           type: string
         issuer:
-          pattern: ^https://
+          maxLength: 1024
+          minLength: 1
           title: Issuer
           type: string
         name:
@@ -18576,11 +21503,25 @@ components:
           minLength: 1
           title: Name
           type: string
+        protocol:
+          default: oidc
+          pattern: ^(oidc|saml)$
+          title: Protocol
+          type: string
         role_mapping:
           additionalProperties:
             type: string
           title: Role Mapping
           type: object
+        saml_certificate:
+          default: ''
+          maxLength: 16384
+          title: Saml Certificate
+          type: string
+        saml_sso_url:
+          default: ''
+          title: Saml Sso Url
+          type: string
         scopes:
           default: openid email profile
           title: Scopes
@@ -18588,9 +21529,24 @@ components:
       required:
       - name
       - issuer
-      - client_id
       - allowed_domains
       title: ProviderBody
+      type: object
+    PublishBody:
+      properties:
+        files:
+          additionalProperties:
+            type: string
+          title: Files
+          type: object
+        pack_id:
+          pattern: ^[a-z0-9][a-z0-9-]{1,39}$
+          title: Pack Id
+          type: string
+      required:
+      - pack_id
+      - files
+      title: PublishBody
       type: object
     QueryAggregation:
       description: Query aggregation specification
@@ -18966,6 +21922,29 @@ components:
       required:
       - name
       title: RoleBody
+      type: object
+    RolloutBody:
+      properties:
+        force:
+          default: false
+          title: Force
+          type: boolean
+        pack_id:
+          title: Pack Id
+          type: string
+        stages:
+          items:
+            additionalProperties: true
+            type: object
+          title: Stages
+          type: array
+        version:
+          title: Version
+          type: string
+      required:
+      - pack_id
+      - version
+      title: RolloutBody
       type: object
     RootAlertDetail:
       properties:
@@ -19437,37 +22416,6 @@ components:
       - error_log_count
       - severities
       title: ServiceGroupDetail
-      type: object
-    SettingsBody:
-      properties:
-        enabled:
-          default: false
-          title: Enabled
-          type: boolean
-        monthly_token_budget:
-          anyOf:
-          - minimum: 0.0
-            type: integer
-          - type: 'null'
-          title: Monthly Token Budget
-        provider:
-          anyOf:
-          - maxLength: 100
-            type: string
-          - type: 'null'
-          title: Provider
-        redact_fields:
-          items:
-            type: string
-          title: Redact Fields
-          type: array
-        requests_per_minute:
-          anyOf:
-          - minimum: 0.0
-            type: integer
-          - type: 'null'
-          title: Requests Per Minute
-      title: SettingsBody
       type: object
     SetupTokenResponse:
       description: Initial setup token response
@@ -20961,17 +23909,6 @@ components:
       - end_time
       title: TimeseriesQueryRequest
       type: object
-    TokenBody:
-      properties:
-        name:
-          maxLength: 120
-          minLength: 1
-          title: Name
-          type: string
-      required:
-      - name
-      title: TokenBody
-      type: object
     TraceQueryRequest:
       additionalProperties: true
       properties:
@@ -21488,6 +24425,22 @@ components:
           type: array
       title: ValuesBody
       type: object
+    VerdictBody:
+      properties:
+        alert_id:
+          maxLength: 200
+          minLength: 1
+          title: Alert Id
+          type: string
+        apply:
+          default: false
+          description: close the alert if auto-close allows it (needs security:write)
+          title: Apply
+          type: boolean
+      required:
+      - alert_id
+      title: VerdictBody
+      type: object
     VerifyEmailBody:
       properties:
         token:
@@ -21608,6 +24561,46 @@ components:
       - justification
       title: LegalHoldRequest
       type: object
+    routers__access_api__DecisionBody:
+      properties:
+        note:
+          default: ''
+          maxLength: 500
+          title: Note
+          type: string
+      title: DecisionBody
+      type: object
+    routers__ai_assistant_api__SettingsBody:
+      properties:
+        enabled:
+          default: false
+          title: Enabled
+          type: boolean
+        monthly_token_budget:
+          anyOf:
+          - minimum: 0.0
+            type: integer
+          - type: 'null'
+          title: Monthly Token Budget
+        provider:
+          anyOf:
+          - maxLength: 100
+            type: string
+          - type: 'null'
+          title: Provider
+        redact_fields:
+          items:
+            type: string
+          title: Redact Fields
+          type: array
+        requests_per_minute:
+          anyOf:
+          - minimum: 0.0
+            type: integer
+          - type: 'null'
+          title: Requests Per Minute
+      title: SettingsBody
+      type: object
     routers__enterprise_api__LegalHoldRequest:
       properties:
         case_id:
@@ -21641,6 +24634,41 @@ components:
       - scope
       title: LegalHoldRequest
       type: object
+    routers__fleet_api__TokenBody:
+      properties:
+        expires_in_days:
+          default: 7
+          exclusiveMinimum: 0.0
+          maximum: 365.0
+          title: Expires In Days
+          type: number
+        group:
+          default: default
+          pattern: ^[a-z0-9][a-z0-9_.-]{0,62}$
+          title: Group
+          type: string
+        name:
+          maxLength: 120
+          minLength: 1
+          title: Name
+          type: string
+      required:
+      - name
+      title: TokenBody
+      type: object
+    routers__msp_api__PinBody:
+      properties:
+        pack_id:
+          title: Pack Id
+          type: string
+        version:
+          default: ''
+          title: Version
+          type: string
+      required:
+      - pack_id
+      title: PinBody
+      type: object
     routers__platform_admin_api__RunBody:
       properties:
         billing_period:
@@ -21650,6 +24678,24 @@ components:
       required:
       - billing_period
       title: RunBody
+      type: object
+    routers__playbooks_api__DecisionBody:
+      properties:
+        decision:
+          title: Decision
+          type: string
+        note:
+          default: ''
+          maxLength: 2000
+          title: Note
+          type: string
+        step:
+          title: Step
+          type: string
+      required:
+      - step
+      - decision
+      title: DecisionBody
       type: object
     routers__playbooks_api__RunBody:
       properties:
@@ -21664,6 +24710,55 @@ components:
           - type: 'null'
           title: Case Id
       title: RunBody
+      type: object
+    routers__residency_api__PinBody:
+      properties:
+        force:
+          default: false
+          title: Force
+          type: boolean
+        region:
+          title: Region
+          type: string
+      required:
+      - region
+      title: PinBody
+      type: object
+    routers__response_api__SettingsBody:
+      properties:
+        enabled:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Enabled
+        protected:
+          anyOf:
+          - additionalProperties:
+              items:
+                type: string
+              type: array
+            type: object
+          - type: 'null'
+          title: Protected
+        rate_limits:
+          anyOf:
+          - additionalProperties:
+              type: integer
+            type: object
+          - type: 'null'
+          title: Rate Limits
+      title: SettingsBody
+      type: object
+    routers__scim_api__TokenBody:
+      properties:
+        name:
+          maxLength: 120
+          minLength: 1
+          title: Name
+          type: string
+      required:
+      - name
+      title: TokenBody
       type: object
   securitySchemes:
     HTTPBearer:

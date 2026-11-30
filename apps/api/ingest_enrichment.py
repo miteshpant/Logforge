@@ -4,7 +4,8 @@ events before they are stored and evaluated.
 
 Each event's IPs, domains, URLs (and their hosts), hashes and emails, from
 model fields and attrs, are looked up in the tenant's indicator index
-(threat_intel_store.IndicatorIndex, in memory). Matches are written to
+(threat_intel_store.IndicatorIndex, in memory, or the ClickHouse dictionary
+with THREAT_INTEL_MATCHING=dictionary: threat_intel_dictionary). Matches are written to
 attrs.threat:
 
     {"matched": true, "max_confidence": 90, "threat_types": [...],
@@ -126,7 +127,11 @@ async def enrich_events(tenant_id: str, events: Iterable[Dict[str, Any]], index:
         enrichers = get_enrichers()
     sets = {}
     try:
-        sets = await (index or get_indicator_index()).tenant_set(tenant_id, now)
+        index = index or get_indicator_index()
+        if hasattr(index, "sets_for"):  # the ClickHouse dictionary: one lookup for the batch's candidates
+            sets = await index.sets_for(tenant_id, events)
+        else:
+            sets = await index.tenant_set(tenant_id, now)
     except Exception as e:
         logger.warning(f"Threat intel unavailable for {tenant_id}, ingesting without it: {e}")
         stats["error"] = str(e)

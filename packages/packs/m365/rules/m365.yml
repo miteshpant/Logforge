@@ -1,0 +1,91 @@
+title: Microsoft 365 inbox rule forwards mail
+id: m365-inbox-rule-forwards
+status: stable
+description: An inbox rule was created or changed to forward or redirect mail; a common way to keep reading a compromised mailbox.
+author: Logforge
+tags: [attack.collection, attack.t1114.003]
+logsource: {product: m365, service: exchange}
+detection:
+  selection:
+    service: m365
+    event_type: [New-InboxRule, Set-InboxRule, UpdateInboxRules]
+    forward_to|re: '@'
+  condition: selection
+fixtures:
+  true_positive: {service: m365, event_type: New-InboxRule, forward_to: collector@evil.example}
+  true_negative: {service: m365, event_type: New-InboxRule, rule_deletes: MoveToFolder}
+level: high
+---
+title: Microsoft 365 mailbox forwarding set
+id: m365-mailbox-forwarding
+status: stable
+description: A mailbox was set to forward all its mail to another address (ForwardingSmtpAddress or ForwardingAddress).
+author: Logforge
+tags: [attack.collection, attack.t1114.003]
+logsource: {product: m365, service: exchange}
+detection:
+  selection:
+    service: m365
+    event_type: Set-Mailbox
+    forward_to|re: '@'
+  condition: selection
+fixtures:
+  true_positive: {service: m365, event_type: Set-Mailbox, forward_to: archive@partner.example}
+  true_negative: {service: m365, event_type: Set-Mailbox}
+level: high
+---
+title: Microsoft 365 mailbox permission granted
+id: m365-mailbox-permission-granted
+status: stable
+description: Someone was given access to another user's mailbox (Add-MailboxPermission, Add-RecipientPermission or a folder permission).
+author: Logforge
+tags: [attack.persistence, attack.t1098.002]
+logsource: {product: m365, service: exchange}
+detection:
+  selection:
+    service: m365
+    event_type: [Add-MailboxPermission, Add-RecipientPermission, Add-MailboxFolderPermission]
+    outcome: SUCCESS
+  condition: selection
+fixtures:
+  true_positive: {service: m365, event_type: Add-MailboxPermission, outcome: SUCCESS, access_rights: FullAccess}
+  true_negative: {service: m365, event_type: Remove-MailboxPermission, outcome: SUCCESS}
+level: medium
+---
+title: Microsoft 365 anonymous sharing link created
+id: m365-anonymous-sharing-link
+status: stable
+description: An "anyone with the link" sharing link was created for a SharePoint or OneDrive file or folder.
+author: Logforge
+tags: [attack.exfiltration, attack.t1567]
+logsource: {product: m365, service: sharepoint}
+detection:
+  selection:
+    service: m365
+    event_type: [AnonymousLinkCreated, AnonymousLinkUpdated]
+  condition: selection
+fixtures:
+  true_positive: {service: m365, event_type: AnonymousLinkCreated, workload: OneDrive}
+  true_negative: {service: m365, event_type: CompanyLinkCreated, workload: OneDrive}
+level: medium
+---
+title: Microsoft 365 auditing turned off
+id: m365-audit-disabled
+status: stable
+description: Unified audit log ingestion or mailbox auditing was turned off, or a mailbox was set to bypass auditing.
+author: Logforge
+tags: [attack.defense_evasion, attack.t1562.008]
+logsource: {product: m365, service: exchange}
+detection:
+  audit_turned_off:
+    service: m365
+    event_type: [Set-AdminAuditLogConfig, Set-Mailbox, Set-OrganizationConfig]
+    audit_off|re: '.'
+  audit_bypassed:
+    service: m365
+    event_type: Set-MailboxAuditBypassAssociation
+  condition: audit_turned_off or audit_bypassed
+fixtures:
+  true_positive: {service: m365, event_type: Set-AdminAuditLogConfig, audit_off: UnifiedAuditLogIngestionEnabled}
+  true_negative: {service: m365, event_type: Set-AdminAuditLogConfig}
+level: high

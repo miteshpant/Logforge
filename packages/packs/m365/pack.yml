@@ -1,0 +1,31 @@
+id: m365
+name: Microsoft 365
+version: 1.0.2
+description: >
+  The Microsoft 365 unified audit log (Exchange, SharePoint and OneDrive,
+  Teams, Entra ID, DLP), as the Microsoft 365 audit log connector pulls it
+  from the Office 365 Management Activity API (one record per line), mapped
+  to OCSF with flat fields: event_type (the operation), workload, outcome,
+  login_failure, forward_to, target. Rules for mail forwarding to outside
+  addresses, inbox rules that forward or delete, mailbox permission grants,
+  anonymous sharing links and turning auditing off.
+sources:
+  - name: Microsoft 365 unified audit log (Settings → Connectors → Microsoft 365 audit log)
+    service: m365
+samples:
+  - file: samples/m365.jsonl
+    service: m365
+    pipeline: m365-audit
+    expect:
+      - contains: UserLoginFailed
+        fields: {attrs.event_type: UserLoginFailed, attrs.outcome: FAILURE, attrs.login_failure: "yes",
+                 user_id: dana@acme.example, src_ip: 203.0.113.60, attrs.ocsf.class_uid: 3002, level: warn}
+        min: 2
+      - contains: New-InboxRule
+        fields: {attrs.event_type: New-InboxRule, attrs.workload: Exchange, attrs.forward_to: collector@evil.example,
+                 src_ip: 2001:db8::7, attrs.ocsf.class_uid: 6003}
+      - contains: AnonymousLinkCreated
+        fields: {attrs.workload: OneDrive, attrs.target: "https://acme-my.sharepoint.com/personal/dana/Documents/payroll.xlsx",
+                 attrs.ocsf.class_uid: 6003}
+    rules: [m365-inbox-rule-forwards, m365-mailbox-forwarding, m365-mailbox-permission-granted,
+            m365-anonymous-sharing-link, m365-audit-disabled]

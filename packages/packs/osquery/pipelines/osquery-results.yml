@@ -1,0 +1,52 @@
+# osquery results (differential: one line per added/removed row; snapshot: a "snapshot" array).
+# The query name is the scheduled query's, without its pack prefix ("pack_logforge_processes" -> processes).
+name: osquery-results
+description: osquery results log (differential and snapshot)
+routing: {services: [osquery, osqueryd]}
+processors:
+  - json: {field: msg, target: attrs.oq}
+  - regex: {field: attrs.oq.name, pattern: '^(pack_[a-z0-9-]+_)?(?P<query>.+)$'}
+  - date: {field: attrs.oq.unixTime, formats: [UNIX]}
+    ignore_failure: true
+  - script:
+      source: |
+        attrs.action = attrs.oq.action
+        host = attrs.oq.hostIdentifier
+        attrs.row = attrs.oq.columns if exists('attrs.oq.columns') else field('attrs.oq.snapshot.0')
+        attrs.pid = int(attrs.row.pid) if exists('attrs.row.pid') else None
+        attrs.process_name = attrs.row.name if attrs.query == 'processes' else None
+        attrs.process_path = attrs.row.path if attrs.query == 'processes' else None
+        attrs.cmdline = attrs.row.cmdline
+        attrs.parent_pid = int(attrs.row.parent) if exists('attrs.row.parent') else None
+        user_id = attrs.row.username if exists('attrs.row.username') else field('attrs.row.user')
+        attrs.port = int(attrs.row.port) if exists('attrs.row.port') else None
+        attrs.address = attrs.row.address
+        attrs.module = attrs.row.name if attrs.query == 'kernel_modules' else None
+        attrs.command = attrs.row.command
+        attrs.file.path = attrs.row.path if attrs.query in ['authorized_keys', 'file_events'] else None
+        attrs.key = attrs.row.key
+        level = 'info'
+  - script:
+      source: |
+        msg = str(attrs.action) + ' ' + attrs.query + ' on ' + str(host) + (': ' + str(attrs.cmdline) if exists('attrs.row.cmdline') else (': ' + str(attrs.process_path or attrs.file.path or attrs.module or attrs.command or attrs.port) if attrs.action == 'added' else ''))
+        msg = msg + (' (reverse shell)' if matches(str(attrs.cmdline), '/dev/tcp/|nc .*-e |ncat .*-e |socat .*exec') else '')
+  - script:
+      source: |
+        attrs.ocsf.class_uid = 1007 if attrs.query == 'processes' else (4001 if attrs.query == 'listening_ports' else (1001 if attrs.query in ['authorized_keys', 'file_events'] else (1006 if attrs.query == 'crontab' else (1002 if attrs.query == 'kernel_modules' else 0))))
+        attrs.ocsf.class_name = 'Process Activity' if attrs.ocsf.class_uid == 1007 else ('Network Activity' if attrs.ocsf.class_uid == 4001 else ('File System Activity' if attrs.ocsf.class_uid == 1001 else ('Scheduled Job Activity' if attrs.ocsf.class_uid == 1006 else ('Kernel Extension Activity' if attrs.ocsf.class_uid == 1002 else None))))
+        attrs.ocsf.activity_name = 'Launch' if attrs.query == 'processes' and attrs.action == 'added' else attrs.action
+        attrs.ocsf.device.hostname = host
+        attrs.ocsf.process.name = attrs.process_name
+        attrs.ocsf.process.cmd_line = attrs.cmdline
+        attrs.ocsf.process.pid = attrs.pid
+        attrs.ocsf.actor.user.name = user_id
+        attrs.ocsf.driver.file.name = attrs.module
+        attrs.ocsf.job.cmd_line = attrs.command
+        attrs.ocsf.file.path = attrs.file.path
+        attrs.ocsf.dst_endpoint.ip = attrs.address
+        attrs.ocsf.dst_endpoint.port = attrs.port
+        attrs.ocsf.src_endpoint.ip = attrs.address
+        attrs.ocsf.connection_info.protocol_name = ('tcp' if str(attrs.row.protocol) == '6' else ('udp' if str(attrs.row.protocol) == '17' else None)) if attrs.query == 'listening_ports' else None
+        service = 'osquery'
+  - remove: {field: [attrs.oq, attrs.row]}
+  - compact: {field: attrs}

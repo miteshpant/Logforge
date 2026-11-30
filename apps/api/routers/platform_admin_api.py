@@ -41,6 +41,15 @@ def _tenants() -> Dict[str, Dict[str, Any]]:
     return {r["id"]: r for r in rows}
 
 
+@router.get("/license")
+async def license_status() -> Dict[str, Any]:
+    """Free-tier usage (30-day average ingest, tenants) and the commercial
+    license, if any (LICENSING.md). Informational: nothing is ever stopped."""
+    import licensing
+
+    return await asyncio.to_thread(licensing.current_status, _client())
+
+
 @router.get("/features/matrix")
 async def feature_matrix() -> Dict[str, Any]:
     """Which features each subscription tier includes (wildcards resolved)."""

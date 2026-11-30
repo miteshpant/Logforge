@@ -109,3 +109,48 @@ def check_pack(pack, now: datetime = None) -> Report:
             if not any(matches(detection, event) for event in parsed):
                 report.failures.append(f"{sample.file}: {rule_id} matched none of its {len(parsed)} events")
     return report
+
+
+def _ocsf_classes() -> Dict[str, Any]:
+    from pathlib import Path
+
+    import yaml
+
+    return yaml.safe_load((Path(__file__).parent / "config" / "schema" / "ocsf_classes.yml").read_text())
+
+
+def ocsf_conformance(report: "Report", exempt=()) -> Dict[str, Any]:
+    """How well a pack's parsed sample events land in OCSF (enterprise plan 2.3):
+    each event's class, and of the fields its class lists, how many resolve.
+    `exempt`: sample files of events that have no OCSF class (plain
+    application or container logs)."""
+    import ocsf_schema
+
+    spec = _ocsf_classes()
+    classes = spec["classes"]
+    unclassified, by_class, missing = [], {}, {}
+    expected = mapped = 0
+    for file, events in report.events.items():
+        if file in exempt:
+            continue
+        for i, event in enumerate(events, start=1):
+            uid = ocsf_schema.resolve(event, "class_uid")
+            try:
+                uid = int(uid)
+            except (TypeError, ValueError):
+                uid = 0
+            if uid not in classes:
+                unclassified.append(f"{file}:{i} (class_uid {uid or 'not set'})")
+                continue
+            by_class[uid] = by_class.get(uid, 0) + 1
+            for path in classes[uid]["fields"]:
+                expected += 1
+                value = ocsf_schema.resolve(event, path)
+                if value in (None, "", []):
+                    missing[f"{uid} {path}"] = missing.get(f"{uid} {path}", 0) + 1
+                else:
+                    mapped += 1
+    pct = round(100.0 * mapped / expected, 1) if expected else 100.0
+    return {"pack": report.pack, "classes": {f"{uid} {classes[uid]['name']}": n for uid, n in sorted(by_class.items())},
+            "unclassified": unclassified, "fields_expected": expected, "fields_mapped": mapped, "mapped_pct": pct,
+            "missing": dict(sorted(missing.items(), key=lambda kv: -kv[1])), "min_mapped_pct": spec["min_mapped_pct"]}

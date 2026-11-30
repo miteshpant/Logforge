@@ -1,10 +1,11 @@
-/** Single sign-on (Phase 14): OIDC providers, and finding one for an address at sign-in. */
+/** Single sign-on (Phase 14; SAML 2.0 in Phase 6 of the enterprise plan): OIDC and SAML providers, and finding one for an address at sign-in. */
 import { API_CONFIG, apiClient } from '../api'
 
 export interface SsoProvider {
   id: string; tenant_id: string; name: string; issuer: string; client_id: string; client_secret_set: boolean
   scopes: string; groups_claim: string; role_mapping: Record<string, string>; default_role: string | null
   allowed_domains: string[]; enabled: boolean
+  protocol: 'oidc' | 'saml'; saml_sso_url: string; saml_certificate: string
 }
 export type SsoProviderBody = Omit<SsoProvider, 'id' | 'tenant_id' | 'client_secret_set'> & { client_secret?: string }
 
@@ -15,7 +16,7 @@ async function call<T>(promise: Promise<{ success?: boolean; data?: T; error?: s
 }
 
 export const listProviders = () =>
-  call<{ providers: SsoProvider[]; callback_url_path: string; roles: string[] }>(apiClient.get('/v1/sso/providers'), 'Failed to load sign-in providers')
+  call<{ providers: SsoProvider[]; callback_url_path: string; saml_acs_url_path: string; saml_metadata_url_path: string; roles: string[] }>(apiClient.get('/v1/sso/providers'), 'Failed to load sign-in providers')
 export const saveProvider = (body: SsoProviderBody, id?: string) =>
   call<{ provider: SsoProvider }>(id ? apiClient.put(`/v1/sso/providers/${id}`, body) : apiClient.post('/v1/sso/providers', body),
     'Failed to save the provider')

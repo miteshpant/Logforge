@@ -443,20 +443,17 @@ class KafkaEventPublisher(EventPublisher):
 
         return topic_name
 
-    def _get_partition_for_event(self, event: BaseEvent, topic: str) -> int:
-        """Determine partition for event"""
-        topics_config = EVENT_CONFIG.get("topics", {})
+    def _get_partition_for_event(self, event: BaseEvent, topic: str) -> Optional[int]:
+        """None: Kafka's partitioner chooses from the key (murmur2 of the
+        tenant id), the same partition in every process and after restarts.
 
-        # Find topic config by name
-        topic_partitions = 10  # default
-        for topic_key, topic_config in topics_config.items():
-            if topic_config.get("name") == topic:
-                topic_partitions = topic_config.get("partitions", 10)
-                break
-
-        # Use hash of partition key for consistent partitioning
-        partition_key = event.get_partition_key()
-        return hash(partition_key) % topic_partitions
+        This used Python's hash(), which is salted per process: each API
+        replica and worker sent the same tenant to a different partition, and
+        a restart moved it. A tenant's batches then reached several workers,
+        each with its own in-memory correlation state, so cross-batch
+        correlation rules could miss.
+        """
+        return None
 
     async def health_check(self) -> bool:
         """Check if publisher is healthy"""

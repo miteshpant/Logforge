@@ -1,0 +1,140 @@
+# FortiGate (FortiOS 6.4-7.4) logs in the default key=value syslog format,
+# as the syslog receiver passes them (the pairs in msg, sometimes still
+# behind the <PRI>): traffic, utm (ips, virus, webfilter) and event (vpn
+# and system admin logins). attrs.f holds the parsed pairs. Other types keep
+# their common fields and no OCSF class.
+name: fortinet-fortigate
+description: FortiGate traffic, UTM and VPN/admin login logs (key=value over syslog)
+routing: {services: [fortinet, fortigate, fortios]}
+processors:
+  - regex:
+      field: msg
+      patterns: ['(?P<fgt_kv>\b(?:date|logver|timestamp|devname|eventtime)=.*)$']
+    ignore_failure: true
+  - kv: {field: attrs.fgt_kv, target: attrs.f}
+    if: "exists('attrs.fgt_kv')"
+  - script:
+      source: |
+        attrs.fgt_time = str(attrs.f.date) + ' ' + str(attrs.f.time) + str(attrs.f.tz or '')
+  - date: {field: attrs.fgt_time, formats: ['%Y-%m-%d %H:%M:%S%z', '%Y-%m-%d %H:%M:%S']}
+    if: "exists('attrs.f.date')"
+    ignore_failure: true
+  - script:
+      source: |
+        attrs.log_type = attrs.f.type
+        attrs.subtype = attrs.f.subtype
+        attrs.logid = attrs.f.logid
+        attrs.devname = attrs.f.devname
+        attrs.devid = attrs.f.devid
+        attrs.vdom = attrs.f.vd
+        attrs.action = attrs.f.action
+        attrs.event_desc = attrs.f.logdesc
+        attrs.fgt_level = attrs.f.level
+        attrs.policy_id = int(attrs.f.policyid) if attrs.f.policyid else None
+        attrs.policy_name = attrs.f.policyname
+        attrs.session_id = attrs.f.sessionid
+        attrs.src_intf = attrs.f.srcintf
+        attrs.dst_intf = attrs.f.dstintf
+        attrs.src_intf_role = attrs.f.srcintfrole
+        attrs.dst_intf_role = attrs.f.dstintfrole
+        attrs.fgt_service = attrs.f.service
+        src_ip = attrs.f.srcip or attrs.f.remip
+        attrs.src_port = int(attrs.f.srcport) if attrs.f.srcport else None
+        attrs.dst_ip = attrs.f.dstip
+        attrs.dst_port = int(attrs.f.dstport) if attrs.f.dstport else None
+        attrs.protocol = 'tcp' if attrs.f.proto == '6' else ('udp' if attrs.f.proto == '17' else ('icmp' if attrs.f.proto == '1' else attrs.f.proto))
+        user_id = attrs.f.user if attrs.f.user and attrs.f.user != 'N/A' else user_id
+        attrs.user_group = attrs.f.group if attrs.f.group != 'N/A' else None
+        attrs.reason = attrs.f.reason
+        host = attrs.f.devname or host
+        service = 'fortinet'
+        level = 'error' if attrs.fgt_level in ['emergency', 'alert', 'critical', 'error'] else ('warn' if attrs.fgt_level == 'warning' else 'info')
+        attrs.ocsf.metadata.product.name = 'FortiGate'
+        attrs.ocsf.metadata.uid = attrs.logid
+        attrs.ocsf.device.hostname = host
+        attrs.ocsf.src_endpoint.ip = src_ip
+        attrs.ocsf.src_endpoint.port = attrs.src_port
+        attrs.ocsf.dst_endpoint.ip = attrs.dst_ip
+        attrs.ocsf.dst_endpoint.port = attrs.dst_port
+  - if: "attrs.log_type == 'traffic'"
+    script:
+      source: |
+        attrs.app = attrs.f.app
+        attrs.app_category = attrs.f.appcat
+        attrs.app_risk = attrs.f.apprisk
+        attrs.bytes_out = int(attrs.f.sentbyte) if attrs.f.sentbyte else 0
+        attrs.bytes_in = int(attrs.f.rcvdbyte) if attrs.f.rcvdbyte else 0
+        attrs.bytes = attrs.bytes_out + attrs.bytes_in
+        attrs.packets = (int(attrs.f.sentpkt) if attrs.f.sentpkt else 0) + (int(attrs.f.rcvdpkt) if attrs.f.rcvdpkt else 0)
+        attrs.duration = int(attrs.f.duration) if attrs.f.duration else None
+        attrs.nat_ip = attrs.f.transip or attrs.f.tranip
+        attrs.dst_country = attrs.f.dstcountry
+        blocked = attrs.action in ['deny', 'block', 'ip-conn']
+        level = 'warn' if blocked else level
+        msg = 'traffic ' + str(attrs.action) + ' ' + str(src_ip) + ':' + str(attrs.src_port) + ' -> ' + str(attrs.dst_ip) + ':' + str(attrs.dst_port) + '/' + str(attrs.protocol) + ' ' + str(attrs.fgt_service) + ' (' + str(attrs.src_intf) + ' to ' + str(attrs.dst_intf) + ', policy ' + str(attrs.policy_id) + ')'
+        attrs.ocsf.class_uid = 4001
+        attrs.ocsf.class_name = 'Network Activity'
+        attrs.ocsf.category_uid = 4
+        attrs.ocsf.activity_id = 5 if blocked else 6
+        attrs.ocsf.connection_info.protocol_name = attrs.protocol
+        attrs.ocsf.disposition = 'Blocked' if blocked else 'Allowed'
+        attrs.ocsf.traffic.bytes_out = attrs.bytes_out
+        attrs.ocsf.traffic.bytes_in = attrs.bytes_in
+        attrs.ocsf.traffic.bytes = attrs.bytes
+        attrs.ocsf.traffic.packets = attrs.packets
+        del blocked
+  - if: "attrs.log_type == 'utm'"
+    script:
+      source: |
+        attrs.event_type = attrs.f.eventtype
+        attrs.severity_label = attrs.f.severity or attrs.f.crlevel or 'information'
+        attrs.attack = attrs.f.attack
+        attrs.attack_id = attrs.f.attackid
+        attrs.virus = attrs.f.virus
+        attrs.file_name = attrs.f.filename
+        attrs.url = attrs.f.url
+        attrs.http_host = attrs.f.hostname
+        attrs.url_category = attrs.f.catdesc
+        attrs.direction = attrs.f.direction
+        attrs.fgt_msg = attrs.f.msg
+        title = attrs.attack or attrs.virus or ('Web filter: ' + str(attrs.url_category) if attrs.subtype == 'webfilter' else str(attrs.fgt_msg))
+        blocked = attrs.action in ['blocked', 'dropped', 'reset', 'block', 'clear_session']
+        level = 'info' if attrs.action == 'passthrough' else ('error' if attrs.severity_label in ['critical', 'high'] else 'warn')
+        msg = 'utm ' + str(attrs.subtype) + ' ' + str(attrs.action) + ': ' + str(title) + ' ' + str(src_ip) + ' -> ' + str(attrs.dst_ip) + ':' + str(attrs.dst_port) + (' ' + attrs.url if attrs.url else '')
+        attrs.ocsf.class_uid = 2004
+        attrs.ocsf.class_name = 'Detection Finding'
+        attrs.ocsf.category_uid = 2
+        attrs.ocsf.activity_id = 1
+        attrs.ocsf.finding_info.uid = str(attrs.devid) + '-' + str(attrs.f.eventtime or attrs.session_id)
+        attrs.ocsf.finding_info.title = title
+        attrs.ocsf.finding_info.types = [attrs.subtype]
+        attrs.ocsf.severity_id = 5 if attrs.severity_label == 'critical' else (4 if attrs.severity_label == 'high' else (3 if attrs.severity_label == 'medium' else (2 if attrs.severity_label == 'low' else 1)))
+        attrs.ocsf.disposition = 'Blocked' if blocked else 'Allowed'
+        del title
+        del blocked
+  - if: "attrs.log_type == 'event' and ((attrs.subtype == 'vpn' and attrs.action in ['ssl-login-fail', 'tunnel-up', 'tunnel-down', 'ssl-login-success']) or (attrs.subtype == 'system' and attrs.action in ['login', 'logout']))"
+    script:
+      source: |
+        attrs.tunnel_type = attrs.f.tunneltype
+        attrs.tunnel_ip = attrs.f.tunnelip
+        attrs.auth_method = attrs.f.method
+        attrs.admin_profile = attrs.f.profile
+        failed = contains(attrs.action, 'fail') or attrs.f.status == 'failed'
+        attrs.outcome = 'failure' if failed else 'success'
+        logoff = attrs.action in ['tunnel-down', 'logout']
+        msg = 'event ' + str(attrs.subtype) + ' ' + str(attrs.event_desc) + ': ' + str(attrs.f.user) + ' from ' + str(src_ip) + (' (' + attrs.reason + ')' if attrs.reason and attrs.reason != 'none' else '')
+        attrs.ocsf.class_uid = 3002
+        attrs.ocsf.class_name = 'Authentication'
+        attrs.ocsf.category_uid = 3
+        attrs.ocsf.activity_id = 2 if logoff else 1
+        attrs.ocsf.activity_name = 'Logoff' if logoff else 'Logon'
+        attrs.ocsf.status = 'Failure' if failed else 'Success'
+        attrs.ocsf.status_id = 2 if failed else 1
+        attrs.ocsf.status_detail = attrs.reason
+        attrs.ocsf.user.name = attrs.f.user
+        attrs.ocsf.auth_protocol = attrs.tunnel_type or attrs.auth_method
+        attrs.ocsf.is_remote = True
+        del failed
+        del logoff
+  - remove: {field: [attrs.f, attrs.fgt_kv, attrs.fgt_time], ignore_missing: true}
+  - compact: {field: attrs}

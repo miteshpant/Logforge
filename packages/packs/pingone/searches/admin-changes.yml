@@ -1,0 +1,3 @@
+name: PingOne administrative changes
+description: Users, roles, passwords, MFA settings and policies changed in PingOne, newest first.
+query: '| where service = "pingone" and attrs.signin = "no" | fields ts, user_id, attrs.client, attrs.event_type, attrs.resource_type, attrs.resource, attrs.outcome | sort -ts | head 200'

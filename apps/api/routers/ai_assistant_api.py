@@ -11,6 +11,10 @@ Permissions (checked here with the caller's roles, and by the middleware):
   POST /case-report                     ai:read; the case is read with the caller's own permissions
   POST /explain                         ai:read and logs:read
   POST /pipeline-draft                  ai:read and logs:write (who may edit pipelines)
+  POST /verdict                         ai:read (and security:write to apply auto-close): benign, suspicious or
+                                        malicious, cited (ai/verdict.py)
+  POST /auto-triage                     ai:read and security:write: verdicts for the alerts of the last hours,
+                                        closing benign high-confidence ones if the tenant turned auto-close on
   POST /triage                          ai:read; the evidence is read with
                                         the caller's own permissions
   GET /settings, GET /audit             settings:read   (tenant admin)
@@ -256,6 +260,113 @@ async def ai_triage(body: TriageBody, request: Request, customer_id: str = Middl
         raise HTTPException(status_code=502, detail=f"The AI provider failed: {e}")
     except Exception as e:
         raise internal_error(e, "AI triage failed", customer_id=customer_id)
+
+
+class VerdictBody(BaseModel):
+    alert_id: str = Field(..., min_length=1, max_length=200)
+    apply: bool = Field(False, description="close the alert if auto-close allows it (needs security:write)")
+
+
+class AutoTriageBody(BaseModel):
+    since_hours: int = Field(1, ge=1, le=72)
+    limit: int = Field(200, ge=1, le=1000)
+
+
+async def _verdict(alert_id: str, ctx, customer_id: str, user_id: str, roles) -> tuple:
+    from ai import verdict as v
+    from ai.tools import ToolError, execute
+    from ai.triage import gather
+
+    bundle = await gather("alert", alert_id, ctx)
+    alert = next(e for e in bundle.evidence if e.kind == "alert")
+    history = None
+    entity = v.history_entity(bundle)
+    if entity and alert.data.get("rule_id"):
+        try:
+            out = await execute("alert_history", {"rule_id": str(alert.data["rule_id"]), "entity": entity,
+                                                  "exclude_alert_id": alert_id}, ctx)
+            history = v.add_history(bundle, out.data)
+        except ToolError:
+            bundle.flags.append("history_unavailable")
+    rules = v.decide(bundle, history)
+    try:
+        async with assistant.ai_session(tenant_id=customer_id, user_id=user_id, roles=roles,
+                                        feature="verdict") as session:
+            result = await v.write(bundle, rules, session.provider, redactor=session.redactor, session=session)
+    except (assistant.AIUnavailable, ProviderError):
+        result = v.finish(rules, bundle)
+    return result, str(alert.data.get("severity") or "medium"), bundle
+
+
+async def _apply_close(customer_id: str, alert_id: str, decision: dict, user_id: str) -> None:
+    from services.case_service import SecurityAlerts
+
+    await SecurityAlerts().set_verdict(customer_id, alert_id, "false_positive", "logforge:auto-triage",
+                                       f"Auto-closed by Logforge triage (on behalf of {user_id}): {decision['reason']}"[:2000])
+
+
+@router.post("/verdict")
+async def ai_verdict(body: VerdictBody, request: Request, customer_id: str = MiddlewareTenant) -> dict[str, Any]:
+    """Benign, suspicious or malicious, with cited reasons and a next step; with apply, closes the alert as a
+    false positive when the tenant's auto-close policy allows it (docs/ai.md#auto-triage)."""
+    from ai import verdict as v
+    from ai.tools import ToolContext
+
+    _require(request, customer_id, "ai:read:tenant")
+    if body.apply:
+        _require(request, customer_id, "security:write:tenant")
+    roles = getattr(request.state, "roles", None) or []
+    ctx = ToolContext(tenant_id=customer_id, user_id=_user_id(request), roles=roles)
+    try:
+        result, severity, _ = await _verdict(body.alert_id, ctx, customer_id, _user_id(request), roles)
+    except LookupError:
+        raise HTTPException(status_code=404, detail=f"alert {body.alert_id} not found")
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    except assistant.LimitExceeded as e:
+        raise HTTPException(status_code=429, detail=str(e))
+    policy = (await assistant.get_settings(customer_id)).get("auto_close")
+    decision = v.auto_close_decision(result, severity, policy)
+    if body.apply and decision["close"]:
+        await _apply_close(customer_id, body.alert_id, decision, _user_id(request))
+        decision["closed"] = True
+    return {**result.to_dict(), "auto_close": decision}
+
+
+@router.post("/auto-triage")
+async def ai_auto_triage(body: AutoTriageBody, request: Request, customer_id: str = MiddlewareTenant) -> dict[str, Any]:
+    """Verdicts for the tenant's new alerts of the last since_hours; benign high-confidence ones closed when the
+    tenant's auto-close is on. Returns what happened to each, so the share handled without a person is known."""
+    from ai import verdict as v
+    from ai.tools import ToolContext
+    from dao.security_dao import SecurityDAO
+
+    _require(request, customer_id, "ai:read:tenant")
+    _require(request, customer_id, "security:write:tenant")
+    roles = getattr(request.state, "roles", None) or []
+    ctx = ToolContext(tenant_id=customer_id, user_id=_user_id(request), roles=roles)
+    rows = await SecurityDAO().db.fetch_all(
+        "SELECT id FROM security_events_mt WHERE customer_id = %(t)s AND status = 'new' "
+        "AND created_at >= now64(3) - toIntervalHour(%(h)s) ORDER BY created_at DESC LIMIT %(n)s",
+        {"t": customer_id, "h": body.since_hours, "n": body.limit}) or []
+    policy = (await assistant.get_settings(customer_id)).get("auto_close")
+    out, counts = [], {"benign": 0, "suspicious": 0, "malicious": 0, "closed": 0, "errors": 0}
+    for row in rows:
+        try:
+            result, severity, _ = await _verdict(str(row["id"]), ctx, customer_id, _user_id(request), roles)
+        except (LookupError, PermissionError, assistant.LimitExceeded) as e:
+            counts["errors"] += 1
+            out.append({"alert_id": row["id"], "error": str(e)})
+            continue
+        decision = v.auto_close_decision(result, severity, policy)
+        if decision["close"]:
+            await _apply_close(customer_id, str(row["id"]), decision, _user_id(request))
+            counts["closed"] += 1
+        counts[result.verdict] += 1
+        out.append({"alert_id": row["id"], "verdict": result.verdict, "confidence": result.confidence,
+                    "closed": decision["close"], "reason": decision["reason"]})
+    total = len(rows)
+    return {"alerts": out, "counts": counts, "handled_without_a_person": (counts["closed"] / total) if total else 0.0}
 
 
 @router.post("/pipeline-draft")

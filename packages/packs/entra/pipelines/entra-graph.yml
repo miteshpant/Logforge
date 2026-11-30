@@ -1,0 +1,59 @@
+# Microsoft Graph auditLogs/signIns and auditLogs/directoryAudits objects,
+# one per line, as the Entra ID connector sends them.
+name: entra-graph
+description: Microsoft Entra ID sign-ins and directory audits
+routing: {services: [entra_id, entra, azure-ad]}
+processors:
+  # The role a directory audit grants: in modifiedProperties, at no fixed index.
+  - regex:
+      field: msg
+      patterns: ['"displayName": ?"Role\.DisplayName", ?"oldValue": ?(?:null|"[^"]*"), ?"newValue": ?"\\"(?P<admin_role>[^"\\]+)']
+    ignore_failure: true
+  - json: {field: msg, target: attrs.entra}
+  - date: {field: attrs.entra.createdDateTime, formats: [ISO8601]}
+    if: "exists('attrs.entra.createdDateTime')"
+    ignore_failure: true
+  - date: {field: attrs.entra.activityDateTime, formats: [ISO8601]}
+    if: "exists('attrs.entra.activityDateTime')"
+    ignore_failure: true
+  - if: "exists('attrs.entra.createdDateTime')"
+    script:
+      source: |
+        attrs.event_type = 'signIn'
+        attrs.outcome = 'SUCCESS' if attrs.entra.status.errorCode == 0 else 'FAILURE'
+        attrs.outcome_reason = attrs.entra.status.failureReason
+        attrs.login_failure = 'yes' if attrs.outcome == 'FAILURE' else 'no'
+        attrs.app = attrs.entra.appDisplayName
+        attrs.client_app = attrs.entra.clientAppUsed
+        attrs.risk_level = attrs.entra.riskLevelDuringSignIn
+        attrs.country = attrs.entra.location.countryOrRegion
+        user_id = attrs.entra.userPrincipalName
+        src_ip = attrs.entra.ipAddress
+        level = 'warn' if attrs.outcome == 'FAILURE' else 'info'
+        msg = 'signIn ' + attrs.outcome + ' for ' + str(user_id) + ' to ' + str(attrs.app)
+        attrs.ocsf.class_uid = 3002
+        attrs.ocsf.class_name = 'Authentication'
+        attrs.ocsf.user.name = user_id
+        attrs.ocsf.src_endpoint.ip = src_ip
+        attrs.ocsf.status = 'Success' if attrs.outcome == 'SUCCESS' else 'Failure'
+        attrs.ocsf.status_id = 1 if attrs.outcome == 'SUCCESS' else 2
+        attrs.ocsf.activity_id = 1
+        service = 'entra_id'
+  - if: "exists('attrs.entra.activityDateTime')"
+    script:
+      source: |
+        attrs.event_type = attrs.entra.activityDisplayName
+        attrs.category = attrs.entra.category
+        attrs.outcome = 'SUCCESS' if attrs.entra.result == 'success' else 'FAILURE'
+        attrs.target_user = field('attrs.entra.targetResources.0.userPrincipalName') or field('attrs.entra.targetResources.0.displayName')
+        user_id = field('attrs.entra.initiatedBy.user.userPrincipalName') or field('attrs.entra.initiatedBy.app.displayName')
+        src_ip = field('attrs.entra.initiatedBy.user.ipAddress')
+        level = 'warn' if attrs.outcome == 'FAILURE' else 'info'
+        msg = str(attrs.event_type) + ' by ' + str(user_id) + (' on ' + str(attrs.target_user) if attrs.target_user else '')
+        attrs.ocsf.class_uid = 3001
+        attrs.ocsf.class_name = 'Account Change'
+        attrs.ocsf.actor.user.name = user_id
+        attrs.ocsf.user.name = attrs.target_user
+        attrs.ocsf.status = 'Success' if attrs.outcome == 'SUCCESS' else 'Failure'
+        service = 'entra_id'
+  - compact: {field: attrs}

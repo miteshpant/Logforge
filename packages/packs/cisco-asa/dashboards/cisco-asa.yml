@@ -1,0 +1,24 @@
+name: Cisco ASA firewalls
+description: Connections, ACL denies, AAA, management and VPN logins and threat detection from Cisco ASA firewalls (cisco-asa pack)
+panels:
+  - name: Connections built
+    type: metric
+    query: '| where service = "cisco-asa" and attrs.action = "built" | stats count() as connections'
+  - name: ACL denies
+    type: metric
+    query: '| where service = "cisco-asa" and attrs.action = "deny" | stats count() as denies'
+  - name: Failed logins
+    type: metric
+    query: '| where service = "cisco-asa" and attrs.outcome = "failure" | stats count() as failures'
+  - name: Messages by ID
+    type: bar_chart
+    query: '| where service = "cisco-asa" | stats count() as messages by attrs.message_id | sort -messages'
+  - name: Messages over time by action
+    type: line_chart
+    query: '| where service = "cisco-asa" | timechart count() by attrs.action'
+  - name: Denied sources
+    type: table
+    query: '| where service = "cisco-asa" and attrs.action = "deny" | stats count() as denied by src_ip, attrs.acl, attrs.dst_port | sort -denied | head 15'
+  - name: Logins by user
+    type: table
+    query: '| where service = "cisco-asa" and isnotnull(attrs.outcome) | stats count() as events by user_id, src_ip, attrs.action, attrs.outcome | sort -events'

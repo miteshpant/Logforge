@@ -1,0 +1,24 @@
+name: Processes and network
+description: Process launches (OCSF class 1007) from Linux auditd and Windows Sysmon, and network connections (class 4001) from VPC Flow Logs and Sysmon.
+panels:
+  - name: Processes started
+    type: metric
+    query: '| where ocsf.class_uid = 1007 | stats count() as processes'
+  - name: Hosts with processes
+    type: metric
+    query: '| where ocsf.class_uid = 1007 | stats dc(ocsf.device.hostname) as hosts'
+  - name: Most started programs
+    type: bar_chart
+    query: '| where ocsf.class_uid = 1007 | stats count() as events by ocsf.process.name | sort -events | head 15'
+  - name: Programs run from temporary directories
+    type: table
+    query: '| where ocsf.class_uid = 1007 and (ocsf.process.cmd_line contains "/tmp/" or ocsf.process.cmd_line contains "\\Temp\\") | fields ts, service, ocsf.device.hostname, ocsf.actor.user.name, ocsf.process.cmd_line | sort -ts | head 50'
+  - name: Network connections
+    type: metric
+    query: '| where ocsf.class_uid = 4001 | stats count() as connections'
+  - name: Destination ports
+    type: bar_chart
+    query: '| where ocsf.class_uid = 4001 | stats count() as events by ocsf.dst_endpoint.port | sort -events | head 15'
+  - name: Top talkers
+    type: table
+    query: '| where ocsf.class_uid = 4001 | stats count() as connections, dc(ocsf.dst_endpoint.ip) as destinations by ocsf.src_endpoint.ip | sort -connections | head 20'

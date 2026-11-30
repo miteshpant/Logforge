@@ -21,8 +21,8 @@ class RoleService:
         self.role_dao = RoleDAO()
     
     async def assign_role(self, user_id: str, tenant_id: str, role: UserRole, 
-                         granted_by: str) -> UserTenantRole:
-        """Assign role to user for specific tenant"""
+                         granted_by: str, expires_at: Optional[datetime] = None) -> UserTenantRole:
+        """Assign role to user for specific tenant (until expires_at, if given: just-in-time access)"""
         try:
             # Check if assignment already exists
             existing_assignment = await self.get_user_tenant_role(user_id, tenant_id, role)
@@ -35,6 +35,7 @@ class RoleService:
                 'tenant_id': tenant_id,
                 'role': role.value,
                 'granted_by': granted_by,
+                'expires_at': expires_at,
                 'customer_id': tenant_id if tenant_id != 'platform' else 'platform'
             }
             

@@ -1,0 +1,196 @@
+title: Duo push reported as fraud
+id: duo-fraud-reported
+status: stable
+description: A user answered a Duo push with "I didn't request this", reporting the sign-in as fraud. Someone else has their password.
+author: Logforge
+tags: [attack.credential_access, attack.t1621]
+falsepositives:
+  - A user who tapped the wrong button; confirm with them before resetting the password
+logsource: {product: duo, service: authentication}
+detection:
+  selection_result:
+    service: duo
+    result: fraud
+  selection_reason:
+    service: duo
+    reason: user_marked_fraud
+  condition: selection_result or selection_reason
+fixtures:
+  true_positive: {service: duo, result: fraud, reason: user_marked_fraud, factor: duo_push, user_id: lena.fischer}
+  true_negative: {service: duo, result: success, reason: user_approved, factor: duo_push, user_id: lena.fischer}
+level: high
+---
+title: Duo push denied or unanswered
+id: duo-push-denied
+name: duo_push_denied
+generate: false
+status: stable
+description: Building block for the push fatigue correlations. A Duo push was denied, cancelled or timed out.
+author: Logforge
+tags: [attack.credential_access, attack.t1621]
+falsepositives:
+  - Users ignoring pushes they did start; on its own this is context only
+logsource: {product: duo, service: authentication}
+detection:
+  selection:
+    service: duo
+    factor: duo_push
+    result: denied
+  condition: selection
+fixtures:
+  true_positive: {service: duo, factor: duo_push, result: denied, reason: no_response, user_id: dmitri.volkov}
+  true_negative: {service: duo, factor: duo_push, result: success, reason: user_approved, user_id: dmitri.volkov}
+level: low
+---
+title: Duo push approved
+id: duo-push-approved
+name: duo_push_approved
+generate: false
+status: stable
+description: Building block for the push fatigue correlation. A Duo push was approved.
+author: Logforge
+tags: [attack.credential_access, attack.t1621]
+falsepositives:
+  - Every normal sign-in; on its own this is context only
+logsource: {product: duo, service: authentication}
+detection:
+  selection:
+    service: duo
+    factor: duo_push
+    result: success
+  condition: selection
+fixtures:
+  true_positive: {service: duo, factor: duo_push, result: success, reason: user_approved, user_id: dmitri.volkov}
+  true_negative: {service: duo, factor: duo_push, result: denied, reason: no_response, user_id: dmitri.volkov}
+level: low
+---
+title: Duo push fatigue
+id: duo-push-fatigue
+name: duo_push_fatigue
+status: stable
+description: >
+  Four or more Duo pushes to one user denied or left unanswered within 10
+  minutes: someone with the password is sending pushes until the user gives in.
+author: Logforge
+tags: [attack.credential_access, attack.t1621]
+falsepositives:
+  - A user whose phone is offline retrying several times
+correlation:
+  type: event_count
+  rules: [duo_push_denied]
+  group-by: [user_id]
+  timespan: 10m
+  condition: {gte: 4}
+fixtures:
+  true_positive_batch:
+    - {repeat: 4, every: 45s, event: {service: duo, factor: duo_push, result: denied, reason: no_response, user_id: dmitri.volkov}}
+  true_negative_batch:
+    - {repeat: 3, every: 45s, event: {service: duo, factor: duo_push, result: denied, reason: no_response, user_id: dmitri.volkov}}
+level: medium
+---
+title: Duo push approved after push fatigue
+id: duo-push-fatigue-accepted
+status: stable
+description: >
+  A user approved a Duo push after a burst of denied or unanswered pushes
+  (duo-push-fatigue) within 30 minutes. The attacker probably got in; check
+  the access device's address and revoke the session.
+author: Logforge
+tags: [attack.credential_access, attack.t1621]
+falsepositives:
+  - A user who finally answered their own sign-in after missing several pushes
+correlation:
+  type: temporal_ordered
+  rules: [duo_push_fatigue, duo_push_approved]
+  group-by: [user_id]
+  timespan: 30m
+fixtures:
+  true_positive_batch:
+    - {repeat: 4, every: 45s, event: {service: duo, factor: duo_push, result: denied, reason: no_response, user_id: dmitri.volkov}}
+    - {service: duo, factor: duo_push, result: success, reason: user_approved, user_id: dmitri.volkov}
+  true_negative_batch:
+    - {repeat: 2, every: 45s, event: {service: duo, factor: duo_push, result: denied, reason: no_response, user_id: dmitri.volkov}}
+    - {service: duo, factor: duo_push, result: success, reason: user_approved, user_id: dmitri.volkov}
+level: high
+---
+title: Duo sign-in with a bypass code
+id: duo-bypass-code-used
+status: stable
+description: A user signed in with a Duo bypass code, or while in bypass status, so no second factor was checked.
+author: Logforge
+tags: [attack.defense_evasion, attack.t1078.004]
+falsepositives:
+  - Help-desk issued codes for a user who lost their phone; check that a ticket exists
+logsource: {product: duo, service: authentication}
+detection:
+  selection_code:
+    service: duo
+    factor: bypass_code
+    result: success
+  selection_status:
+    service: duo
+    reason: bypass_user
+    result: success
+  condition: selection_code or selection_status
+fixtures:
+  true_positive: {service: duo, factor: bypass_code, result: success, reason: valid_passcode, user_id: tomas.reyes}
+  true_negative: {service: duo, factor: passcode, result: success, reason: valid_passcode, user_id: tomas.reyes}
+level: medium
+---
+title: Duo bypass codes created
+id: duo-bypass-code-created
+status: stable
+description: An administrator created bypass codes for a user. Whoever holds a code can pass Duo without the user's device.
+author: Logforge
+tags: [attack.persistence, attack.t1556.006]
+falsepositives:
+  - Help-desk issuing a code for a lost phone
+logsource: {product: duo, service: administrator}
+detection:
+  selection:
+    service: duo
+    action: bypass_create
+  condition: selection
+fixtures:
+  true_positive: {service: duo, action: bypass_create, target_user: tomas.reyes, admin: Jane Admin}
+  true_negative: {service: duo, action: bypass_view, target_user: tomas.reyes, admin: Jane Admin}
+level: medium
+---
+title: Duo user put in bypass status
+id: duo-user-set-to-bypass
+status: stable
+description: An administrator set a user's status to Bypass, which turns off Duo two-factor for that user on every application.
+author: Logforge
+tags: [attack.defense_evasion, attack.t1556.006]
+falsepositives:
+  - Temporary bypass while a user re-enrolls; it should be set back to Active soon after
+logsource: {product: duo, service: administrator}
+detection:
+  selection:
+    service: duo
+    action: [user_update, user_create]
+    user_status: Bypass
+  condition: selection
+fixtures:
+  true_positive: {service: duo, action: user_update, user_status: Bypass, target_user: kai.nakamura}
+  true_negative: {service: duo, action: user_update, user_status: Active, target_user: kai.nakamura}
+level: high
+---
+title: Duo administrator created
+id: duo-admin-created
+status: stable
+description: A new Duo Admin Panel administrator was created. An attacker with admin access can add one to keep it.
+author: Logforge
+tags: [attack.persistence, attack.t1136.003]
+falsepositives:
+  - Onboarding of a new IT administrator
+logsource: {product: duo, service: administrator}
+detection:
+  selection:
+    service: duo
+    action: admin_create
+  condition: selection
+fixtures:
+  true_positive: {service: duo, action: admin_create, admin_role: Owner, admin: Jane Admin}
+  true_negative: {service: duo, action: admin_update, admin_role: Owner, admin: Jane Admin}
+level: high

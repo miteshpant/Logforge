@@ -12,6 +12,8 @@ need settings:write: tenant admins).
   GET    /v1/integrations/tickets?case_id=   tickets linked to a case
   POST   /v1/integrations/tickets/sync       sync this tenant's linked tickets now
 
+  POST   /v1/hooks/{tenant}/{integration}/slack   Slack approval buttons (no login: the Slack signature,
+                                             then the clicking user's e-mail and approver role)
   POST   /v1/hooks/{tenant}/{integration}    Jira or GitHub issue webhooks (no login: authenticated
                                              by the integration's webhook_secret, as an
                                              X-Hub-Signature-256 HMAC or ?token=)
@@ -43,6 +45,9 @@ SAMPLE_INPUTS = {
     "jira_issue": {"summary": "Logforge test: {{ alert.title }}", "description": "Created by a test from Logforge."},
     "github_issue": {"title": "Logforge test: {{ alert.title }}", "body": "Created by a test from Logforge."},
     "containment_webhook": {"action": "block_ip", "target": "203.0.113.250", "reason": "Logforge test"},
+    "servicenow_incident": {"summary": "Logforge test: {{ alert.title }}", "description": "Created by a test from Logforge."},
+    "linear_issue": {"title": "Logforge test: {{ alert.title }}", "description": "Created by a test from Logforge."},
+    "jsm_request": {"summary": "Logforge test: {{ alert.title }}", "description": "Created by a test from Logforge."},
 }
 
 
@@ -199,3 +204,58 @@ async def webhook(tenant_id: str, integration_id: str, request: Request) -> Dict
     async with _http() as http:
         done = await on_webhook(store.client, _cases(), tenant_id, found, payload, http)
     return {"synced": done}
+
+
+@hooks_router.post("/{tenant_id}/{integration_id}/slack")
+async def slack_interactive(tenant_id: str, integration_id: str, request: Request) -> Dict[str, Any]:
+    """A click on a playbook approval posted to Slack (playbooks/chat.py, docs/response.md#approving-from-chat)."""
+    from authn_authz_middleware import get_user_service
+    from dependencies import get_clickhouse_client
+    from playbooks import chat, model
+    from playbooks.engine import RunError
+    from playbooks.service import build_runner, notify_waiting
+    from playbooks.store import PlaybookStore
+
+    body = await request.body()
+    integration = await asyncio.to_thread(_store().get, tenant_id, integration_id, True)
+    secrets = (integration or {}).get("secrets") or {}
+    if (not integration or integration["kind"] != "slack"
+            or not chat.verify_slack({k.lower(): v for k, v in request.headers.items()}, body,
+                                     secrets.get("signing_secret", ""))):
+        raise HTTPException(status_code=401, detail="Bad signature")
+    try:
+        decision, ref, slack_user = chat.parse_click(body)
+    except ValueError:
+        return {"text": "Nothing to do."}
+    if ref.get("tenant") != tenant_id:
+        raise HTTPException(status_code=403, detail="This approval belongs to another tenant")
+    client = get_clickhouse_client()
+    store = PlaybookStore(client)
+    run = await asyncio.to_thread(store.get_run, tenant_id, str(ref.get("run", "")))
+    waiting = run.waiting_step() if run else None
+    if waiting is None or waiting["id"] != ref.get("step"):
+        return {"replace_original": True, "text": "This approval is no longer waiting (decided, expired or gone)."}
+    async with _http() as http:
+        try:
+            email = await chat.slack_email(http, secrets.get("bot_token", ""), slack_user)
+        except PermissionError as e:
+            return {"response_type": "ephemeral", "replace_original": False, "text": str(e)}
+        user = await get_user_service().get_user_by_email(email)
+        roles = [] if user is None else [str(r.get("role")) for r in
+                                         await get_user_service().get_user_tenant_roles(str(user.id), tenant_id)
+                                         if r.get("tenant_id") in (tenant_id, "platform")]
+        allowed = set(waiting.get("approvers") or model.DEFAULT_APPROVERS)
+        if not allowed & set(roles):
+            return {"response_type": "ephemeral", "replace_original": False,
+                    "text": f"{email} cannot decide this: it needs one of {', '.join(sorted(allowed))} in Logforge."}
+        playbook = await asyncio.to_thread(store.get, tenant_id, run.playbook_id)
+        try:
+            run = await build_runner(client, http=http).decide(run, model.parse(playbook["definition"]), waiting["id"],
+                                                               decision, user=email, note="via Slack")
+        except RunError as e:
+            await asyncio.to_thread(store.save_run, run)
+            return {"replace_original": True, "text": f"Not decided: {e}"}
+        await notify_waiting(client, run, http)
+    await asyncio.to_thread(store.save_run, run)
+    verb = "approved" if decision == "approve" else "rejected"
+    return {"replace_original": True, "text": f"{waiting['prompt']}\n{verb} by {email}; the run is now {run.status}."}

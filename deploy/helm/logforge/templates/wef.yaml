@@ -1,0 +1,98 @@
+{{- if .Values.wef.enabled }}
+{{- $sel := dict "root" . "component" "wef" }}
+{{- $w := .Values.wef }}
+{{- if $w.persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "logforge.fullname" . }}-wef
+  labels: {{- include "logforge.labels" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with $w.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests: {storage: {{ $w.persistence.size | quote }}}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "logforge.fullname" . }}-wef
+  labels: {{- include "logforge.labels" . | nindent 4 }}
+spec:
+  # One replica: the hosts' bookmarks are in its volume.
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {{- include "logforge.selector" $sel | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "logforge.selector" $sel | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- include "logforge.podSecurityContext" . | nindent 6 }}
+      containers:
+        - name: wef
+          image: {{ include "logforge.image" (dict "image" .Values.image.api "root" .) }}
+          imagePullPolicy: {{ .Values.image.api.pullPolicy }}
+          {{- include "logforge.containerSecurityContext" . | nindent 10 }}
+          command: ["python", "-m", "wef_receiver"]
+          env:
+            - {name: LOGFORGE_API_URL, value: "http://{{ include "logforge.fullname" . }}-api:8080"}
+            - name: LOGFORGE_INGEST_KEY
+              valueFrom: {secretKeyRef: {name: {{ $w.ingestKeySecret | quote }}, key: ingest-key}}
+            - {name: LOGFORGE_WEF_PUBLIC_URL, value: {{ required "wef.publicUrl is required (https://<name hosts reach>:5986)" $w.publicUrl | quote }}}
+            - {name: LOGFORGE_WEF_CERT, value: /wef-tls/tls.crt}
+            - {name: LOGFORGE_WEF_KEY, value: /wef-tls/tls.key}
+            - {name: LOGFORGE_WEF_CA, value: /wef-ca/ca.crt}
+            - {name: LOGFORGE_WEF_STATE, value: /var/lib/logforge-wef/bookmarks.json}
+            - {name: LOGFORGE_WEF_PORT, value: "5986"}
+            {{- if $w.query }}
+            - {name: LOGFORGE_WEF_QUERY, value: {{ $w.query | quote }}}
+            {{- end }}
+          ports:
+            - {name: wsman, containerPort: 5986, protocol: TCP}
+          readinessProbe:
+            tcpSocket: {port: wsman}
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: {port: wsman}
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources: {{- toYaml $w.resources | nindent 12 }}
+          volumeMounts:
+            {{- include "logforge.writableMounts" . | nindent 12 }}
+            - {name: tls, mountPath: /wef-tls, readOnly: true}
+            - {name: ca, mountPath: /wef-ca, readOnly: true}
+            - {name: state, mountPath: /var/lib/logforge-wef}
+      volumes:
+        {{- include "logforge.writableVolumes" . | nindent 8 }}
+        - name: tls
+          secret: {secretName: {{ required "wef.tlsSecret is required" $w.tlsSecret | quote }}}
+        - name: ca
+          secret: {secretName: {{ required "wef.caSecret is required (key ca.crt: the CA that issued the hosts' certificates)" $w.caSecret | quote }}}
+        - name: state
+          {{- if $w.persistence.enabled }}
+          persistentVolumeClaim: {claimName: {{ include "logforge.fullname" . }}-wef}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "logforge.fullname" . }}-wef
+  labels: {{- include "logforge.labels" . | nindent 4 }}
+  {{- with $w.service.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ $w.service.type }}
+  selector: {{- include "logforge.selector" $sel | nindent 4 }}
+  ports:
+    - {name: wsman, port: 5986, targetPort: wsman, protocol: TCP}
+{{- end }}

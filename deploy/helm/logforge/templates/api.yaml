@@ -26,17 +26,28 @@ spec:
       # Kafka consumers commit only finished batches, so a killed pod's
       # unfinished batches are redelivered to the others.
       terminationGracePeriodSeconds: 30
+      {{- include "logforge.podSecurityContext" . | nindent 6 }}
       containers:
         - name: api
           image: {{ include "logforge.image" (dict "image" .Values.image.api "root" .) }}
           imagePullPolicy: {{ .Values.image.api.pullPolicy }}
+          {{- include "logforge.containerSecurityContext" . | nindent 10 }}
           command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8080", "--lifespan", "on"]
           ports: [{name: http, containerPort: 8080}]
           envFrom: [{configMapRef: {name: {{ include "logforge.fullname" . }}-config}}]
           env:
             {{- include "logforge.apiEnv" . | nindent 12 }}
+            - {name: LOGFORGE_ROLE, value: {{ ternary "api" "all" .Values.worker.enabled | quote }}}
             {{- with .Values.api.extraEnv }}
             {{- toYaml . | nindent 12 }}
+            {{- end }}
+            {{- if .Values.license.existingSecret }}
+            - {name: LOGFORGE_LICENSE_FILE, value: /etc/logforge/license/license.json}
+            {{- end }}
+          volumeMounts:
+            {{- include "logforge.writableMounts" . | nindent 12 }}
+            {{- if .Values.license.existingSecret }}
+            - {name: license, mountPath: /etc/logforge/license, readOnly: true}
             {{- end }}
           readinessProbe:
             httpGet: {path: /health, port: http}
@@ -55,7 +66,22 @@ spec:
           whenUnsatisfiable: ScheduleAnyway
           labelSelector:
             matchLabels: {{- include "logforge.selector" $sel | nindent 14 }}
+        {{- if .Values.zones.spread }}
+        # multi-AZ (docs/deployment.md#multi-az): replicas in every zone, so losing a
+        # zone loses at most its share
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: {{ .Values.zones.whenUnsatisfiable }}
+          labelSelector:
+            matchLabels: {{- include "logforge.selector" $sel | nindent 14 }}
+        {{- end }}
       {{- end }}
+      volumes:
+        {{- include "logforge.writableVolumes" . | nindent 8 }}
+        {{- if .Values.license.existingSecret }}
+        - name: license
+          secret: {secretName: {{ .Values.license.existingSecret | quote }}}
+        {{- end }}
       {{- with .Values.api.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
       {{- end }}

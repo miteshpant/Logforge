@@ -1,0 +1,18 @@
+<!--
+  Named collection `logforge_local`: how ClickHouse dictionaries read this
+  server's own tables (threat intel indicator matching, docs/threat-intel.md#matching-at-ingest).
+  A dictionary's CLICKHOUSE source logs in as `default` unless told
+  otherwise, and this deployment has no `default` user; the credentials come
+  from the container's environment, so no migration carries a password.
+-->
+<clickhouse>
+  <named_collections>
+    <logforge_local>
+      <host>localhost</host>
+      <port>9000</port>
+      <user from_env="CLICKHOUSE_USER"/>
+      <password from_env="CLICKHOUSE_PASSWORD"/>
+      <db from_env="CLICKHOUSE_DB"/>
+    </logforge_local>
+  </named_collections>
+</clickhouse>

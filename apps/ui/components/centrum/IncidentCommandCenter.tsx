@@ -265,6 +265,8 @@ export default function IncidentCommandCenter({ isLoading: externalLoading, time
             </div>
             <button
               onClick={loadIncidents}
+              aria-label="Refresh incidents"
+              title="Refresh incidents"
               className="p-2 rounded-lg bg-slate-800/50 hover:bg-slate-700/50 text-slate-400 hover:text-white transition-colors"
             >
               <RefreshCw className="w-4 h-4" />

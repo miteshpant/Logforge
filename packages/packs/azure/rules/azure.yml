@@ -1,0 +1,90 @@
+title: Azure role assignment created
+id: azure-role-assignment-created
+status: stable
+description: A role was assigned on a subscription, resource group or resource (Owner, Contributor, User Access Administrator ...), giving its holder control of Azure resources.
+author: Logforge
+tags: [attack.privilege_escalation, attack.t1098.003]
+logsource: {product: azure, service: activitylogs}
+detection:
+  selection:
+    service: azure_activity
+    operation: microsoft.authorization/roleassignments/write
+    outcome: SUCCESS
+  condition: selection
+fixtures:
+  true_positive: {service: azure_activity, operation: microsoft.authorization/roleassignments/write, outcome: SUCCESS}
+  true_negative: {service: azure_activity, operation: microsoft.authorization/roleassignments/delete, outcome: SUCCESS}
+level: medium
+---
+title: Azure diagnostic setting deleted
+id: azure-diagnostic-settings-deleted
+status: stable
+description: A diagnostic setting was deleted, which stops a resource's or subscription's logs from reaching the SIEM.
+author: Logforge
+tags: [attack.defense_evasion, attack.t1562.008]
+logsource: {product: azure, service: activitylogs}
+detection:
+  selection:
+    service: azure_activity
+    operation: microsoft.insights/diagnosticsettings/delete
+    outcome: SUCCESS
+  condition: selection
+fixtures:
+  true_positive: {service: azure_activity, operation: microsoft.insights/diagnosticsettings/delete, outcome: SUCCESS}
+  true_negative: {service: azure_activity, operation: microsoft.insights/diagnosticsettings/write, outcome: SUCCESS}
+level: high
+---
+title: Azure network security group rule open to any source
+id: azure-nsg-rule-open-to-internet
+status: stable
+description: A network security group rule was written that allows traffic from any address (*, 0.0.0.0/0 or Internet).
+author: Logforge
+tags: [attack.defense_evasion, attack.t1562.007]
+logsource: {product: azure, service: activitylogs}
+detection:
+  selection:
+    service: azure_activity
+    operation: microsoft.network/networksecuritygroups/securityrules/write
+    open_to_internet: "yes"
+    outcome: SUCCESS
+  condition: selection
+fixtures:
+  true_positive: {service: azure_activity, operation: microsoft.network/networksecuritygroups/securityrules/write, open_to_internet: "yes", outcome: SUCCESS}
+  true_negative: {service: azure_activity, operation: microsoft.network/networksecuritygroups/securityrules/write, outcome: SUCCESS}
+level: high
+---
+title: Azure VM Run Command used
+id: azure-vm-run-command
+status: stable
+description: A script was run inside a virtual machine through Run Command, which executes as SYSTEM or root without signing in.
+author: Logforge
+tags: [attack.execution, attack.t1651]
+logsource: {product: azure, service: activitylogs}
+detection:
+  selection:
+    service: azure_activity
+    operation: microsoft.compute/virtualmachines/runcommand/action
+    outcome: SUCCESS
+  condition: selection
+fixtures:
+  true_positive: {service: azure_activity, operation: microsoft.compute/virtualmachines/runcommand/action, outcome: SUCCESS}
+  true_negative: {service: azure_activity, operation: microsoft.compute/virtualmachines/start/action, outcome: SUCCESS}
+level: medium
+---
+title: Azure Key Vault access policy changed
+id: azure-key-vault-access-policy-changed
+status: stable
+description: A Key Vault access policy was written, granting someone access to the vault's secrets, keys or certificates.
+author: Logforge
+tags: [attack.credential_access, attack.t1555.006]
+logsource: {product: azure, service: activitylogs}
+detection:
+  selection:
+    service: azure_activity
+    operation: microsoft.keyvault/vaults/accesspolicies/write
+    outcome: SUCCESS
+  condition: selection
+fixtures:
+  true_positive: {service: azure_activity, operation: microsoft.keyvault/vaults/accesspolicies/write, outcome: SUCCESS}
+  true_negative: {service: azure_activity, operation: microsoft.keyvault/vaults/read, outcome: SUCCESS}
+level: medium

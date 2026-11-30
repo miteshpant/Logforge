@@ -1,0 +1,112 @@
+title: Proofpoint permitted click on a malicious URL
+id: proofpoint-malicious-click-permitted
+status: stable
+description: A user clicked a link Proofpoint classifies as malware or phishing, and the click was let through (the URL was classified after delivery, or the user clicked through a warning).
+author: Logforge
+tags: [attack.execution, attack.t1204.001]
+falsepositives:
+  - URLs later marked as false positives (threat_status falsePositive is excluded)
+logsource: {product: proofpoint, service: tap}
+detection:
+  selection:
+    service: proofpoint
+    record_type: click
+    disposition: permitted
+    classification: [malware, phish]
+    threat_status: active
+  condition: selection
+fixtures:
+  true_positive: {service: proofpoint, record_type: click, disposition: permitted, classification: PHISH, threat_status: active, recipient: ava.thompson@example.com}
+  true_negative: {service: proofpoint, record_type: click, disposition: permitted, classification: SPAM, threat_status: falsePositive, recipient: ava.thompson@example.com}
+level: high
+---
+title: Proofpoint blocked a click on a malicious URL
+id: proofpoint-malicious-click-blocked
+status: stable
+description: Proofpoint blocked a user's click on a malware or phishing link. The user was targeted and fell for the lure; the click itself did no harm.
+author: Logforge
+tags: [attack.initial_access, attack.t1566.002]
+falsepositives:
+  - Security staff checking reported links
+logsource: {product: proofpoint, service: tap}
+detection:
+  selection:
+    service: proofpoint
+    record_type: click
+    disposition: blocked
+    classification: [malware, phish]
+  condition: selection
+fixtures:
+  true_positive: {service: proofpoint, record_type: click, disposition: blocked, classification: PHISH, recipient: dylan.moore@example.com}
+  true_negative: {service: proofpoint, record_type: click, disposition: permitted, classification: PHISH, recipient: dylan.moore@example.com}
+level: medium
+---
+title: Proofpoint malware delivered to a mailbox
+id: proofpoint-malware-delivered
+status: stable
+description: A message with a threat Proofpoint classifies as malware (an attachment or a link) was delivered. Pull it from the mailboxes and check whether the attachment was opened.
+author: Logforge
+tags: [attack.initial_access, attack.t1566.001]
+falsepositives:
+  - Threats later marked as false positives (only active threats match)
+logsource: {product: proofpoint, service: tap}
+detection:
+  selection:
+    service: proofpoint
+    record_type: message
+    disposition: delivered
+    classification: malware
+    threat_status: active
+  condition: selection
+fixtures:
+  true_positive: {service: proofpoint, record_type: message, disposition: delivered, classification: MALWARE, threat_status: active, recipient: ben.carter@example.com}
+  true_negative: {service: proofpoint, record_type: message, disposition: blocked, classification: MALWARE, threat_status: active, recipient: ben.carter@example.com}
+level: high
+---
+title: Proofpoint phishing delivered to a mailbox
+id: proofpoint-phish-delivered
+status: stable
+description: A message carrying a link Proofpoint classifies as phishing was delivered, typically a URL that turned malicious after delivery.
+author: Logforge
+tags: [attack.initial_access, attack.t1566.002]
+falsepositives:
+  - Threats later marked as false positives (only active threats match)
+logsource: {product: proofpoint, service: tap}
+detection:
+  selection:
+    service: proofpoint
+    record_type: message
+    disposition: delivered
+    classification: phish
+    threat_status: active
+  condition: selection
+fixtures:
+  true_positive: {service: proofpoint, record_type: message, disposition: delivered, classification: PHISH, threat_status: active, recipient: ava.thompson@example.com}
+  true_negative: {service: proofpoint, record_type: message, disposition: delivered, classification: SPAM, threat_status: active, recipient: ava.thompson@example.com}
+level: high
+---
+title: Proofpoint impostor message delivered
+id: proofpoint-impostor-delivered
+status: stable
+description: A message Proofpoint classifies as an impostor (business email compromise), or scores 90 or more for impostor, was delivered.
+author: Logforge
+tags: [attack.defense_evasion, attack.t1656]
+falsepositives:
+  - Executives writing from personal addresses
+logsource: {product: proofpoint, service: tap}
+detection:
+  selection_class:
+    service: proofpoint
+    record_type: message
+    disposition: delivered
+    classification: impostor
+  selection_score:
+    service: proofpoint
+    record_type: message
+    disposition: delivered
+    impostor_score|gte: 90
+  condition: selection_class or selection_score
+fixtures:
+  true_positive: {service: proofpoint, record_type: message, disposition: delivered, classification: IMPOSTOR, impostor_score: 98, recipient: finance-team@example.com}
+  true_negative: {service: proofpoint, record_type: message, disposition: delivered, classification: SPAM, impostor_score: 0, recipient: finance-team@example.com}
+level: high

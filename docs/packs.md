@@ -8,19 +8,71 @@ checked in CI on every change.
 
 ## The catalogue
 
+The [pull connectors](connectors.md) for Okta, Google Workspace, Entra ID,
+Microsoft 365, GitHub, CloudTrail, Google Cloud Pub/Sub (audit logs) and S3 via SQS (GuardDuty and Security Hub findings) send exactly what these packs take: install the pack
+and the connector's events are mapped and detected on.
+
+Rules marked SigmaHQ are [imported SigmaHQ rules](sigmahq.md), each proven on the pack's parsed data.
+
 | Pack | Covers | Send logs with service | Pipelines | Rules | Searches | Dashboards |
 |---|---|---|---|---|---|---|
-| `linux` | Linux auth.log/secure, auditd, syslog | `auth`, `auditd`, `syslog` | 3 | 4 | 2 | 1 |
-| `web` | nginx and Apache access logs, nginx error log | `nginx`, `nginx-error`, `apache` | 2 | 3 | 2 | 1 |
-| `aws` | AWS CloudTrail and VPC Flow Logs (v2) | `cloudtrail`, `vpcflow` | 2 | 5 | 2 | 1 |
-| `identity` | Okta System Log and Google Workspace audit | `okta`, `gworkspace` | 2 | 5 | 2 | 1 |
-| `windows` | Windows Security log and Sysmon (NXLog or Winlogbeat JSON) | `windows` | 1 | 5 | 2 | 1 |
-| `kubernetes` | Kubernetes audit log and CRI container logs | `k8s-audit`, `k8s-containers` | 2 | 5 | 2 | 1 |
+| `linux` | Linux auth.log/secure, auditd, syslog | `auth`, `auditd`, `syslog` | 3 | 4 + 18 SigmaHQ | 2 | 1 |
+| `web` | nginx and Apache access logs, nginx error log | `nginx`, `nginx-error`, `apache` | 2 | 3 + 3 SigmaHQ | 2 | 1 |
+| `aws` | AWS CloudTrail and VPC Flow Logs (v2) | `cloudtrail`, `vpcflow` | 2 | 5 + 22 SigmaHQ | 2 | 1 |
+| `identity` | Okta System Log and Google Workspace audit | `okta`, `gworkspace` | 2 | 5 + 7 SigmaHQ | 2 | 1 |
+| `entra` | Microsoft Entra ID sign-ins and directory audits | `entra_id` | 1 | 5 | 2 | 1 |
+| `github` | GitHub organization audit log | `github` | 1 | 5 + 9 SigmaHQ | 1 | 1 |
+| `m365` | Microsoft 365 unified audit log (Exchange, SharePoint/OneDrive, Teams, Entra ID) | `m365` | 1 | 5 | 2 | 1 |
+| `gcp` | Google Cloud Audit Logs (Admin Activity, Data Access, Policy Denied) | `gcp_audit` | 1 | 5 + 6 SigmaHQ | 2 | 1 |
+| `windows` | Windows Security log and Sysmon (NXLog or Winlogbeat JSON) | `windows` | 1 | 5 + 1,604 SigmaHQ | 2 | 1 |
+| `kubernetes` | Kubernetes audit log and CRI container logs | `k8s-audit`, `k8s-containers` | 2 | 5 + 4 SigmaHQ | 2 | 1 |
+| `osquery` | osquery results log (differential and snapshot) | `osquery` | 1 | 6 | 1 | 1 |
+| `falco` | Falco JSON alerts (file, stdout, HTTP or Falcosidekick) | `falco` | 1 | 4 | 1 | 1 |
+| `tetragon` | Cilium Tetragon export: process and kernel probe events | `tetragon` | 1 | 4 | 1 | 1 |
+| `aws-security` | AWS GuardDuty findings and Security Hub findings (ASFF: also Inspector, Macie, Access Analyzer and partners) | `aws_findings` | 1 | 5 | 2 | 1 |
+| `azure` | Azure Activity Log (exported by Azure Monitor to an Event Hub, read by the [Kafka receiver](kafka-receiver.md)) | `azure_activity` | 1 | 5 + 20 SigmaHQ | 2 | 1 |
+| `crowdstrike` | CrowdStrike Falcon Data Replicator: process launches, network connections, logons (from the FDR bucket through S3 via SQS) | `crowdstrike_fdr` | 1 | 5 | 2 | 1 |
+| `mde` | Microsoft Defender for Endpoint Advanced Hunting (process, network, logon events and alerts, from the streaming API through an Event Hub) | `mde` | 1 | 5 | 2 | 1 |
+| `panos` | Palo Alto Networks PAN-OS TRAFFIC and THREAT logs (CSV over syslog, through the [syslog receiver](syslog.md)) | `panos` | 1 | 5 | 2 | 1 |
+| `zscaler` | Zscaler Internet Access web transactions (an NSS feed in Zscaler's JSON layout, over TCP to the [syslog receiver](syslog.md)) | `zscaler` | 1 | 5 + 15 SigmaHQ | 2 | 1 |
+| `zeek` | Zeek JSON logs: conn, dns, http, notice, ssl | `zeek` | 1 | 6 | 2 | 1 |
+| `suricata` | Suricata EVE JSON: alert, dns, http, flow, tls | `suricata` | 1 | 6 | 2 | 1 |
+| `fortinet` | FortiGate key=value syslog: traffic, IPS, antivirus, web filter, VPN and admin events | `fortinet` | 1 | 6 | 2 | 1 |
+| `cisco-asa` | Cisco ASA and FTD syslog: ACL denies, connections, AAA, management logins, AnyConnect, threat detection | `cisco-asa` | 1 | 6 | 2 | 1 |
+| `duo` | Cisco Duo authentication and administrator logs (Admin API JSON) | `duo` | 1 | 9 (2 correlations) | 2 | 1 |
+| `pingone` | PingOne audit activities (sign-ons, MFA and policy changes, role assignments) | `pingone` | 1 | 8 (2 correlations) | 2 | 1 |
+| `proofpoint` | Proofpoint TAP: messages delivered and blocked, clicks permitted and blocked | `proofpoint_tap` | 1 | 5 | 2 | 1 |
+| `slack` | Slack Enterprise Grid audit logs | `slack` | 1 | 8 (2 correlations) | 2 | 1 |
+| `overview` | Every source above, through the OCSF fields: sign-ins, cloud and SaaS API activity, account and group changes, processes and network, detection findings ([overview packs](#overview-packs)) | (none of its own) | 0 | 0 | 3 | 5 |
 
 Every rule carries an ATT&CK technique and passes its fixtures. Alert
 templates (scheduled searches with an alert) are installed **disabled**:
 enable them and add a notification channel once you know the thresholds suit
 you.
+
+### Overview packs
+
+A pack with `kind: overview` in its `pack.yml` has dashboards and searches,
+but no pipelines or samples. It shows the data that the source packs map,
+through `ocsf.*` fields only. The `overview` pack's **Sign-ins across
+sources** dashboard counts sign-ins from sshd, Windows, Okta, Google
+Workspace, Entra ID and Microsoft 365 in the same panels. Its tables list
+the users and addresses that fail in several of them.
+
+![Sign-ins across sources](images/overview-sign-ins.png)
+
+Pack CI runs an overview pack's panels on every source pack's parsed
+samples, and every panel must show data. `tests/test_pack_ci_live.py` also
+checks how far the dashboards reach. Sign-ins arrive from 5 or more sources
+and failed sign-ins from 4 or more. API calls arrive from 5 sources (AWS,
+Google Cloud, Microsoft 365, GitHub and Kubernetes) and failed calls from 3;
+the GitHub and Microsoft 365 samples have no failures. Building it showed
+that AWS CloudTrail and Kubernetes didn't set `status_id`, and that only
+Google Cloud set `cloud.provider`. Both are fixed (aws 1.0.2,
+kubernetes 1.0.1), and `api.operation`, `api.service.name`, `cloud.provider`
+and `group.name` are now schema fields.
+
+The screenshot shows the packs' sample events, written to the demo tenant.
 
 ## Installing, upgrading and removing
 
@@ -123,7 +175,8 @@ this:
 packages/packs/myapp/
   pack.yml              id, name, version, description, sources, samples
   pipelines/*.yml       one pipeline per log format
-  rules/*.yml           Sigma rules with fixtures (several per file, separated by ---)
+  rules/*.yml           Sigma rules with fixtures (several per file, separated by ---);
+                        rules/sigmahq.yml is generated by apps/api/sigmahq_import.py
   searches/*.yml        saved searches and alert templates
   dashboards/*.yml      dashboards of LogforgeQL panels
   lookups/*.csv         optional lookup tables (first column is the key)
@@ -211,7 +264,17 @@ Pack CI runs on every change. It loads each pack with the code that installs
 it (so every rule passes the fixture gate and every query compiles), sends
 the samples through the pack's pipelines and checks the expectations and
 rules, and runs every search and dashboard query against the parsed samples
-in ClickHouse. A dashboard that shows no data fails. Run it locally:
+in ClickHouse. A dashboard that shows no data fails.
+
+It also checks that the parsed samples land in the
+[common schema](schema.md#ocsf-classes-and-conformance):
+
+- every event needs an OCSF class (`attrs.ocsf.class_uid`);
+- the pack's events together need at least 95% of the fields their classes
+  list (`apps/api/config/schema/ocsf_classes.yml`).
+
+Mark a sample `ocsf: false` when its lines have no OCSF class, such as plain
+application or container output. Run it locally:
 
 ```bash
 cd tests
@@ -236,4 +299,6 @@ To try a pack on a running stack, the API reads the catalogue from
   data, not only on its fixture.
 - Alert templates are disabled and their thresholds are explained in the
   description.
+- Every event the pipelines map has an OCSF class and its class's fields;
+  samples with no class are marked `ocsf: false`.
 - `version` is bumped, so installed tenants see the upgrade.

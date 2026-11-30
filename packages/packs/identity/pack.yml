@@ -1,6 +1,6 @@
 id: identity
 name: Okta and Google Workspace
-version: 1.0.0
+version: 1.1.0
 description: >
   Okta System Log events and Google Workspace audit activities (Admin SDK
   Reports API, one JSON activity per line) mapped to OCSF Authentication and

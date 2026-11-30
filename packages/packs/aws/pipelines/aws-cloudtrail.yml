@@ -30,6 +30,8 @@ processors:
         attrs.ocsf.src_endpoint.ip = attrs.ct.sourceIPAddress
         attrs.ocsf.cloud.region = attrs.ct.awsRegion
         attrs.ocsf.status = 'Failure' if exists('attrs.ct.errorCode') else 'Success'
+        attrs.ocsf.status_id = 2 if exists('attrs.ct.errorCode') else 1
+        attrs.ocsf.cloud.provider = 'AWS'
         service = 'cloudtrail'
   - script:
       source: |

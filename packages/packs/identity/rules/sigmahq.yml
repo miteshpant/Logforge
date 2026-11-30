@@ -1,0 +1,275 @@
+# SigmaHQ rules for this pack's sources, imported by apps/api/sigmahq_import.py from
+# https://github.com/SigmaHQ/sigma at ddf1d4f87fd283513ac1dbf7e178c8a4064047df (Detection Rule License 1.1,
+# packages/packs/SIGMAHQ-LICENSE). Generated: edit the importer, not this file.
+# Each passed the gate in docs/sigmahq.md: translatable, fires end to end on a raw
+# record through the pack's pipeline, silent in the backtest over every pack's samples.
+title: Okta Admin Role Assigned to an User or Group
+id: identity-sigma-413d4a81-6c98-4479-9863-014785fd579c
+status: stable
+description: Detects when an the Administrator role is assigned to an user or group.
+author: Austin Songer @austinsonger (SigmaHQ, imported by Logforge)
+date: '2021-09-12'
+references:
+- https://developer.okta.com/docs/reference/api/system-log/
+- https://developer.okta.com/docs/reference/api/event-types/
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/identity/okta/okta_admin_role_assigned_to_user_or_group.yml
+tags:
+- attack.privilege-escalation
+- attack.persistence
+- attack.t1098.003
+falsepositives:
+- Administrator roles could be assigned to users or group by other admin users.
+logsource:
+  product: okta
+  service: okta
+detection:
+  selection:
+    attrs.okta.eventType:
+    - group.privilege.grant
+    - user.account.privilege.grant
+  lf_source:
+    service: okta
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: okta
+    line: '{"uuid": "a1", "published": "2026-11-19T09:50:01.000Z", "eventType": "group.privilege.grant", "severity": "INFO",
+      "displayMessage": "User login to Okta", "actor": {"id": "00u4", "type": "User", "alternateId": "dave@acme.example",
+      "displayName": "Dave"}, "client": {"ipAddress": "203.0.113.50", "userAgent": {"rawUserAgent": "python-requests/2.31"},
+      "geographicalContext": {"country": "Netherlands"}}, "outcome": {"result": "FAILURE", "reason": "INVALID_CREDENTIALS"},
+      "target": []}'
+  negative:
+    sample: samples/okta.jsonl
+    line: 1
+level: medium
+---
+title: Okta FastPass Phishing Detection
+id: identity-sigma-ee39a9f7-5a79-4b0a-9815-d36b3cf28d3e
+status: stable
+description: Detects when Okta FastPass prevents a known phishing site.
+author: Austin Songer @austinsonger (SigmaHQ, imported by Logforge)
+date: '2023-05-07'
+references:
+- https://sec.okta.com/fastpassphishingdetection
+- https://developer.okta.com/docs/reference/api/system-log/
+- https://developer.okta.com/docs/reference/api/event-types/
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/identity/okta/okta_fastpass_phishing_detection.yml
+tags:
+- attack.initial-access
+- attack.t1566
+falsepositives:
+- Unlikely
+logsource:
+  product: okta
+  service: okta
+detection:
+  selection:
+    attrs.okta.outcome.reason: FastPass declined phishing attempt
+    attrs.okta.outcome.result: FAILURE
+    attrs.okta.eventType: user.authentication.auth_via_mfa
+  lf_source:
+    service: okta
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: okta
+    line: '{"uuid": "a1", "published": "2026-11-19T09:50:01.000Z", "eventType": "user.authentication.auth_via_mfa", "severity":
+      "INFO", "displayMessage": "User login to Okta", "actor": {"id": "00u4", "type": "User", "alternateId": "dave@acme.example",
+      "displayName": "Dave"}, "client": {"ipAddress": "203.0.113.50", "userAgent": {"rawUserAgent": "python-requests/2.31"},
+      "geographicalContext": {"country": "Netherlands"}}, "outcome": {"result": "FAILURE", "reason": "FastPass declined phishing
+      attempt"}, "target": []}'
+  negative:
+    sample: samples/okta.jsonl
+    line: 1
+level: high
+---
+title: Okta Identity Provider Created
+id: identity-sigma-969c7590-8c19-4797-8c1b-23155de6e7ac
+status: stable
+description: Detects when a new identity provider is created for Okta.
+author: kelnage (SigmaHQ, imported by Logforge)
+date: '2023-09-07'
+references:
+- https://developer.okta.com/docs/reference/api/system-log/
+- https://sec.okta.com/articles/2023/08/cross-tenant-impersonation-prevention-and-detection
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/identity/okta/okta_identity_provider_created.yml
+tags:
+- attack.privilege-escalation
+- attack.persistence
+- attack.t1098.001
+falsepositives:
+- When an admin creates a new, authorised identity provider.
+logsource:
+  product: okta
+  service: okta
+detection:
+  selection:
+    attrs.okta.eventType: system.idp.lifecycle.create
+  lf_source:
+    service: okta
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: okta
+    line: '{"uuid": "a1", "published": "2026-11-19T09:50:01.000Z", "eventType": "system.idp.lifecycle.create", "severity":
+      "INFO", "displayMessage": "User login to Okta", "actor": {"id": "00u4", "type": "User", "alternateId": "dave@acme.example",
+      "displayName": "Dave"}, "client": {"ipAddress": "203.0.113.50", "userAgent": {"rawUserAgent": "python-requests/2.31"},
+      "geographicalContext": {"country": "Netherlands"}}, "outcome": {"result": "FAILURE", "reason": "INVALID_CREDENTIALS"},
+      "target": []}'
+  negative:
+    sample: samples/okta.jsonl
+    line: 1
+level: medium
+---
+title: Okta MFA Reset or Deactivated
+id: identity-sigma-50e068d7-1e6b-4054-87e5-0a592c40c7e0
+status: stable
+description: Detects when an attempt at deactivating  or resetting MFA.
+author: Austin Songer @austinsonger (SigmaHQ, imported by Logforge)
+date: '2021-09-21'
+references:
+- https://developer.okta.com/docs/reference/api/system-log/
+- https://developer.okta.com/docs/reference/api/event-types/
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/identity/okta/okta_mfa_reset_or_deactivated.yml
+tags:
+- attack.persistence
+- attack.credential-access
+- attack.defense-impairment
+- attack.t1556.006
+falsepositives:
+- If a MFA reset or deactivated was performed by a system administrator.
+logsource:
+  product: okta
+  service: okta
+detection:
+  selection:
+    attrs.okta.eventType:
+    - user.mfa.factor.deactivate
+    - user.mfa.factor.reset_all
+  lf_source:
+    service: okta
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: okta
+    line: '{"uuid": "a1", "published": "2026-11-19T09:50:01.000Z", "eventType": "user.mfa.factor.deactivate", "severity":
+      "INFO", "displayMessage": "User login to Okta", "actor": {"id": "00u4", "type": "User", "alternateId": "dave@acme.example",
+      "displayName": "Dave"}, "client": {"ipAddress": "203.0.113.50", "userAgent": {"rawUserAgent": "python-requests/2.31"},
+      "geographicalContext": {"country": "Netherlands"}}, "outcome": {"result": "FAILURE", "reason": "INVALID_CREDENTIALS"},
+      "target": []}'
+  negative:
+    sample: samples/okta.jsonl
+    line: 1
+level: medium
+---
+title: Okta Suspicious Activity Reported by End-user
+id: identity-sigma-07e97cc6-aed1-43ae-9081-b3470d2367f1
+status: stable
+description: Detects when an Okta end-user reports activity by their account as being potentially suspicious.
+author: kelnage (SigmaHQ, imported by Logforge)
+date: '2023-09-07'
+references:
+- https://developer.okta.com/docs/reference/api/system-log/
+- https://github.com/okta/workflows-templates/blob/1164f0eb71ce47c9ddc7d850e9ab87b5a2b42333/workflows/suspicious_activity_reported/readme.md
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/identity/okta/okta_suspicious_activity_enduser_report.yml
+tags:
+- attack.resource-development
+- attack.t1586.003
+falsepositives:
+- If an end-user incorrectly identifies normal activity as suspicious.
+logsource:
+  product: okta
+  service: okta
+detection:
+  selection:
+    attrs.okta.eventType: user.account.report_suspicious_activity_by_enduser
+  lf_source:
+    service: okta
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: okta
+    line: '{"uuid": "a1", "published": "2026-11-19T09:50:01.000Z", "eventType": "user.account.report_suspicious_activity_by_enduser",
+      "severity": "INFO", "displayMessage": "User login to Okta", "actor": {"id": "00u4", "type": "User", "alternateId": "dave@acme.example",
+      "displayName": "Dave"}, "client": {"ipAddress": "203.0.113.50", "userAgent": {"rawUserAgent": "python-requests/2.31"},
+      "geographicalContext": {"country": "Netherlands"}}, "outcome": {"result": "FAILURE", "reason": "INVALID_CREDENTIALS"},
+      "target": []}'
+  negative:
+    sample: samples/okta.jsonl
+    line: 1
+level: high
+---
+title: Okta User Account Locked Out
+id: identity-sigma-14701da0-4b0f-4ee6-9c95-2ffb4e73bb9a
+status: stable
+description: Detects when an user account is locked out.
+author: Austin Songer @austinsonger (SigmaHQ, imported by Logforge)
+date: '2021-09-12'
+references:
+- https://developer.okta.com/docs/reference/api/system-log/
+- https://developer.okta.com/docs/reference/api/event-types/
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/identity/okta/okta_user_account_locked_out.yml
+tags:
+- attack.impact
+- attack.t1531
+falsepositives:
+- Unknown
+logsource:
+  product: okta
+  service: okta
+detection:
+  selection:
+    attrs.okta.displayMessage: Max sign in attempts exceeded
+  lf_source:
+    service: okta
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: okta
+    line: '{"uuid": "a1", "published": "2026-11-19T09:50:01.000Z", "eventType": "user.session.start", "severity": "INFO",
+      "displayMessage": "Max sign in attempts exceeded", "actor": {"id": "00u4", "type": "User", "alternateId": "dave@acme.example",
+      "displayName": "Dave"}, "client": {"ipAddress": "203.0.113.50", "userAgent": {"rawUserAgent": "python-requests/2.31"},
+      "geographicalContext": {"country": "Netherlands"}}, "outcome": {"result": "FAILURE", "reason": "INVALID_CREDENTIALS"},
+      "target": []}'
+  negative:
+    sample: samples/okta.jsonl
+    line: 1
+level: medium
+---
+title: Okta User Session Start Via An Anonymising Proxy Service
+id: identity-sigma-bde30855-5c53-4c18-ae90-1ff79ebc9578
+status: stable
+description: Detects when an Okta user session starts where the user is behind an anonymising proxy service.
+author: kelnage (SigmaHQ, imported by Logforge)
+date: '2023-09-07'
+references:
+- https://developer.okta.com/docs/reference/api/system-log/
+- https://sec.okta.com/articles/2023/08/cross-tenant-impersonation-prevention-and-detection
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/identity/okta/okta_user_session_start_via_anonymised_proxy.yml
+tags:
+- attack.defense-impairment
+- attack.t1685
+falsepositives:
+- If a user requires an anonymising proxy due to valid justifications.
+logsource:
+  product: okta
+  service: okta
+detection:
+  selection:
+    attrs.okta.eventType: user.session.start
+    attrs.okta.securityContext.isProxy: 'true'
+  lf_source:
+    service: okta
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: okta
+    line: '{"uuid": "a1", "published": "2026-11-19T09:50:01.000Z", "eventType": "user.session.start", "severity": "INFO",
+      "displayMessage": "User login to Okta", "actor": {"id": "00u4", "type": "User", "alternateId": "dave@acme.example",
+      "displayName": "Dave"}, "client": {"ipAddress": "203.0.113.50", "userAgent": {"rawUserAgent": "python-requests/2.31"},
+      "geographicalContext": {"country": "Netherlands"}}, "outcome": {"result": "FAILURE", "reason": "INVALID_CREDENTIALS"},
+      "target": [], "securityContext": {"isProxy": "true"}}'
+  negative:
+    sample: samples/okta.jsonl
+    line: 1
+level: high

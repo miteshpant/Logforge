@@ -1,6 +1,6 @@
 id: kubernetes
 name: Kubernetes audit and container logs
-version: 1.0.0
+version: 1.1.0
 description: >
   The API server audit log (audit.k8s.io/v1 events, one per line) mapped to
   OCSF API Activity, and container logs in the CRI format kubelet writes
@@ -34,6 +34,7 @@ samples:
   - file: samples/containers.log
     service: k8s-containers
     pipeline: kubernetes-containers
+    ocsf: false   # plain application lines: no OCSF class
     expect:
       - fields: {attrs.stream: stderr, level: error, msg: "payment provider timeout after 30s"}
       - fields: {attrs.stream: stdout, level: info, attrs.app.order_id: A-1009}

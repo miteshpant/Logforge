@@ -1,0 +1,96 @@
+# Microsoft Defender for Endpoint Advanced Hunting records, as the streaming
+# API exports them to an Event Hub (read by the Kafka receiver, which splits
+# each {"records": [...]} batch): one record per line, the table in
+# `category` (AdvancedHunting-DeviceProcessEvents ...), the row in `properties`.
+name: mde-advanced-hunting
+description: Microsoft Defender for Endpoint (DeviceProcessEvents, DeviceNetworkEvents, DeviceLogonEvents, AlertInfo)
+routing: {services: [mde, defender_endpoint, microsoft-defender]}
+processors:
+  - json: {field: msg, target: attrs.md}
+  - date: {field: attrs.md.time, formats: [ISO8601]}
+    ignore_failure: true
+  - regex:
+      field: attrs.md.category
+      patterns: ['^AdvancedHunting-(?P<table>.+)$']
+    ignore_failure: true
+  - script:
+      source: |
+        attrs.action = attrs.md.properties.ActionType
+        attrs.device_id = attrs.md.properties.DeviceId
+        attrs.machine_group = attrs.md.properties.MachineGroup
+        host = attrs.md.properties.DeviceName or 'mde'
+        service = 'mde'
+        attrs.ocsf.device.hostname = host
+  - if: "attrs.table == 'DeviceProcessEvents'"
+    script:
+      source: |
+        attrs.process_name = lower(attrs.md.properties.FileName)
+        attrs.process_path = attrs.md.properties.FolderPath
+        attrs.command_line = attrs.md.properties.ProcessCommandLine
+        attrs.parent_process = lower(attrs.md.properties.InitiatingProcessFileName)
+        attrs.sha256 = attrs.md.properties.SHA256
+        user_id = attrs.md.properties.AccountName
+        msg = 'process ' + attrs.process_name + ' started by ' + attrs.parent_process + ' on ' + host + ': ' + str(attrs.command_line)
+        attrs.ocsf.class_uid = 1007
+        attrs.ocsf.class_name = 'Process Activity'
+        attrs.ocsf.activity_id = 1
+        attrs.ocsf.actor.user.name = user_id
+        attrs.ocsf.process.name = attrs.process_name
+        attrs.ocsf.process.cmd_line = attrs.command_line
+        attrs.ocsf.process.file.path = attrs.process_path
+  - if: "attrs.table == 'DeviceNetworkEvents'"
+    script:
+      source: |
+        src_ip = attrs.md.properties.LocalIP
+        attrs.dst_ip = attrs.md.properties.RemoteIP
+        attrs.dst_port = int(attrs.md.properties.RemotePort)
+        attrs.protocol = lower(attrs.md.properties.Protocol)
+        attrs.remote_url = attrs.md.properties.RemoteUrl
+        attrs.process_name = lower(attrs.md.properties.InitiatingProcessFileName)
+        user_id = attrs.md.properties.InitiatingProcessAccountName
+        msg = attrs.action + ' from ' + host + ' (' + attrs.process_name + ') to ' + attrs.dst_ip + ':' + str(attrs.dst_port) + (' ' + attrs.remote_url if attrs.remote_url else '')
+        attrs.ocsf.class_uid = 4001
+        attrs.ocsf.class_name = 'Network Activity'
+        attrs.ocsf.activity_id = 1
+        attrs.ocsf.src_endpoint.ip = src_ip
+        attrs.ocsf.dst_endpoint.ip = attrs.dst_ip
+        attrs.ocsf.dst_endpoint.port = attrs.dst_port
+        attrs.ocsf.connection_info.protocol_name = attrs.protocol
+  - if: "attrs.table == 'DeviceLogonEvents'"
+    script:
+      source: |
+        attrs.outcome = 'SUCCESS' if attrs.action == 'LogonSuccess' else 'FAILURE'
+        attrs.logon_type = attrs.md.properties.LogonType
+        attrs.failure_reason = attrs.md.properties.FailureReason
+        user_id = attrs.md.properties.AccountName
+        src_ip = attrs.md.properties.RemoteIP
+        level = 'warn' if attrs.outcome == 'FAILURE' else 'info'
+        msg = 'logon ' + attrs.outcome + ' for ' + str(user_id) + ' on ' + host + ' from ' + str(src_ip) + ' (' + str(attrs.logon_type) + ')'
+        attrs.ocsf.class_uid = 3002
+        attrs.ocsf.class_name = 'Authentication'
+        attrs.ocsf.activity_id = 1
+        attrs.ocsf.user.name = user_id
+        attrs.ocsf.src_endpoint.ip = src_ip
+        attrs.ocsf.status = 'Success' if attrs.outcome == 'SUCCESS' else 'Failure'
+        attrs.ocsf.status_id = 1 if attrs.outcome == 'SUCCESS' else 2
+  - if: "attrs.table == 'AlertInfo'"
+    script:
+      source: |
+        attrs.alert_id = attrs.md.properties.AlertId
+        attrs.alert_title = attrs.md.properties.Title
+        attrs.alert_category = attrs.md.properties.Category
+        attrs.severity_label = lower(attrs.md.properties.Severity)
+        attrs.detection_source = attrs.md.properties.DetectionSource
+        attrs.attack_techniques = attrs.md.properties.AttackTechniques
+        level = 'error' if attrs.severity_label == 'high' else ('warn' if attrs.severity_label == 'medium' else 'info')
+        msg = 'Defender ' + attrs.severity_label + ' alert: ' + attrs.alert_title + ' (' + attrs.alert_category + ')'
+        attrs.ocsf.class_uid = 2004
+        attrs.ocsf.class_name = 'Detection Finding'
+        attrs.ocsf.category_uid = 2
+        attrs.ocsf.activity_id = 1
+        attrs.ocsf.finding_info.uid = attrs.alert_id
+        attrs.ocsf.finding_info.title = attrs.alert_title
+        attrs.ocsf.finding_info.types = attrs.alert_category
+        attrs.ocsf.severity_id = 4 if attrs.severity_label == 'high' else (3 if attrs.severity_label == 'medium' else (2 if attrs.severity_label == 'low' else 1))
+  - remove: {field: attrs.md, ignore_missing: true}
+  - compact: {field: attrs}

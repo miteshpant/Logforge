@@ -1,0 +1,36 @@
+id: aws-security
+name: AWS GuardDuty and Security Hub
+version: 1.0.0
+description: >
+  GuardDuty findings and Security Hub findings (ASFF, including the findings
+  Security Hub collects from Inspector, Macie, IAM Access Analyzer and
+  partner products), as EventBridge sends them, mapped to OCSF Detection
+  Finding with flat fields: product, finding_type, finding_title,
+  severity_label and severity_score, account, region, resource_type,
+  resource_id, compliance_status. Rules for high and critical GuardDuty
+  findings, instance credentials used outside AWS, cryptocurrency mining,
+  root credential usage and critical failed controls.
+sources:
+  - name: >-
+      An EventBridge rule (source aws.guardduty or aws.securityhub) to an SQS
+      queue, read by Settings → Connectors → AWS S3 via SQS
+    service: aws_findings
+samples:
+  - file: samples/findings.jsonl
+    service: aws_findings
+    pipeline: aws-findings
+    expect:
+      - contains: CryptoCurrency
+        fields: {attrs.product: GuardDuty, attrs.severity_label: high, attrs.resource_id: i-0abc123def4567890,
+                 src_ip: 198.51.100.77, level: error, attrs.ocsf.class_uid: 2004, attrs.ocsf.severity_id: 4}
+      - contains: InstanceCredentialExfiltration
+        fields: {user_id: ci-deploy, src_ip: 203.0.113.66, attrs.api: ListBuckets}
+      - contains: RootCredentialUsage
+        fields: {attrs.severity_label: low, level: info, user_id: Root}
+      - contains: block public read access
+        fields: {attrs.product: Security Hub, attrs.severity_label: critical, attrs.compliance_status: FAILED,
+                 attrs.resource_type: AwsS3Bucket, attrs.ocsf.severity_id: 5}
+      - contains: CVE-2024-6387
+        fields: {attrs.product: Inspector, attrs.resource_type: AwsEcrContainerImage}
+    rules: [aws-security-guardduty-high, aws-security-credential-exfiltration, aws-security-crypto-mining,
+            aws-security-root-credential-usage, aws-security-critical-control-failed]

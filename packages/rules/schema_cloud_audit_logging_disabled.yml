@@ -1,0 +1,29 @@
+# Rules on the common schema (enterprise plan 2.3). Like the authentication
+# rules in correlations/schema_authentication.yml they name OCSF fields
+# only, so one rule covers every source mapped to the class: pack CI shows
+# each firing on more than one source (tests/test_schema_rules_across_packs.py).
+
+title: Cloud audit logging turned off (any cloud)
+id: lf-schema-cloud-audit-logging-disabled
+status: stable
+description: >
+  A cloud account's audit trail was stopped or deleted: CloudTrail
+  StopLogging or DeleteTrail, a GCP log sink deleted. OCSF API Activity
+  from any mapped cloud; attackers do this before acting.
+author: Logforge Security Team
+date: 2026/11/29
+references: [https://attack.mitre.org/techniques/T1562/008/]
+tags: [attack.defense_evasion, attack.t1562.008, schema.ocsf]
+falsepositives:
+    - Planned changes to logging architecture (pair with a change ticket)
+logsource: {category: cloud_api}
+detection:
+    selection:
+        ocsf.class_uid: 6003
+        ocsf.api.operation: [StopLogging, DeleteTrail, google.logging.v2.ConfigServiceV2.DeleteSink]
+        ocsf.status: Success
+    condition: selection
+fixtures:
+    true_positive: {attrs: {ocsf: {class_uid: 6003, api: {operation: StopLogging}, status: Success}}}
+    true_negative: {attrs: {ocsf: {class_uid: 6003, api: {operation: StartLogging}, status: Success}}}
+level: high

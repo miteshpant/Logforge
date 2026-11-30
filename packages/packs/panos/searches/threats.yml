@@ -1,0 +1,3 @@
+name: PAN-OS threats by name
+description: Every threat the firewalls logged, with their actions and how many hosts each touched.
+query: '| where service = "panos" and attrs.log_type = "THREAT" | stats count() as hits, dc(src_ip) as sources, dc(attrs.dst_ip) as targets, values(attrs.action) as actions by attrs.threat_name, attrs.severity_label | sort -hits'

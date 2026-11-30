@@ -1,0 +1,69 @@
+# Zscaler Internet Access (ZIA) web logs from a Nexus Streaming Service
+# (NSS) feed in Zscaler's JSON format for SIEMs ({"sourcetype":
+# "zscalernss-web", "event": {...}}), one per line, sent over TCP to the
+# syslog receiver (LOGFORGE_SYSLOG_PIPELINE=zscaler-nss-web).
+name: zscaler-nss-web
+description: Zscaler ZIA web transactions (NSS JSON feed)
+routing: {services: [zscaler, zscaler_nss, zia]}
+processors:
+  # The receiver may keep a syslog header before the JSON.
+  - regex:
+      field: msg
+      patterns: ['(?P<nss_json>\{"sourcetype".*\})\s*$']
+    ignore_failure: true
+  - json: {field: attrs.nss_json, target: attrs.z}
+    if: "exists('attrs.nss_json')"
+  - date: {field: attrs.z.event.datetime, formats: ['%a %b %d %H:%M:%S %Y']}
+    if: "exists('attrs.z.event.datetime')"
+    ignore_failure: true
+  - regex:
+      field: attrs.z.event.url
+      patterns: ['^(?P<url_host>[^/:]+)(?::\d+)?(?P<url_path>/[^?#]*)?']
+    if: "exists('attrs.z.event.url')"
+    ignore_failure: true
+  - if: "exists('attrs.z.event')"
+    script:
+      source: |
+        attrs.action = attrs.z.event.action
+        attrs.reason = attrs.z.event.reason
+        attrs.method = attrs.z.event.requestmethod
+        attrs.url = attrs.z.event.url
+        attrs.url_path = attrs.url_path or '/'
+        attrs.status_code = int(attrs.z.event.status)
+        attrs.url_category = attrs.z.event.urlcategory
+        attrs.url_supercategory = attrs.z.event.urlsupercategory
+        attrs.app = attrs.z.event.appname
+        attrs.page_risk = int(attrs.z.event.pagerisk)
+        attrs.request_bytes = int(attrs.z.event.requestsize)
+        attrs.response_bytes = int(attrs.z.event.responsesize)
+        attrs.threat_name = attrs.z.event.threatname if attrs.z.event.threatname != 'None' else None
+        attrs.threat_category = attrs.z.event.threatcategory if attrs.z.event.threatcategory != 'None' else None
+        attrs.dlp_engine = attrs.z.event.dlpengine if attrs.z.event.dlpengine != 'None' else None
+        attrs.department = attrs.z.event.department
+        attrs.location = attrs.z.event.location
+        attrs.server_ip = attrs.z.event.serverip
+        attrs.public_ip = attrs.z.event.clientpublicIP
+        user_id = attrs.z.event.user
+        src_ip = attrs.z.event.ClientIP
+        host = attrs.z.event.devicehostname or attrs.location
+        level = 'warn' if attrs.action == 'Blocked' else 'info'
+        msg = attrs.action + ' ' + attrs.method + ' ' + attrs.url + ' for ' + user_id + ' (' + attrs.url_category + ', ' + attrs.reason + ')'
+        service = 'zscaler'
+        attrs.ocsf.class_uid = 4002
+        attrs.ocsf.class_name = 'HTTP Activity'
+        attrs.ocsf.activity_id = 3 if attrs.method == 'GET' else (6 if attrs.method == 'POST' else 99)
+        attrs.ocsf.src_endpoint.ip = src_ip
+        attrs.ocsf.dst_endpoint.ip = attrs.server_ip
+        attrs.ocsf.http_request.http_method = attrs.method
+        attrs.ocsf.http_request.url.path = attrs.url_path
+        attrs.ocsf.http_request.url.url_string = attrs.url
+        attrs.ocsf.http_response.code = attrs.status_code
+        attrs.ocsf.actor.user.name = user_id
+        attrs.ocsf.disposition = 'Blocked' if attrs.action == 'Blocked' else 'Allowed'
+  - if: "exists('attrs.z.event')"
+    script:
+      source: |
+        attrs.user_agent = attrs.z.event.useragent
+        attrs.referer = attrs.z.event.refererURL if attrs.z.event.refererURL != 'None' else None
+  - remove: {field: [attrs.z, attrs.nss_json], ignore_missing: true}
+  - compact: {field: attrs}

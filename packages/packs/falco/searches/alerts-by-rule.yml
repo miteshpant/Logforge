@@ -1,0 +1,3 @@
+name: Falco alerts by rule
+description: Which Falco rules fire, where, and how often.
+query: '| where service = "falco" | stats count() as alerts, dc(host) as hosts by attrs.falco_rule, attrs.priority | sort -alerts'

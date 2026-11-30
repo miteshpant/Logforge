@@ -1,0 +1,91 @@
+{{- if .Values.syslog.enabled }}
+{{- $sel := dict "root" . "component" "syslog" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "logforge.fullname" . }}-syslog
+  labels: {{- include "logforge.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.syslog.replicas }}
+  selector:
+    matchLabels: {{- include "logforge.selector" $sel | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "logforge.selector" $sel | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- include "logforge.podSecurityContext" . | nindent 6 }}
+      containers:
+        - name: syslog
+          image: {{ include "logforge.image" (dict "image" .Values.image.api "root" .) }}
+          imagePullPolicy: {{ .Values.image.api.pullPolicy }}
+          {{- include "logforge.containerSecurityContext" . | nindent 10 }}
+          command: ["python", "-m", "syslog_receiver"]
+          env:
+            - {name: LOGFORGE_API_URL, value: "http://{{ include "logforge.fullname" . }}-api:8080"}
+            - name: LOGFORGE_INGEST_KEY
+              valueFrom: {secretKeyRef: {name: {{ .Values.syslog.ingestKeySecret | quote }}, key: ingest-key}}
+            - {name: LOGFORGE_SYSLOG_UDP, value: {{ .Values.syslog.udp | quote }}}
+            - {name: LOGFORGE_SYSLOG_TCP, value: {{ .Values.syslog.tcp | quote }}}
+            - {name: LOGFORGE_SYSLOG_TLS, value: {{ .Values.syslog.tls | quote }}}
+            - {name: LOGFORGE_SYSLOG_PIPELINE, value: {{ .Values.syslog.pipeline | quote }}}
+            - {name: LOGFORGE_SYSLOG_HEALTH, value: "8514"}
+            {{- if .Values.syslog.tls }}
+            - {name: LOGFORGE_SYSLOG_TLS_CERT, value: /tls/tls.crt}
+            - {name: LOGFORGE_SYSLOG_TLS_KEY, value: /tls/tls.key}
+            {{- end }}
+          ports:
+            {{- if .Values.syslog.udp }}
+            - {name: syslog-udp, containerPort: {{ .Values.syslog.udp }}, protocol: UDP}
+            {{- end }}
+            {{- if .Values.syslog.tcp }}
+            - {name: syslog-tcp, containerPort: {{ .Values.syslog.tcp }}, protocol: TCP}
+            {{- end }}
+            {{- if .Values.syslog.tls }}
+            - {name: syslog-tls, containerPort: {{ .Values.syslog.tls }}, protocol: TCP}
+            {{- end }}
+            - {name: health, containerPort: 8514, protocol: TCP}
+          readinessProbe:
+            tcpSocket: {port: health}
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: {port: health}
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources: {{- toYaml .Values.syslog.resources | nindent 12 }}
+          volumeMounts:
+            {{- include "logforge.writableMounts" . | nindent 12 }}
+            {{- if .Values.syslog.tls }}
+            - {name: tls, mountPath: /tls, readOnly: true}
+            {{- end }}
+      volumes:
+        {{- include "logforge.writableVolumes" . | nindent 8 }}
+        {{- if .Values.syslog.tls }}
+        - name: tls
+          secret: {secretName: {{ required "syslog.tlsSecret is required with syslog.tls" .Values.syslog.tlsSecret | quote }}}
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "logforge.fullname" . }}-syslog
+  labels: {{- include "logforge.labels" . | nindent 4 }}
+  {{- with .Values.syslog.service.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.syslog.service.type }}
+  selector: {{- include "logforge.selector" $sel | nindent 4 }}
+  ports:
+    {{- if .Values.syslog.udp }}
+    - {name: syslog-udp, port: {{ .Values.syslog.udp }}, targetPort: syslog-udp, protocol: UDP}
+    {{- end }}
+    {{- if .Values.syslog.tcp }}
+    - {name: syslog-tcp, port: {{ .Values.syslog.tcp }}, targetPort: syslog-tcp, protocol: TCP}
+    {{- end }}
+    {{- if .Values.syslog.tls }}
+    - {name: syslog-tls, port: {{ .Values.syslog.tls }}, targetPort: syslog-tls, protocol: TCP}
+    {{- end }}
+{{- end }}

@@ -24,6 +24,7 @@ processors:
         attrs.ocsf.status_id = 1 if attrs._auth.result == 'Accepted' else 2
         attrs.ocsf.status = 'Success' if attrs._auth.result == 'Accepted' else 'Failure'
         attrs.ocsf.actor.user.name = attrs._auth.user
+        attrs.ocsf.user.name = attrs._auth.user
         attrs.ocsf.src_endpoint.ip = attrs._auth.ip
         attrs.event_type = 'authentication'
         attrs.result = 'success' if attrs._auth.result == 'Accepted' else 'failed'
@@ -49,5 +50,23 @@ processors:
         user_id = attrs._sudo.user
         del attrs._sudo
     if: "exists('attrs._sudo')"
+  # A sudo command is a process launched as another user: OCSF Process Activity.
+  - regex:
+      field: attrs.sudo_command
+      patterns: ['^(?:\S*/)?(?P<sudo_process>[^\s/]+)']
+    if: "exists('attrs.sudo_command')"
+    ignore_failure: true
+  - script:
+      source: |
+        attrs.ocsf.class_uid = 1007
+        attrs.ocsf.class_name = 'Process Activity'
+        attrs.ocsf.category_uid = 1
+        attrs.ocsf.activity_id = 1
+        attrs.ocsf.actor.user.name = attrs.sudo_user
+        attrs.ocsf.user.name = attrs.sudo_target
+        attrs.ocsf.process.cmd_line = attrs.sudo_command
+        attrs.ocsf.process.name = attrs.sudo_process
+        del attrs.sudo_process
+    if: "exists('attrs.sudo_command')"
   - compact: {field: attrs.ocsf, values: [""]}
     ignore_failure: true

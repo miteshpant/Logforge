@@ -1,0 +1,108 @@
+title: Cisco ASA threat detection saw a scan
+id: cisco-asa-scanning-threat
+status: stable
+description: The ASA's basic threat detection (message 733100) found the scanning drop rate exceeded; a host is sweeping addresses or ports through the firewall.
+author: Logforge
+tags: [attack.discovery, attack.t1046]
+logsource: {product: cisco, service: asa}
+detection:
+  selection:
+    service: cisco-asa
+    message_id: '733100'
+    threat_object: Scanning
+  condition: selection
+fixtures:
+  true_positive: {service: cisco-asa, message_id: '733100', threat_object: Scanning, burst_rate: 10}
+  true_negative: {service: cisco-asa, message_id: '733100', threat_object: Bad pkts, burst_rate: 10}
+level: medium
+---
+title: Cisco ASA AAA authentication rejected
+id: cisco-asa-aaa-auth-failure
+status: stable
+description: The ASA's AAA server rejected a user's credentials (message 113005), for VPN, cut-through proxy or management access; repeated rejections from one address are password guessing.
+author: Logforge
+tags: [attack.credential_access, attack.t1110]
+logsource: {product: cisco, service: asa}
+detection:
+  selection:
+    service: cisco-asa
+    message_id: '113005'
+  condition: selection
+fixtures:
+  true_positive: {service: cisco-asa, message_id: '113005', outcome: failure, user_id: admin}
+  true_negative: {service: cisco-asa, message_id: '113004', outcome: success, user_id: dana}
+level: medium
+---
+title: Cisco ASA management login denied
+id: cisco-asa-mgmt-login-denied
+status: stable
+description: A login to the ASA's management interface (SSH, Telnet, HTTPS/ASDM) was denied (message 605004); from an outside interface it is an attack on the management plane.
+author: Logforge
+tags: [attack.credential_access, attack.t1110.001]
+logsource: {product: cisco, service: asa}
+detection:
+  selection:
+    service: cisco-asa
+    message_id: '605004'
+  condition: selection
+fixtures:
+  true_positive: {service: cisco-asa, message_id: '605004', action: login-denied, dst_intf: outside}
+  true_negative: {service: cisco-asa, message_id: '605005', action: login-permitted, dst_intf: inside}
+level: high
+---
+title: Cisco ASA built an inbound RDP connection
+id: cisco-asa-inbound-rdp-allowed
+status: stable
+description: The ASA built an inbound TCP connection to port 3389 (message 302013), so remote desktop is reachable from a less trusted interface; exposed RDP is a common ransomware entry point.
+author: Logforge
+tags: [attack.initial_access, attack.t1133]
+logsource: {product: cisco, service: asa}
+detection:
+  selection:
+    service: cisco-asa
+    action: built
+    direction: inbound
+    dst_port: 3389
+  condition: selection
+fixtures:
+  true_positive: {service: cisco-asa, action: built, direction: inbound, dst_port: 3389, src_intf: outside}
+  true_negative: {service: cisco-asa, action: built, direction: outbound, dst_port: 3389, src_intf: inside}
+level: medium
+---
+title: Cisco ASA outbound SMB
+id: cisco-asa-outbound-smb
+status: stable
+description: An inside host tried SMB (TCP 445) to the outside interface, whether the ASA denied or built the connection; often a worm, an NTLM hash leak or data theft.
+author: Logforge
+tags: [attack.exfiltration, attack.t1048]
+logsource: {product: cisco, service: asa}
+detection:
+  selection:
+    service: cisco-asa
+    action: [deny, built]
+    protocol: tcp
+    dst_port: 445
+    dst_intf: outside
+  condition: selection
+fixtures:
+  true_positive: {service: cisco-asa, action: deny, protocol: tcp, dst_port: 445, dst_intf: outside, src_intf: inside}
+  true_negative: {service: cisco-asa, action: deny, protocol: tcp, dst_port: 445, dst_intf: dmz, src_intf: inside}
+level: medium
+---
+title: Cisco ASA AnyConnect session for a default admin account
+id: cisco-asa-vpn-default-account
+status: stable
+description: An AnyConnect VPN session started (message 113039) for a generic administrative account name (admin, administrator, root, cisco); VPN users should be named people, and these names are the first that password guessing tries.
+author: Logforge
+tags: [attack.initial_access, attack.t1078.001]
+logsource: {product: cisco, service: asa}
+detection:
+  selection:
+    service: cisco-asa
+    message_id: '113039'
+    user_id: [admin, administrator, root, cisco]
+  condition: selection
+fixtures:
+  true_positive: {service: cisco-asa, message_id: '113039', user_id: admin, group: GroupPolicy_AnyConnect}
+  true_negative: {service: cisco-asa, message_id: '113039', user_id: dana, group: GroupPolicy_AnyConnect}
+level: high

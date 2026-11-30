@@ -139,6 +139,34 @@ def _compliance_records(tenant_id: str, start: datetime, end: datetime) -> Dict[
     return {"users": users, "api_keys": keys, "audit": audit, "legal_holds": holds}
 
 
+def _settings_evidence(tenant_id: str, end: datetime) -> Dict[str, Any]:
+    """The session policy, the immutable audit log and the key settings (Phase 6), each optional."""
+    out: Dict[str, Any] = {}
+    client = _client()
+    try:
+        from access.policy import PolicyStore
+
+        out["session_policy"] = PolicyStore(client).get(tenant_id)
+    except Exception:  # noqa: BLE001 - migration 056 not applied
+        pass
+    try:
+        rows = client.query("SELECT count(), max(created_at) FROM audit_segments_mt WHERE customer_id = {t:String}",
+                            parameters={"t": tenant_id}).result_rows
+        n, last = rows[0]
+        stale = not last or (end.replace(tzinfo=None) - last.replace(tzinfo=None)) > timedelta(days=1)
+        out["audit_chain"] = {"segments": int(n), "last_sealed": str(last) if n else None, "stale": bool(stale)}
+    except Exception:  # noqa: BLE001 - migration 058 not applied
+        pass
+    try:
+        import cmk
+
+        key = cmk.KeyStore(client).get(tenant_id)
+        out["cmk"] = key.public() if key else {}
+    except Exception:  # noqa: BLE001 - migration 059 not applied
+        pass
+    return out
+
+
 async def gather_compliance(tenant_id: str, start: datetime, end: datetime) -> Dict[str, Any]:
     from services.case_service import CaseService
     from tier_manager import TierManager
@@ -146,6 +174,7 @@ async def gather_compliance(tenant_id: str, start: datetime, end: datetime) -> D
     import storage_tiers as st
 
     records = await asyncio.to_thread(_compliance_records, tenant_id, start, end)
+    records.update(await asyncio.to_thread(_settings_evidence, tenant_id, end))
     policies = await asyncio.to_thread(lambda: TierManager(_client(), None, st.load_config()).policies(tenant_id))
     return {"tenant": tenant_id, "start": start, "end": end, "generated_at": datetime.now(timezone.utc),
             "retention": [p.__dict__ for p in policies.values()],
@@ -186,17 +215,21 @@ async def soc_report(customer_id: str = MiddlewareTenant, days: int = Query(30, 
 
 @router.get("/compliance")
 async def compliance_report(customer_id: str = MiddlewareTenant, days: int = Query(90, ge=1, le=366),
-                            format: str = Query("json", pattern="^(json|csv|pdf)$")):
+                            format: str = Query("json", pattern="^(json|csv|pdf)$"),
+                            framework: str = Query("soc2_iso27001", pattern="^(soc2_iso27001|pci_dss|hipaa)$")):
     """Evidence for SOC 2 and ISO 27001 controls: access review, API keys, audit
-    trail, retention, legal holds and incident response."""
+    trail, retention, legal holds and incident response. framework=pci_dss or
+    hipaa adds that framework's controls, checked against the same records."""
     end = datetime.now(timezone.utc)
     try:
-        report = reports.build_compliance(await gather_compliance(customer_id, end - timedelta(days=days), end))
+        report = reports.build_compliance(await gather_compliance(customer_id, end - timedelta(days=days), end),
+                                          framework)
     except Exception as e:
         raise internal_error(e, "Failed to build the report", customer_id=customer_id)
     if format == "json":
         return report
-    name = f"logforge-compliance-report-{report['period']['end']}.{format}"
+    suffix = "" if framework == "soc2_iso27001" else f"-{framework}"
+    name = f"logforge-compliance-report{suffix}-{report['period']['end']}.{format}"
     return Response(render(report, format), media_type=CONTENT[format],
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})
 

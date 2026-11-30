@@ -1,0 +1,3 @@
+name: Rare processes (osquery)
+description: Programs started on few hosts in the period, the usual place a foothold shows up.
+query: '| where service = "osquery" and attrs.query = "processes" and attrs.action = "added" | stats count() as starts, dc(host) as hosts by attrs.process_path | where hosts <= 2 | sort starts'

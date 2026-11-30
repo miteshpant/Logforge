@@ -1,6 +1,6 @@
 id: linux
 name: Linux
-version: 1.0.0
+version: 1.1.0
 description: >
   sshd and sudo from auth.log, auditd and syslog. Parses logins (mapped to
   OCSF Authentication), sudo commands and audited process executions, with
@@ -44,6 +44,7 @@ samples:
   - file: samples/syslog
     service: syslog
     pipeline: linux-syslog
+    ocsf: false   # plain application lines: no OCSF class
     expect:
       - contains: "Out of memory"
         fields: {service: kernel, host: web-01}

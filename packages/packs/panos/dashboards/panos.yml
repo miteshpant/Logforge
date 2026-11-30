@@ -1,0 +1,21 @@
+name: PAN-OS firewalls
+description: Traffic and threats from Palo Alto Networks firewalls (panos pack)
+panels:
+  - name: Sessions
+    type: metric
+    query: '| where service = "panos" and attrs.log_type = "TRAFFIC" | stats count() as sessions'
+  - name: Threats
+    type: metric
+    query: '| where service = "panos" and attrs.log_type = "THREAT" | stats count() as threats'
+  - name: Traffic by action
+    type: bar_chart
+    query: '| where service = "panos" and attrs.log_type = "TRAFFIC" | stats count() as sessions by attrs.action | sort -sessions'
+  - name: Threats over time by severity
+    type: line_chart
+    query: '| where service = "panos" and attrs.log_type = "THREAT" | timechart count() by attrs.severity_label'
+  - name: Top applications by bytes
+    type: table
+    query: '| where service = "panos" and attrs.log_type = "TRAFFIC" | stats sum(attrs.bytes) as bytes, count() as sessions by attrs.app | sort -bytes | head 15'
+  - name: Threat names
+    type: table
+    query: '| where service = "panos" and attrs.log_type = "THREAT" | stats count() as hits by attrs.threat_name, attrs.subtype, attrs.severity_label | sort -hits | head 15'

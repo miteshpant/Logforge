@@ -1,0 +1,1060 @@
+# SigmaHQ rules for this pack's sources, imported by apps/api/sigmahq_import.py from
+# https://github.com/SigmaHQ/sigma at ddf1d4f87fd283513ac1dbf7e178c8a4064047df (Detection Rule License 1.1,
+# packages/packs/SIGMAHQ-LICENSE). Generated: edit the importer, not this file.
+# Each passed the gate in docs/sigmahq.md: translatable, fires end to end on a raw
+# record through the pack's pipeline, silent in the backtest over every pack's samples.
+title: Azure Active Directory Hybrid Health AD FS New Server
+id: azure-sigma-288a39fc-4914-4831-9ada-270e9dc12cb4
+status: stable
+description: 'This detection uses azureactivity logs (Administrative category) to identify the creation or update of a server
+  instance in an Azure AD Hybrid health AD FS service.
+
+  A threat actor can create a new AD Health ADFS service and create a fake server instance to spoof AD FS signing logs. There
+  is no need to compromise an on-prem AD FS server.
+
+  This can be done programmatically via HTTP requests to Azure.'
+author: Roberto Rodriguez (Cyb3rWard0g), OTR (Open Threat Research), MSTIC (SigmaHQ, imported by Logforge)
+date: '2021-08-26'
+references:
+- https://web.archive.org/web/20220619212736/https://o365blog.com/post/hybridhealthagent/
+- https://aadinternals.com/talks/HelSec%20August%202021.pdf
+- https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/identity#microsoftadhybridhealthservice
+- https://www.inversecos.com/2023/01/detecting-fake-events-in-azure-sign-in.html
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/azure/activity_logs/azure_aadhybridhealth_adfs_new_server.yml
+tags:
+- attack.defense-impairment
+- attack.t1578
+falsepositives:
+- Legitimate AD FS servers added to an AAD Health AD FS service instance
+logsource:
+  product: azure
+  service: activitylogs
+detection:
+  selection:
+    attrs.az.category: Administrative
+    attrs.az.resourceId|contains: AdFederationService
+    attrs.az.operationName: MICROSOFT.ADHYBRIDHEALTHSERVICE/SERVICES/SERVICEMEMBERS/ACTION
+  lf_source:
+    service: azure_activity
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: azure_activity
+    line: '{"time": "2026-11-19T09:00:00.0000000Z", "resourceId": "AdFederationService", "operationName": "MICROSOFT.ADHYBRIDHEALTHSERVICE/SERVICES/SERVICEMEMBERS/ACTION",
+      "category": "Administrative", "resultType": "Success", "resultSignature": "Succeeded.Created", "durationMs": "812",
+      "callerIpAddress": "203.0.113.5", "correlationId": "c0ffee00-0000-4000-8000-000000000001", "identity": {"authorization":
+      {"scope": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "action": "Microsoft.Authorization/Roleassignments/Write", "evidence": {"role": "Owner", "roleAssignmentScope": "/subscriptions/00000000-1111-2222-3333-444455556666",
+      "principalType": "User"}}, "claims": {"http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "admin@acme.example",
+      "name": "Admin", "ipaddr": "203.0.113.5", "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"}}, "level": "Information",
+      "location": "global", "properties": {"statusCode": "Created", "eventCategory": "Administrative", "entity": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE", "hierarchy": "tenant/00000000-1111-2222-3333-444455556666",
+      "requestbody": "{\"Id\": \"8f1c0c55\", \"Properties\": {\"PrincipalId\": \"9b6a-eve\", \"RoleDefinitionId\": \"/subscriptions/00000000-1111-2222-3333-444455556666/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635\",
+      \"Scope\": \"/subscriptions/00000000-1111-2222-3333-444455556666\"}}"}}'
+  negative:
+    sample: samples/activity.jsonl
+    line: 1
+level: medium
+---
+title: Azure Active Directory Hybrid Health AD FS Service Delete
+id: azure-sigma-48739819-8230-4ee3-a8ea-e0289d1fb0ff
+status: stable
+description: 'This detection uses azureactivity logs (Administrative category) to identify the deletion of an Azure AD Hybrid
+  health AD FS service instance in a tenant.
+
+  A threat actor can create a new AD Health ADFS service and create a fake server to spoof AD FS signing logs.
+
+  The health AD FS service can then be deleted after it is not longer needed via HTTP requests to Azure.'
+author: Roberto Rodriguez (Cyb3rWard0g), OTR (Open Threat Research), MSTIC (SigmaHQ, imported by Logforge)
+date: '2021-08-26'
+references:
+- https://web.archive.org/web/20220619212736/https://o365blog.com/post/hybridhealthagent/
+- https://aadinternals.com/talks/HelSec%20August%202021.pdf
+- https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/identity#microsoftadhybridhealthservice
+- https://www.inversecos.com/2023/01/detecting-fake-events-in-azure-sign-in.html
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/azure/activity_logs/azure_aadhybridhealth_adfs_service_delete.yml
+tags:
+- attack.defense-impairment
+- attack.t1578.003
+falsepositives:
+- Legitimate AAD Health AD FS service instances being deleted in a tenant
+logsource:
+  product: azure
+  service: activitylogs
+detection:
+  selection:
+    attrs.az.category: Administrative
+    attrs.az.resourceId|contains: AdFederationService
+    attrs.az.operationName: MICROSOFT.ADHYBRIDHEALTHSERVICE/SERVICES/DELETE
+  lf_source:
+    service: azure_activity
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: azure_activity
+    line: '{"time": "2026-11-19T09:00:00.0000000Z", "resourceId": "AdFederationService", "operationName": "MICROSOFT.ADHYBRIDHEALTHSERVICE/SERVICES/DELETE",
+      "category": "Administrative", "resultType": "Success", "resultSignature": "Succeeded.Created", "durationMs": "812",
+      "callerIpAddress": "203.0.113.5", "correlationId": "c0ffee00-0000-4000-8000-000000000001", "identity": {"authorization":
+      {"scope": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "action": "Microsoft.Authorization/Roleassignments/Write", "evidence": {"role": "Owner", "roleAssignmentScope": "/subscriptions/00000000-1111-2222-3333-444455556666",
+      "principalType": "User"}}, "claims": {"http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "admin@acme.example",
+      "name": "Admin", "ipaddr": "203.0.113.5", "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"}}, "level": "Information",
+      "location": "global", "properties": {"statusCode": "Created", "eventCategory": "Administrative", "entity": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE", "hierarchy": "tenant/00000000-1111-2222-3333-444455556666",
+      "requestbody": "{\"Id\": \"8f1c0c55\", \"Properties\": {\"PrincipalId\": \"9b6a-eve\", \"RoleDefinitionId\": \"/subscriptions/00000000-1111-2222-3333-444455556666/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635\",
+      \"Scope\": \"/subscriptions/00000000-1111-2222-3333-444455556666\"}}"}}'
+  negative:
+    sample: samples/activity.jsonl
+    line: 1
+level: medium
+---
+title: Azure Device or Configuration Modified or Deleted
+id: azure-sigma-46530378-f9db-4af9-a9e5-889c177d3881
+status: stable
+description: Identifies when a device or device configuration in azure is modified or deleted.
+author: Austin Songer @austinsonger (SigmaHQ, imported by Logforge)
+date: '2021-09-03'
+references:
+- https://learn.microsoft.com/en-us/entra/identity/monitoring-health/reference-audit-activities#core-directory
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/azure/activity_logs/azure_device_or_configuration_modified_or_deleted.yml
+tags:
+- attack.impact
+- attack.t1485
+- attack.t1565.001
+falsepositives:
+- Device or device configuration being modified or deleted may be performed by a system administrator.
+- Verify whether the user identity, user agent, and/or hostname should be making changes in your environment.
+- Device or device configuration modified or deleted from unfamiliar users should be investigated. If known behavior is causing
+  false positives, it can be exempted from the rule.
+logsource:
+  product: azure
+  service: activitylogs
+detection:
+  selection:
+    attrs.az.properties.message:
+    - Delete device
+    - Delete device configuration
+    - Update device
+    - Update device configuration
+  lf_source:
+    service: azure_activity
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: azure_activity
+    line: '{"time": "2026-11-19T09:00:00.0000000Z", "resourceId": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "operationName": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE", "category": "Administrative", "resultType": "Success",
+      "resultSignature": "Succeeded.Created", "durationMs": "812", "callerIpAddress": "203.0.113.5", "correlationId": "c0ffee00-0000-4000-8000-000000000001",
+      "identity": {"authorization": {"scope": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "action": "Microsoft.Authorization/Roleassignments/Write", "evidence": {"role": "Owner", "roleAssignmentScope": "/subscriptions/00000000-1111-2222-3333-444455556666",
+      "principalType": "User"}}, "claims": {"http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "admin@acme.example",
+      "name": "Admin", "ipaddr": "203.0.113.5", "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"}}, "level": "Information",
+      "location": "global", "properties": {"statusCode": "Created", "eventCategory": "Administrative", "entity": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "message": "Delete device", "hierarchy": "tenant/00000000-1111-2222-3333-444455556666", "requestbody": "{\"Id\": \"8f1c0c55\",
+      \"Properties\": {\"PrincipalId\": \"9b6a-eve\", \"RoleDefinitionId\": \"/subscriptions/00000000-1111-2222-3333-444455556666/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635\",
+      \"Scope\": \"/subscriptions/00000000-1111-2222-3333-444455556666\"}}"}}'
+  negative:
+    sample: samples/activity.jsonl
+    line: 1
+level: medium
+---
+title: Azure DNS Zone Modified or Deleted
+id: azure-sigma-af6925b0-8826-47f1-9324-337507a0babd
+status: stable
+description: Identifies when DNS zone is modified or deleted.
+author: Austin Songer @austinsonger (SigmaHQ, imported by Logforge)
+date: '2021-08-08'
+references:
+- https://learn.microsoft.com/en-us/azure/role-based-access-control/resource-provider-operations#microsoftkubernetes
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/azure/activity_logs/azure_dns_zone_modified_or_deleted.yml
+tags:
+- attack.impact
+- attack.t1565.001
+falsepositives:
+- DNS zone modified and deleted may be performed by a system administrator. Verify whether the user identity, user agent,
+  and/or hostname should be making changes in your environment.
+- DNS zone modification from unfamiliar users should be investigated. If known behavior is causing false positives, it can
+  be exempted from the rule.
+logsource:
+  product: azure
+  service: activitylogs
+detection:
+  selection:
+    attrs.az.operationName|startswith: MICROSOFT.NETWORK/DNSZONES
+    attrs.az.operationName|endswith:
+    - /WRITE
+    - /DELETE
+  lf_source:
+    service: azure_activity
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: azure_activity
+    line: '{"time": "2026-11-19T09:00:00.0000000Z", "resourceId": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "operationName": "MICROSOFT.NETWORK/DNSZONES /WRITE", "category": "Administrative", "resultType": "Success", "resultSignature":
+      "Succeeded.Created", "durationMs": "812", "callerIpAddress": "203.0.113.5", "correlationId": "c0ffee00-0000-4000-8000-000000000001",
+      "identity": {"authorization": {"scope": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "action": "Microsoft.Authorization/Roleassignments/Write", "evidence": {"role": "Owner", "roleAssignmentScope": "/subscriptions/00000000-1111-2222-3333-444455556666",
+      "principalType": "User"}}, "claims": {"http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "admin@acme.example",
+      "name": "Admin", "ipaddr": "203.0.113.5", "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"}}, "level": "Information",
+      "location": "global", "properties": {"statusCode": "Created", "eventCategory": "Administrative", "entity": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE", "hierarchy": "tenant/00000000-1111-2222-3333-444455556666",
+      "requestbody": "{\"Id\": \"8f1c0c55\", \"Properties\": {\"PrincipalId\": \"9b6a-eve\", \"RoleDefinitionId\": \"/subscriptions/00000000-1111-2222-3333-444455556666/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635\",
+      \"Scope\": \"/subscriptions/00000000-1111-2222-3333-444455556666\"}}"}}'
+  negative:
+    sample: samples/activity.jsonl
+    line: 1
+level: medium
+---
+title: Azure Firewall Modified or Deleted
+id: azure-sigma-512cf937-ea9b-4332-939c-4c2c94baadcd
+status: stable
+description: Identifies when a firewall is created, modified, or deleted.
+author: Austin Songer @austinsonger (SigmaHQ, imported by Logforge)
+date: '2021-08-08'
+references:
+- https://learn.microsoft.com/en-us/azure/role-based-access-control/resource-provider-operations
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/azure/activity_logs/azure_firewall_modified_or_deleted.yml
+tags:
+- attack.impact
+- attack.defense-impairment
+- attack.t1686.001
+falsepositives:
+- Firewall being modified or deleted may be performed by a system administrator. Verify whether the user identity, user agent,
+  and/or hostname should be making changes in your environment.
+- Firewall modified or deleted from unfamiliar users should be investigated. If known behavior is causing false positives,
+  it can be exempted from the rule.
+logsource:
+  product: azure
+  service: activitylogs
+detection:
+  selection:
+    attrs.az.operationName:
+    - MICROSOFT.NETWORK/AZUREFIREWALLS/WRITE
+    - MICROSOFT.NETWORK/AZUREFIREWALLS/DELETE
+  lf_source:
+    service: azure_activity
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: azure_activity
+    line: '{"time": "2026-11-19T09:00:00.0000000Z", "resourceId": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "operationName": "MICROSOFT.NETWORK/AZUREFIREWALLS/WRITE", "category": "Administrative", "resultType": "Success", "resultSignature":
+      "Succeeded.Created", "durationMs": "812", "callerIpAddress": "203.0.113.5", "correlationId": "c0ffee00-0000-4000-8000-000000000001",
+      "identity": {"authorization": {"scope": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "action": "Microsoft.Authorization/Roleassignments/Write", "evidence": {"role": "Owner", "roleAssignmentScope": "/subscriptions/00000000-1111-2222-3333-444455556666",
+      "principalType": "User"}}, "claims": {"http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "admin@acme.example",
+      "name": "Admin", "ipaddr": "203.0.113.5", "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"}}, "level": "Information",
+      "location": "global", "properties": {"statusCode": "Created", "eventCategory": "Administrative", "entity": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE", "hierarchy": "tenant/00000000-1111-2222-3333-444455556666",
+      "requestbody": "{\"Id\": \"8f1c0c55\", \"Properties\": {\"PrincipalId\": \"9b6a-eve\", \"RoleDefinitionId\": \"/subscriptions/00000000-1111-2222-3333-444455556666/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635\",
+      \"Scope\": \"/subscriptions/00000000-1111-2222-3333-444455556666\"}}"}}'
+  negative:
+    sample: samples/activity.jsonl
+    line: 1
+level: medium
+---
+title: Azure Firewall Rule Collection Modified or Deleted
+id: azure-sigma-025c9fe7-db72-49f9-af0d-31341dd7dd57
+status: stable
+description: Identifies when Rule Collections (Application, NAT, and Network) is being modified or deleted.
+author: Austin Songer @austinsonger (SigmaHQ, imported by Logforge)
+date: '2021-08-08'
+references:
+- https://learn.microsoft.com/en-us/azure/role-based-access-control/resource-provider-operations
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/azure/activity_logs/azure_firewall_rule_collection_modified_or_deleted.yml
+tags:
+- attack.impact
+- attack.defense-impairment
+- attack.t1686.001
+falsepositives:
+- Rule Collections (Application, NAT, and Network) being modified or deleted may be performed by a system administrator. Verify
+  whether the user identity, user agent, and/or hostname should be making changes in your environment.
+- Rule Collections (Application, NAT, and Network) modified or deleted from unfamiliar users should be investigated. If known
+  behavior is causing false positives, it can be exempted from the rule.
+logsource:
+  product: azure
+  service: activitylogs
+detection:
+  selection:
+    attrs.az.operationName:
+    - MICROSOFT.NETWORK/AZUREFIREWALLS/APPLICATIONRULECOLLECTIONS/WRITE
+    - MICROSOFT.NETWORK/AZUREFIREWALLS/APPLICATIONRULECOLLECTIONS/DELETE
+    - MICROSOFT.NETWORK/AZUREFIREWALLS/NATRULECOLLECTIONS/WRITE
+    - MICROSOFT.NETWORK/AZUREFIREWALLS/NATRULECOLLECTIONS/DELETE
+    - MICROSOFT.NETWORK/AZUREFIREWALLS/NETWORKRULECOLLECTIONS/WRITE
+    - MICROSOFT.NETWORK/AZUREFIREWALLS/NETWORKRULECOLLECTIONS/DELETE
+  lf_source:
+    service: azure_activity
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: azure_activity
+    line: '{"time": "2026-11-19T09:00:00.0000000Z", "resourceId": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "operationName": "MICROSOFT.NETWORK/AZUREFIREWALLS/APPLICATIONRULECOLLECTIONS/WRITE", "category": "Administrative",
+      "resultType": "Success", "resultSignature": "Succeeded.Created", "durationMs": "812", "callerIpAddress": "203.0.113.5",
+      "correlationId": "c0ffee00-0000-4000-8000-000000000001", "identity": {"authorization": {"scope": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "action": "Microsoft.Authorization/Roleassignments/Write", "evidence": {"role": "Owner", "roleAssignmentScope": "/subscriptions/00000000-1111-2222-3333-444455556666",
+      "principalType": "User"}}, "claims": {"http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "admin@acme.example",
+      "name": "Admin", "ipaddr": "203.0.113.5", "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"}}, "level": "Information",
+      "location": "global", "properties": {"statusCode": "Created", "eventCategory": "Administrative", "entity": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE", "hierarchy": "tenant/00000000-1111-2222-3333-444455556666",
+      "requestbody": "{\"Id\": \"8f1c0c55\", \"Properties\": {\"PrincipalId\": \"9b6a-eve\", \"RoleDefinitionId\": \"/subscriptions/00000000-1111-2222-3333-444455556666/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635\",
+      \"Scope\": \"/subscriptions/00000000-1111-2222-3333-444455556666\"}}"}}'
+  negative:
+    sample: samples/activity.jsonl
+    line: 1
+level: medium
+---
+title: Azure Keyvault Key Modified or Deleted
+id: azure-sigma-80eeab92-0979-4152-942d-96749e11df40
+status: stable
+description: Identifies when a Keyvault Key is modified or deleted in Azure.
+author: Austin Songer @austinsonger (SigmaHQ, imported by Logforge)
+date: '2021-08-16'
+references:
+- https://learn.microsoft.com/en-us/azure/role-based-access-control/resource-provider-operations
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/azure/activity_logs/azure_keyvault_key_modified_or_deleted.yml
+tags:
+- attack.impact
+- attack.credential-access
+- attack.t1552
+- attack.t1552.001
+falsepositives:
+- Key being modified or deleted may be performed by a system administrator.
+- Verify whether the user identity, user agent, and/or hostname should be making changes in your environment.
+- Key modified or deleted from unfamiliar users should be investigated. If known behavior is causing false positives, it can
+  be exempted from the rule.
+logsource:
+  product: azure
+  service: activitylogs
+detection:
+  selection:
+    attrs.az.operationName:
+    - MICROSOFT.KEYVAULT/VAULTS/KEYS/UPDATE/ACTION
+    - MICROSOFT.KEYVAULT/VAULTS/KEYS/CREATE
+    - MICROSOFT.KEYVAULT/VAULTS/KEYS/CREATE/ACTION
+    - MICROSOFT.KEYVAULT/VAULTS/KEYS/IMPORT/ACTION
+    - MICROSOFT.KEYVAULT/VAULTS/KEYS/RECOVER/ACTION
+    - MICROSOFT.KEYVAULT/VAULTS/KEYS/RESTORE/ACTION
+    - MICROSOFT.KEYVAULT/VAULTS/KEYS/DELETE
+    - MICROSOFT.KEYVAULT/VAULTS/KEYS/BACKUP/ACTION
+    - MICROSOFT.KEYVAULT/VAULTS/KEYS/PURGE/ACTION
+  lf_source:
+    service: azure_activity
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: azure_activity
+    line: '{"time": "2026-11-19T09:00:00.0000000Z", "resourceId": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "operationName": "MICROSOFT.KEYVAULT/VAULTS/KEYS/UPDATE/ACTION", "category": "Administrative", "resultType": "Success",
+      "resultSignature": "Succeeded.Created", "durationMs": "812", "callerIpAddress": "203.0.113.5", "correlationId": "c0ffee00-0000-4000-8000-000000000001",
+      "identity": {"authorization": {"scope": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "action": "Microsoft.Authorization/Roleassignments/Write", "evidence": {"role": "Owner", "roleAssignmentScope": "/subscriptions/00000000-1111-2222-3333-444455556666",
+      "principalType": "User"}}, "claims": {"http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "admin@acme.example",
+      "name": "Admin", "ipaddr": "203.0.113.5", "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"}}, "level": "Information",
+      "location": "global", "properties": {"statusCode": "Created", "eventCategory": "Administrative", "entity": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE", "hierarchy": "tenant/00000000-1111-2222-3333-444455556666",
+      "requestbody": "{\"Id\": \"8f1c0c55\", \"Properties\": {\"PrincipalId\": \"9b6a-eve\", \"RoleDefinitionId\": \"/subscriptions/00000000-1111-2222-3333-444455556666/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635\",
+      \"Scope\": \"/subscriptions/00000000-1111-2222-3333-444455556666\"}}"}}'
+  negative:
+    sample: samples/activity.jsonl
+    line: 1
+level: medium
+---
+title: Azure Key Vault Modified or Deleted
+id: azure-sigma-459a2970-bb84-4e6a-a32e-ff0fbd99448d
+status: stable
+description: Identifies when a key vault is modified or deleted.
+author: Austin Songer @austinsonger (SigmaHQ, imported by Logforge)
+date: '2021-08-16'
+references:
+- https://learn.microsoft.com/en-us/azure/role-based-access-control/resource-provider-operations
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/azure/activity_logs/azure_keyvault_modified_or_deleted.yml
+tags:
+- attack.impact
+- attack.credential-access
+- attack.t1552
+- attack.t1552.001
+falsepositives:
+- Key Vault being modified or deleted may be performed by a system administrator.
+- Verify whether the user identity, user agent, and/or hostname should be making changes in your environment.
+- Key Vault modified or deleted from unfamiliar users should be investigated. If known behavior is causing false positives,
+  it can be exempted from the rule.
+logsource:
+  product: azure
+  service: activitylogs
+detection:
+  selection:
+    attrs.az.operationName:
+    - MICROSOFT.KEYVAULT/VAULTS/WRITE
+    - MICROSOFT.KEYVAULT/VAULTS/DELETE
+    - MICROSOFT.KEYVAULT/VAULTS/DEPLOY/ACTION
+    - MICROSOFT.KEYVAULT/VAULTS/ACCESSPOLICIES/WRITE
+  lf_source:
+    service: azure_activity
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: azure_activity
+    line: '{"time": "2026-11-19T09:00:00.0000000Z", "resourceId": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "operationName": "MICROSOFT.KEYVAULT/VAULTS/WRITE", "category": "Administrative", "resultType": "Success", "resultSignature":
+      "Succeeded.Created", "durationMs": "812", "callerIpAddress": "203.0.113.5", "correlationId": "c0ffee00-0000-4000-8000-000000000001",
+      "identity": {"authorization": {"scope": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "action": "Microsoft.Authorization/Roleassignments/Write", "evidence": {"role": "Owner", "roleAssignmentScope": "/subscriptions/00000000-1111-2222-3333-444455556666",
+      "principalType": "User"}}, "claims": {"http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "admin@acme.example",
+      "name": "Admin", "ipaddr": "203.0.113.5", "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"}}, "level": "Information",
+      "location": "global", "properties": {"statusCode": "Created", "eventCategory": "Administrative", "entity": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE", "hierarchy": "tenant/00000000-1111-2222-3333-444455556666",
+      "requestbody": "{\"Id\": \"8f1c0c55\", \"Properties\": {\"PrincipalId\": \"9b6a-eve\", \"RoleDefinitionId\": \"/subscriptions/00000000-1111-2222-3333-444455556666/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635\",
+      \"Scope\": \"/subscriptions/00000000-1111-2222-3333-444455556666\"}}"}}'
+  negative:
+    sample: samples/activity.jsonl
+    line: 1
+level: medium
+---
+title: Azure Keyvault Secrets Modified or Deleted
+id: azure-sigma-b831353c-1971-477b-abb6-2828edc3bca1
+status: stable
+description: Identifies when secrets are modified or deleted in Azure.
+author: Austin Songer @austinsonger (SigmaHQ, imported by Logforge)
+date: '2021-08-16'
+references:
+- https://learn.microsoft.com/en-us/azure/role-based-access-control/resource-provider-operations
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/azure/activity_logs/azure_keyvault_secrets_modified_or_deleted.yml
+tags:
+- attack.impact
+- attack.credential-access
+- attack.t1552
+- attack.t1552.001
+falsepositives:
+- Secrets being modified or deleted may be performed by a system administrator.
+- Verify whether the user identity, user agent, and/or hostname should be making changes in your environment.
+- Secrets modified or deleted from unfamiliar users should be investigated. If known behavior is causing false positives,
+  it can be exempted from the rule.
+logsource:
+  product: azure
+  service: activitylogs
+detection:
+  selection:
+    attrs.az.operationName:
+    - MICROSOFT.KEYVAULT/VAULTS/SECRETS/WRITE
+    - MICROSOFT.KEYVAULT/VAULTS/SECRETS/DELETE
+    - MICROSOFT.KEYVAULT/VAULTS/SECRETS/BACKUP/ACTION
+    - MICROSOFT.KEYVAULT/VAULTS/SECRETS/PURGE/ACTION
+    - MICROSOFT.KEYVAULT/VAULTS/SECRETS/UPDATE/ACTION
+    - MICROSOFT.KEYVAULT/VAULTS/SECRETS/RECOVER/ACTION
+    - MICROSOFT.KEYVAULT/VAULTS/SECRETS/RESTORE/ACTION
+    - MICROSOFT.KEYVAULT/VAULTS/SECRETS/SETSECRET/ACTION
+  lf_source:
+    service: azure_activity
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: azure_activity
+    line: '{"time": "2026-11-19T09:00:00.0000000Z", "resourceId": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "operationName": "MICROSOFT.KEYVAULT/VAULTS/SECRETS/WRITE", "category": "Administrative", "resultType": "Success", "resultSignature":
+      "Succeeded.Created", "durationMs": "812", "callerIpAddress": "203.0.113.5", "correlationId": "c0ffee00-0000-4000-8000-000000000001",
+      "identity": {"authorization": {"scope": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "action": "Microsoft.Authorization/Roleassignments/Write", "evidence": {"role": "Owner", "roleAssignmentScope": "/subscriptions/00000000-1111-2222-3333-444455556666",
+      "principalType": "User"}}, "claims": {"http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "admin@acme.example",
+      "name": "Admin", "ipaddr": "203.0.113.5", "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"}}, "level": "Information",
+      "location": "global", "properties": {"statusCode": "Created", "eventCategory": "Administrative", "entity": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE", "hierarchy": "tenant/00000000-1111-2222-3333-444455556666",
+      "requestbody": "{\"Id\": \"8f1c0c55\", \"Properties\": {\"PrincipalId\": \"9b6a-eve\", \"RoleDefinitionId\": \"/subscriptions/00000000-1111-2222-3333-444455556666/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635\",
+      \"Scope\": \"/subscriptions/00000000-1111-2222-3333-444455556666\"}}"}}'
+  negative:
+    sample: samples/activity.jsonl
+    line: 1
+level: medium
+---
+title: Azure Kubernetes Admission Controller
+id: azure-sigma-a61a3c56-4ce2-4351-a079-88ae4cbd2b58
+status: stable
+description: 'Identifies when an admission controller is executed in Azure Kubernetes.
+
+  A Kubernetes Admission controller intercepts, and possibly modifies, requests to the Kubernetes API server.
+
+  The behavior of this admission controller is determined by an admission webhook (MutatingAdmissionWebhook or ValidatingAdmissionWebhook)
+  that the user deploys in the cluster.
+
+  An adversary can use such webhooks as the MutatingAdmissionWebhook for obtaining persistence in the cluster.
+
+  For example, attackers can intercept and modify the pod creation operations in the cluster and add their malicious container
+  to every created pod.
+
+  An adversary can use the webhook ValidatingAdmissionWebhook, which could be used to obtain access credentials.
+
+  An adversary could use the webhook to intercept the requests to the API server, record secrets, and other sensitive information.'
+author: Austin Songer @austinsonger (SigmaHQ, imported by Logforge)
+date: '2021-11-25'
+references:
+- https://learn.microsoft.com/en-us/azure/role-based-access-control/resource-provider-operations#microsoftkubernetes
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/azure/activity_logs/azure_kubernetes_admission_controller.yml
+tags:
+- attack.privilege-escalation
+- attack.initial-access
+- attack.persistence
+- attack.stealth
+- attack.t1078
+- attack.credential-access
+- attack.t1552
+- attack.t1552.007
+falsepositives:
+- Azure Kubernetes Admissions Controller may be done by a system administrator.
+- If known behavior is causing false positives, it can be exempted from the rule.
+logsource:
+  product: azure
+  service: activitylogs
+detection:
+  selection:
+    attrs.az.operationName|startswith:
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/ADMISSIONREGISTRATION.K8S.IO
+    - MICROSOFT.CONTAINERSERVICE/MANAGEDCLUSTERS/ADMISSIONREGISTRATION.K8S.IO
+    attrs.az.operationName|endswith:
+    - /MUTATINGWEBHOOKCONFIGURATIONS/WRITE
+    - /VALIDATINGWEBHOOKCONFIGURATIONS/WRITE
+  lf_source:
+    service: azure_activity
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: azure_activity
+    line: '{"time": "2026-11-19T09:00:00.0000000Z", "resourceId": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "operationName": "MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/ADMISSIONREGISTRATION.K8S.IO /MUTATINGWEBHOOKCONFIGURATIONS/WRITE",
+      "category": "Administrative", "resultType": "Success", "resultSignature": "Succeeded.Created", "durationMs": "812",
+      "callerIpAddress": "203.0.113.5", "correlationId": "c0ffee00-0000-4000-8000-000000000001", "identity": {"authorization":
+      {"scope": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "action": "Microsoft.Authorization/Roleassignments/Write", "evidence": {"role": "Owner", "roleAssignmentScope": "/subscriptions/00000000-1111-2222-3333-444455556666",
+      "principalType": "User"}}, "claims": {"http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "admin@acme.example",
+      "name": "Admin", "ipaddr": "203.0.113.5", "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"}}, "level": "Information",
+      "location": "global", "properties": {"statusCode": "Created", "eventCategory": "Administrative", "entity": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE", "hierarchy": "tenant/00000000-1111-2222-3333-444455556666",
+      "requestbody": "{\"Id\": \"8f1c0c55\", \"Properties\": {\"PrincipalId\": \"9b6a-eve\", \"RoleDefinitionId\": \"/subscriptions/00000000-1111-2222-3333-444455556666/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635\",
+      \"Scope\": \"/subscriptions/00000000-1111-2222-3333-444455556666\"}}"}}'
+  negative:
+    sample: samples/activity.jsonl
+    line: 1
+level: medium
+---
+title: Azure Kubernetes CronJob
+id: azure-sigma-1c71e254-6655-42c1-b2d6-5e4718d7fc0a
+status: stable
+description: 'Identifies when a Azure Kubernetes CronJob runs in Azure Cloud. Kubernetes Job is a controller that creates
+  one or more pods and ensures that a specified number of them successfully terminate.
+
+  Kubernetes Job can be used to run containers that perform finite tasks for batch jobs. Kubernetes CronJob is used to schedule
+  Jobs.
+
+  An Adversary may use Kubernetes CronJob for scheduling execution of malicious code that would run as a container in the
+  cluster.'
+author: Austin Songer @austinsonger (SigmaHQ, imported by Logforge)
+date: '2021-11-22'
+references:
+- https://learn.microsoft.com/en-us/azure/role-based-access-control/resource-provider-operations#microsoftkubernetes
+- https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/
+- https://kubernetes.io/docs/concepts/workloads/controllers/job/
+- https://www.microsoft.com/security/blog/2020/04/02/attack-matrix-kubernetes/
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/azure/activity_logs/azure_kubernetes_cronjob.yml
+tags:
+- attack.persistence
+- attack.t1053.003
+- attack.privilege-escalation
+- attack.execution
+falsepositives:
+- Azure Kubernetes CronJob/Job may be done by a system administrator.
+- If known behavior is causing false positives, it can be exempted from the rule.
+logsource:
+  product: azure
+  service: activitylogs
+detection:
+  selection:
+    attrs.az.operationName|startswith:
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/BATCH
+    - MICROSOFT.CONTAINERSERVICE/MANAGEDCLUSTERS/BATCH
+    attrs.az.operationName|endswith:
+    - /CRONJOBS/WRITE
+    - /JOBS/WRITE
+  lf_source:
+    service: azure_activity
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: azure_activity
+    line: '{"time": "2026-11-19T09:00:00.0000000Z", "resourceId": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "operationName": "MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/BATCH /CRONJOBS/WRITE", "category": "Administrative", "resultType":
+      "Success", "resultSignature": "Succeeded.Created", "durationMs": "812", "callerIpAddress": "203.0.113.5", "correlationId":
+      "c0ffee00-0000-4000-8000-000000000001", "identity": {"authorization": {"scope": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "action": "Microsoft.Authorization/Roleassignments/Write", "evidence": {"role": "Owner", "roleAssignmentScope": "/subscriptions/00000000-1111-2222-3333-444455556666",
+      "principalType": "User"}}, "claims": {"http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "admin@acme.example",
+      "name": "Admin", "ipaddr": "203.0.113.5", "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"}}, "level": "Information",
+      "location": "global", "properties": {"statusCode": "Created", "eventCategory": "Administrative", "entity": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE", "hierarchy": "tenant/00000000-1111-2222-3333-444455556666",
+      "requestbody": "{\"Id\": \"8f1c0c55\", \"Properties\": {\"PrincipalId\": \"9b6a-eve\", \"RoleDefinitionId\": \"/subscriptions/00000000-1111-2222-3333-444455556666/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635\",
+      \"Scope\": \"/subscriptions/00000000-1111-2222-3333-444455556666\"}}"}}'
+  negative:
+    sample: samples/activity.jsonl
+    line: 1
+level: medium
+---
+title: Azure Kubernetes Events Deleted
+id: azure-sigma-225d8b09-e714-479c-a0e4-55e6f29adf35
+status: stable
+description: Detects when Events are deleted in Azure Kubernetes. An adversary may delete events in Azure Kubernetes in an
+  attempt to evade detection.
+author: Austin Songer @austinsonger (SigmaHQ, imported by Logforge)
+date: '2021-07-24'
+references:
+- https://learn.microsoft.com/en-us/azure/role-based-access-control/resource-provider-operations#microsoftkubernetes
+- https://github.com/elastic/detection-rules/blob/da3852b681cf1a33898b1535892eab1f3a76177a/rules/integrations/azure/defense_evasion_kubernetes_events_deleted.toml
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/azure/activity_logs/azure_kubernetes_events_deleted.yml
+tags:
+- attack.defense-impairment
+- attack.t1685
+falsepositives:
+- Event deletions may be done by a system or network administrator. Verify whether the username, hostname, and/or resource
+  name should be making changes in your environment. Events deletions from unfamiliar users or hosts should be investigated.
+  If known behavior is causing false positives, it can be exempted from the rule.
+logsource:
+  product: azure
+  service: activitylogs
+detection:
+  selection:
+    attrs.az.operationName: MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/EVENTS.K8S.IO/EVENTS/DELETE
+  lf_source:
+    service: azure_activity
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: azure_activity
+    line: '{"time": "2026-11-19T09:00:00.0000000Z", "resourceId": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "operationName": "MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/EVENTS.K8S.IO/EVENTS/DELETE", "category": "Administrative",
+      "resultType": "Success", "resultSignature": "Succeeded.Created", "durationMs": "812", "callerIpAddress": "203.0.113.5",
+      "correlationId": "c0ffee00-0000-4000-8000-000000000001", "identity": {"authorization": {"scope": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "action": "Microsoft.Authorization/Roleassignments/Write", "evidence": {"role": "Owner", "roleAssignmentScope": "/subscriptions/00000000-1111-2222-3333-444455556666",
+      "principalType": "User"}}, "claims": {"http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "admin@acme.example",
+      "name": "Admin", "ipaddr": "203.0.113.5", "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"}}, "level": "Information",
+      "location": "global", "properties": {"statusCode": "Created", "eventCategory": "Administrative", "entity": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE", "hierarchy": "tenant/00000000-1111-2222-3333-444455556666",
+      "requestbody": "{\"Id\": \"8f1c0c55\", \"Properties\": {\"PrincipalId\": \"9b6a-eve\", \"RoleDefinitionId\": \"/subscriptions/00000000-1111-2222-3333-444455556666/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635\",
+      \"Scope\": \"/subscriptions/00000000-1111-2222-3333-444455556666\"}}"}}'
+  negative:
+    sample: samples/activity.jsonl
+    line: 1
+level: medium
+---
+title: Azure Kubernetes Network Policy Change
+id: azure-sigma-08d6ac24-c927-4469-b3b7-2e422d6e3c43
+status: stable
+description: Identifies when a Azure Kubernetes network policy is modified or deleted.
+author: Austin Songer @austinsonger (SigmaHQ, imported by Logforge)
+date: '2021-08-07'
+references:
+- https://learn.microsoft.com/en-us/azure/role-based-access-control/resource-provider-operations#microsoftkubernetes
+- https://www.microsoft.com/security/blog/2021/03/23/secure-containerized-environments-with-updated-threat-matrix-for-kubernetes/
+- https://www.microsoft.com/security/blog/2020/04/02/attack-matrix-kubernetes/
+- https://medium.com/mitre-engenuity/att-ck-for-containers-now-available-4c2359654bf1
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/azure/activity_logs/azure_kubernetes_network_policy_change.yml
+tags:
+- attack.impact
+- attack.credential-access
+- attack.t1485
+- attack.t1496
+- attack.t1489
+falsepositives:
+- Network Policy being modified and deleted may be performed by a system administrator. Verify whether the user identity,
+  user agent, and/or hostname should be making changes in your environment.
+- Network Policy being modified and deleted from unfamiliar users should be investigated. If known behavior is causing false
+  positives, it can be exempted from the rule.
+logsource:
+  product: azure
+  service: activitylogs
+detection:
+  selection:
+    attrs.az.operationName:
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/NETWORKING.K8S.IO/NETWORKPOLICIES/WRITE
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/NETWORKING.K8S.IO/NETWORKPOLICIES/DELETE
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/EXTENSIONS/NETWORKPOLICIES/WRITE
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/EXTENSIONS/NETWORKPOLICIES/DELETE
+  lf_source:
+    service: azure_activity
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: azure_activity
+    line: '{"time": "2026-11-19T09:00:00.0000000Z", "resourceId": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "operationName": "MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/NETWORKING.K8S.IO/NETWORKPOLICIES/WRITE", "category": "Administrative",
+      "resultType": "Success", "resultSignature": "Succeeded.Created", "durationMs": "812", "callerIpAddress": "203.0.113.5",
+      "correlationId": "c0ffee00-0000-4000-8000-000000000001", "identity": {"authorization": {"scope": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "action": "Microsoft.Authorization/Roleassignments/Write", "evidence": {"role": "Owner", "roleAssignmentScope": "/subscriptions/00000000-1111-2222-3333-444455556666",
+      "principalType": "User"}}, "claims": {"http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "admin@acme.example",
+      "name": "Admin", "ipaddr": "203.0.113.5", "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"}}, "level": "Information",
+      "location": "global", "properties": {"statusCode": "Created", "eventCategory": "Administrative", "entity": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE", "hierarchy": "tenant/00000000-1111-2222-3333-444455556666",
+      "requestbody": "{\"Id\": \"8f1c0c55\", \"Properties\": {\"PrincipalId\": \"9b6a-eve\", \"RoleDefinitionId\": \"/subscriptions/00000000-1111-2222-3333-444455556666/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635\",
+      \"Scope\": \"/subscriptions/00000000-1111-2222-3333-444455556666\"}}"}}'
+  negative:
+    sample: samples/activity.jsonl
+    line: 1
+level: medium
+---
+title: Azure Kubernetes Sensitive Role Access
+id: azure-sigma-818fee0c-e0ec-4e45-824e-83e4817b0887
+status: stable
+description: Identifies when ClusterRoles/Roles are being modified or deleted.
+author: Austin Songer @austinsonger (SigmaHQ, imported by Logforge)
+date: '2021-08-07'
+references:
+- https://learn.microsoft.com/en-us/azure/role-based-access-control/resource-provider-operations#microsoftkubernetes
+- https://www.microsoft.com/security/blog/2021/03/23/secure-containerized-environments-with-updated-threat-matrix-for-kubernetes/
+- https://www.microsoft.com/security/blog/2020/04/02/attack-matrix-kubernetes/
+- https://medium.com/mitre-engenuity/att-ck-for-containers-now-available-4c2359654bf1
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/azure/activity_logs/azure_kubernetes_role_access.yml
+tags:
+- attack.impact
+- attack.t1485
+- attack.t1496
+- attack.t1489
+falsepositives:
+- ClusterRoles/Roles being modified and deleted may be performed by a system administrator. Verify whether the user identity,
+  user agent, and/or hostname should be making changes in your environment.
+- ClusterRoles/Roles modification from unfamiliar users should be investigated. If known behavior is causing false positives,
+  it can be exempted from the rule.
+logsource:
+  product: azure
+  service: activitylogs
+detection:
+  selection:
+    attrs.az.operationName:
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/RBAC.AUTHORIZATION.K8S.IO/ROLES/WRITE
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/RBAC.AUTHORIZATION.K8S.IO/ROLES/DELETE
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/RBAC.AUTHORIZATION.K8S.IO/ROLES/BIND/ACTION
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/RBAC.AUTHORIZATION.K8S.IO/ROLES/ESCALATE/ACTION
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/RBAC.AUTHORIZATION.K8S.IO/CLUSTERROLES/WRITE
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/RBAC.AUTHORIZATION.K8S.IO/CLUSTERROLES/DELETE
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/RBAC.AUTHORIZATION.K8S.IO/CLUSTERROLES/BIND/ACTION
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/RBAC.AUTHORIZATION.K8S.IO/CLUSTERROLES/ESCALATE/ACTION
+  lf_source:
+    service: azure_activity
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: azure_activity
+    line: '{"time": "2026-11-19T09:00:00.0000000Z", "resourceId": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "operationName": "MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/RBAC.AUTHORIZATION.K8S.IO/ROLES/WRITE", "category": "Administrative",
+      "resultType": "Success", "resultSignature": "Succeeded.Created", "durationMs": "812", "callerIpAddress": "203.0.113.5",
+      "correlationId": "c0ffee00-0000-4000-8000-000000000001", "identity": {"authorization": {"scope": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "action": "Microsoft.Authorization/Roleassignments/Write", "evidence": {"role": "Owner", "roleAssignmentScope": "/subscriptions/00000000-1111-2222-3333-444455556666",
+      "principalType": "User"}}, "claims": {"http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "admin@acme.example",
+      "name": "Admin", "ipaddr": "203.0.113.5", "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"}}, "level": "Information",
+      "location": "global", "properties": {"statusCode": "Created", "eventCategory": "Administrative", "entity": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE", "hierarchy": "tenant/00000000-1111-2222-3333-444455556666",
+      "requestbody": "{\"Id\": \"8f1c0c55\", \"Properties\": {\"PrincipalId\": \"9b6a-eve\", \"RoleDefinitionId\": \"/subscriptions/00000000-1111-2222-3333-444455556666/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635\",
+      \"Scope\": \"/subscriptions/00000000-1111-2222-3333-444455556666\"}}"}}'
+  negative:
+    sample: samples/activity.jsonl
+    line: 1
+level: medium
+---
+title: Azure Kubernetes RoleBinding/ClusterRoleBinding Modified and Deleted
+id: azure-sigma-25cb259b-bbdc-4b87-98b7-90d7c72f8743
+status: stable
+description: Detects the creation or patching of potential malicious RoleBinding/ClusterRoleBinding.
+author: Austin Songer @austinsonger (SigmaHQ, imported by Logforge)
+date: '2021-08-07'
+references:
+- https://learn.microsoft.com/en-us/azure/role-based-access-control/resource-provider-operations#microsoftkubernetes
+- https://www.microsoft.com/security/blog/2021/03/23/secure-containerized-environments-with-updated-threat-matrix-for-kubernetes/
+- https://www.microsoft.com/security/blog/2020/04/02/attack-matrix-kubernetes/
+- https://medium.com/mitre-engenuity/att-ck-for-containers-now-available-4c2359654bf1
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/azure/activity_logs/azure_kubernetes_rolebinding_modified_or_deleted.yml
+tags:
+- attack.impact
+- attack.credential-access
+- attack.t1485
+- attack.t1496
+- attack.t1489
+falsepositives:
+- RoleBinding/ClusterRoleBinding being modified and deleted may be performed by a system administrator. Verify whether the
+  user identity, user agent, and/or hostname should be making changes in your environment.
+- RoleBinding/ClusterRoleBinding modification from unfamiliar users should be investigated. If known behavior is causing false
+  positives, it can be exempted from the rule.
+logsource:
+  product: azure
+  service: activitylogs
+detection:
+  selection:
+    attrs.az.operationName:
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/RBAC.AUTHORIZATION.K8S.IO/CLUSTERROLEBINDINGS/WRITE
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/RBAC.AUTHORIZATION.K8S.IO/CLUSTERROLEBINDINGS/DELETE
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/RBAC.AUTHORIZATION.K8S.IO/ROLEBINDINGS/WRITE
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/RBAC.AUTHORIZATION.K8S.IO/ROLEBINDINGS/DELETE
+  lf_source:
+    service: azure_activity
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: azure_activity
+    line: '{"time": "2026-11-19T09:00:00.0000000Z", "resourceId": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "operationName": "MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/RBAC.AUTHORIZATION.K8S.IO/CLUSTERROLEBINDINGS/WRITE", "category":
+      "Administrative", "resultType": "Success", "resultSignature": "Succeeded.Created", "durationMs": "812", "callerIpAddress":
+      "203.0.113.5", "correlationId": "c0ffee00-0000-4000-8000-000000000001", "identity": {"authorization": {"scope": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "action": "Microsoft.Authorization/Roleassignments/Write", "evidence": {"role": "Owner", "roleAssignmentScope": "/subscriptions/00000000-1111-2222-3333-444455556666",
+      "principalType": "User"}}, "claims": {"http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "admin@acme.example",
+      "name": "Admin", "ipaddr": "203.0.113.5", "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"}}, "level": "Information",
+      "location": "global", "properties": {"statusCode": "Created", "eventCategory": "Administrative", "entity": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE", "hierarchy": "tenant/00000000-1111-2222-3333-444455556666",
+      "requestbody": "{\"Id\": \"8f1c0c55\", \"Properties\": {\"PrincipalId\": \"9b6a-eve\", \"RoleDefinitionId\": \"/subscriptions/00000000-1111-2222-3333-444455556666/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635\",
+      \"Scope\": \"/subscriptions/00000000-1111-2222-3333-444455556666\"}}"}}'
+  negative:
+    sample: samples/activity.jsonl
+    line: 1
+level: medium
+---
+title: Azure Kubernetes Secret or Config Object Access
+id: azure-sigma-7ee0b4aa-d8d4-4088-b661-20efdf41a04c
+status: stable
+description: Identifies when a Kubernetes account access a sensitive objects such as configmaps or secrets.
+author: Austin Songer @austinsonger (SigmaHQ, imported by Logforge)
+date: '2021-08-07'
+references:
+- https://learn.microsoft.com/en-us/azure/role-based-access-control/resource-provider-operations#microsoftkubernetes
+- https://www.microsoft.com/security/blog/2021/03/23/secure-containerized-environments-with-updated-threat-matrix-for-kubernetes/
+- https://www.microsoft.com/security/blog/2020/04/02/attack-matrix-kubernetes/
+- https://medium.com/mitre-engenuity/att-ck-for-containers-now-available-4c2359654bf1
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/azure/activity_logs/azure_kubernetes_secret_or_config_object_access.yml
+tags:
+- attack.impact
+- attack.t1485
+- attack.t1496
+- attack.t1489
+falsepositives:
+- Sensitive objects may be accessed by a system administrator. Verify whether the user identity, user agent, and/or hostname
+  should be making changes in your environment. Sensitive objects accessed from unfamiliar users should be investigated. If
+  known behavior is causing false positives, it can be exempted from the rule.
+logsource:
+  product: azure
+  service: activitylogs
+detection:
+  selection:
+    attrs.az.operationName:
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/CONFIGMAPS/WRITE
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/CONFIGMAPS/DELETE
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/SECRETS/WRITE
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/SECRETS/DELETE
+  lf_source:
+    service: azure_activity
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: azure_activity
+    line: '{"time": "2026-11-19T09:00:00.0000000Z", "resourceId": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "operationName": "MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/CONFIGMAPS/WRITE", "category": "Administrative", "resultType":
+      "Success", "resultSignature": "Succeeded.Created", "durationMs": "812", "callerIpAddress": "203.0.113.5", "correlationId":
+      "c0ffee00-0000-4000-8000-000000000001", "identity": {"authorization": {"scope": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "action": "Microsoft.Authorization/Roleassignments/Write", "evidence": {"role": "Owner", "roleAssignmentScope": "/subscriptions/00000000-1111-2222-3333-444455556666",
+      "principalType": "User"}}, "claims": {"http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "admin@acme.example",
+      "name": "Admin", "ipaddr": "203.0.113.5", "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"}}, "level": "Information",
+      "location": "global", "properties": {"statusCode": "Created", "eventCategory": "Administrative", "entity": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE", "hierarchy": "tenant/00000000-1111-2222-3333-444455556666",
+      "requestbody": "{\"Id\": \"8f1c0c55\", \"Properties\": {\"PrincipalId\": \"9b6a-eve\", \"RoleDefinitionId\": \"/subscriptions/00000000-1111-2222-3333-444455556666/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635\",
+      \"Scope\": \"/subscriptions/00000000-1111-2222-3333-444455556666\"}}"}}'
+  negative:
+    sample: samples/activity.jsonl
+    line: 1
+level: medium
+---
+title: Azure Kubernetes Service Account Modified or Deleted
+id: azure-sigma-12d027c3-b48c-4d9d-8bb6-a732200034b2
+status: stable
+description: Identifies when a service account is modified or deleted.
+author: Austin Songer @austinsonger (SigmaHQ, imported by Logforge)
+date: '2021-08-07'
+references:
+- https://learn.microsoft.com/en-us/azure/role-based-access-control/resource-provider-operations#microsoftkubernetes
+- https://www.microsoft.com/security/blog/2021/03/23/secure-containerized-environments-with-updated-threat-matrix-for-kubernetes/
+- https://www.microsoft.com/security/blog/2020/04/02/attack-matrix-kubernetes/
+- https://medium.com/mitre-engenuity/att-ck-for-containers-now-available-4c2359654bf1
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/azure/activity_logs/azure_kubernetes_service_account_modified_or_deleted.yml
+tags:
+- attack.impact
+- attack.t1531
+- attack.t1485
+- attack.t1496
+- attack.t1489
+falsepositives:
+- Service account being modified or deleted may be performed by a system administrator. Verify whether the user identity,
+  user agent, and/or hostname should be making changes in your environment.
+- Service account modified or deleted from unfamiliar users should be investigated. If known behavior is causing false positives,
+  it can be exempted from the rule.
+logsource:
+  product: azure
+  service: activitylogs
+detection:
+  selection:
+    attrs.az.operationName:
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/SERVICEACCOUNTS/WRITE
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/SERVICEACCOUNTS/DELETE
+    - MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/SERVICEACCOUNTS/IMPERSONATE/ACTION
+  lf_source:
+    service: azure_activity
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: azure_activity
+    line: '{"time": "2026-11-19T09:00:00.0000000Z", "resourceId": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "operationName": "MICROSOFT.KUBERNETES/CONNECTEDCLUSTERS/SERVICEACCOUNTS/WRITE", "category": "Administrative", "resultType":
+      "Success", "resultSignature": "Succeeded.Created", "durationMs": "812", "callerIpAddress": "203.0.113.5", "correlationId":
+      "c0ffee00-0000-4000-8000-000000000001", "identity": {"authorization": {"scope": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "action": "Microsoft.Authorization/Roleassignments/Write", "evidence": {"role": "Owner", "roleAssignmentScope": "/subscriptions/00000000-1111-2222-3333-444455556666",
+      "principalType": "User"}}, "claims": {"http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "admin@acme.example",
+      "name": "Admin", "ipaddr": "203.0.113.5", "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"}}, "level": "Information",
+      "location": "global", "properties": {"statusCode": "Created", "eventCategory": "Administrative", "entity": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE", "hierarchy": "tenant/00000000-1111-2222-3333-444455556666",
+      "requestbody": "{\"Id\": \"8f1c0c55\", \"Properties\": {\"PrincipalId\": \"9b6a-eve\", \"RoleDefinitionId\": \"/subscriptions/00000000-1111-2222-3333-444455556666/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635\",
+      \"Scope\": \"/subscriptions/00000000-1111-2222-3333-444455556666\"}}"}}'
+  negative:
+    sample: samples/activity.jsonl
+    line: 1
+level: medium
+---
+title: Azure Network Firewall Policy Modified or Deleted
+id: azure-sigma-83c17918-746e-4bd9-920b-8e098bf88c23
+status: stable
+description: Identifies when a Firewall Policy is Modified or Deleted.
+author: Austin Songer @austinsonger (SigmaHQ, imported by Logforge)
+date: '2021-09-02'
+references:
+- https://learn.microsoft.com/en-us/azure/role-based-access-control/resource-provider-operations
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/azure/activity_logs/azure_network_firewall_policy_modified_or_deleted.yml
+tags:
+- attack.impact
+- attack.defense-impairment
+- attack.t1686.001
+falsepositives:
+- Firewall Policy being modified or deleted may be performed by a system administrator. Verify whether the user identity,
+  user agent, and/or hostname should be making changes in your environment.
+- Firewall Policy modified or deleted from unfamiliar users should be investigated. If known behavior is causing false positives,
+  it can be exempted from the rule.
+logsource:
+  product: azure
+  service: activitylogs
+detection:
+  selection:
+    attrs.az.operationName:
+    - MICROSOFT.NETWORK/FIREWALLPOLICIES/WRITE
+    - MICROSOFT.NETWORK/FIREWALLPOLICIES/JOIN/ACTION
+    - MICROSOFT.NETWORK/FIREWALLPOLICIES/CERTIFICATES/ACTION
+    - MICROSOFT.NETWORK/FIREWALLPOLICIES/DELETE
+  lf_source:
+    service: azure_activity
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: azure_activity
+    line: '{"time": "2026-11-19T09:00:00.0000000Z", "resourceId": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "operationName": "MICROSOFT.NETWORK/FIREWALLPOLICIES/WRITE", "category": "Administrative", "resultType": "Success",
+      "resultSignature": "Succeeded.Created", "durationMs": "812", "callerIpAddress": "203.0.113.5", "correlationId": "c0ffee00-0000-4000-8000-000000000001",
+      "identity": {"authorization": {"scope": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "action": "Microsoft.Authorization/Roleassignments/Write", "evidence": {"role": "Owner", "roleAssignmentScope": "/subscriptions/00000000-1111-2222-3333-444455556666",
+      "principalType": "User"}}, "claims": {"http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "admin@acme.example",
+      "name": "Admin", "ipaddr": "203.0.113.5", "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"}}, "level": "Information",
+      "location": "global", "properties": {"statusCode": "Created", "eventCategory": "Administrative", "entity": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE", "hierarchy": "tenant/00000000-1111-2222-3333-444455556666",
+      "requestbody": "{\"Id\": \"8f1c0c55\", \"Properties\": {\"PrincipalId\": \"9b6a-eve\", \"RoleDefinitionId\": \"/subscriptions/00000000-1111-2222-3333-444455556666/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635\",
+      \"Scope\": \"/subscriptions/00000000-1111-2222-3333-444455556666\"}}"}}'
+  negative:
+    sample: samples/activity.jsonl
+    line: 1
+level: medium
+---
+title: Azure New CloudShell Created
+id: azure-sigma-72af37e2-ec32-47dc-992b-bc288a2708cb
+status: stable
+description: Identifies when a new cloudshell is created inside of Azure portal.
+author: Austin Songer (SigmaHQ, imported by Logforge)
+date: '2021-09-21'
+references:
+- https://learn.microsoft.com/en-us/azure/role-based-access-control/resource-provider-operations
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/azure/activity_logs/azure_new_cloudshell_created.yml
+tags:
+- attack.execution
+- attack.t1059
+falsepositives:
+- A new cloudshell may be created by a system administrator.
+logsource:
+  product: azure
+  service: activitylogs
+detection:
+  selection:
+    attrs.az.operationName: MICROSOFT.PORTAL/CONSOLES/WRITE
+  lf_source:
+    service: azure_activity
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: azure_activity
+    line: '{"time": "2026-11-19T09:00:00.0000000Z", "resourceId": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "operationName": "MICROSOFT.PORTAL/CONSOLES/WRITE", "category": "Administrative", "resultType": "Success", "resultSignature":
+      "Succeeded.Created", "durationMs": "812", "callerIpAddress": "203.0.113.5", "correlationId": "c0ffee00-0000-4000-8000-000000000001",
+      "identity": {"authorization": {"scope": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "action": "Microsoft.Authorization/Roleassignments/Write", "evidence": {"role": "Owner", "roleAssignmentScope": "/subscriptions/00000000-1111-2222-3333-444455556666",
+      "principalType": "User"}}, "claims": {"http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "admin@acme.example",
+      "name": "Admin", "ipaddr": "203.0.113.5", "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"}}, "level": "Information",
+      "location": "global", "properties": {"statusCode": "Created", "eventCategory": "Administrative", "entity": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE", "hierarchy": "tenant/00000000-1111-2222-3333-444455556666",
+      "requestbody": "{\"Id\": \"8f1c0c55\", \"Properties\": {\"PrincipalId\": \"9b6a-eve\", \"RoleDefinitionId\": \"/subscriptions/00000000-1111-2222-3333-444455556666/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635\",
+      \"Scope\": \"/subscriptions/00000000-1111-2222-3333-444455556666\"}}"}}'
+  negative:
+    sample: samples/activity.jsonl
+    line: 1
+level: medium
+---
+title: Azure Subscription Permission Elevation Via ActivityLogs
+id: azure-sigma-09438caa-07b1-4870-8405-1dbafe3dad95
+status: stable
+description: 'Detects when a user has been elevated to manage all Azure Subscriptions.
+
+  This change should be investigated immediately if it isn''t planned.
+
+  This setting could allow an attacker access to Azure subscriptions in your environment.'
+author: Austin Songer @austinsonger (SigmaHQ, imported by Logforge)
+date: '2021-11-26'
+references:
+- https://learn.microsoft.com/en-us/azure/role-based-access-control/resource-provider-operations#microsoftauthorization
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/cloud/azure/activity_logs/azure_subscription_permissions_elevation_via_activitylogs.yml
+tags:
+- attack.privilege-escalation
+- attack.persistence
+- attack.initial-access
+- attack.stealth
+- attack.t1078.004
+falsepositives:
+- If this was approved by System Administrator.
+logsource:
+  product: azure
+  service: activitylogs
+detection:
+  selection:
+    attrs.az.operationName: MICROSOFT.AUTHORIZATION/ELEVATEACCESS/ACTION
+  lf_source:
+    service: azure_activity
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: azure_activity
+    line: '{"time": "2026-11-19T09:00:00.0000000Z", "resourceId": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "operationName": "MICROSOFT.AUTHORIZATION/ELEVATEACCESS/ACTION", "category": "Administrative", "resultType": "Success",
+      "resultSignature": "Succeeded.Created", "durationMs": "812", "callerIpAddress": "203.0.113.5", "correlationId": "c0ffee00-0000-4000-8000-000000000001",
+      "identity": {"authorization": {"scope": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "action": "Microsoft.Authorization/Roleassignments/Write", "evidence": {"role": "Owner", "roleAssignmentScope": "/subscriptions/00000000-1111-2222-3333-444455556666",
+      "principalType": "User"}}, "claims": {"http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn": "admin@acme.example",
+      "name": "Admin", "ipaddr": "203.0.113.5", "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"}}, "level": "Information",
+      "location": "global", "properties": {"statusCode": "Created", "eventCategory": "Administrative", "entity": "/SUBSCRIPTIONS/00000000-1111-2222-3333-444455556666/PROVIDERS/MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/8F1C0C55-1111-4E2B-9A11-0F0F0F0F0F0F",
+      "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE", "hierarchy": "tenant/00000000-1111-2222-3333-444455556666",
+      "requestbody": "{\"Id\": \"8f1c0c55\", \"Properties\": {\"PrincipalId\": \"9b6a-eve\", \"RoleDefinitionId\": \"/subscriptions/00000000-1111-2222-3333-444455556666/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635\",
+      \"Scope\": \"/subscriptions/00000000-1111-2222-3333-444455556666\"}}"}}'
+  negative:
+    sample: samples/activity.jsonl
+    line: 1
+level: high

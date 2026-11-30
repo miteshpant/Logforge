@@ -19,6 +19,12 @@ TTL. An indicator expires TTL days after the feed last listed it.
 | abuse.ch URLhaus (malware URLs) | `urlhaus` | `ABUSECH_AUTH_KEY` |
 | abuse.ch ThreatFox (IOCs) | `threatfox` | `ABUSECH_AUTH_KEY` |
 | AlienVault OTX (subscribed pulses) | `otx` | `OTX_API_KEY` |
+| MISP (your server) | `misp_sync` | `MISP_API_KEY` |
+| OpenCTI (your platform) | `opencti` | `OPENCTI_TOKEN` |
+| TAXII 2.1 collection (a commercial feed, or MISP or OpenCTI's own TAXII) | `taxii` | `TAXII_BASIC_AUTH` |
+
+The last three read your server, so creating one from its template needs the
+server's `url`.
 
 Custom feeds can use any of these formats:
 
@@ -29,6 +35,34 @@ Custom feeds can use any of these formats:
 - `urlhaus`, `threatfox`, `otx`, `feodo_json`.
 
 Feeds must use HTTPS.
+
+### TAXII, OpenCTI and MISP
+
+These three are read incrementally: each run asks only for what is new
+since the last run. The run's cursor is kept in the feed's options
+(`options.cursor`) and saved with the run.
+
+- **`taxii`**: the objects endpoint of a TAXII 2.1 collection
+  (`https://server/api-root/collections/<id>/objects/`). Pages are read
+  with `limit` and `next` for as long as the server says `more`. Only
+  indicators are asked for, and the cursor is `added_after`.
+- **`opencti`**: the platform's GraphQL API (`https://host/graphql`). It
+  reads STIX indicators updated since the cursor, oldest first, 500 at a
+  time, keeping OpenCTI's score as the confidence, its labels as tags, and
+  `valid_until` as the expiry.
+- **`misp_sync`**: `/attributes/restSearch`. It reads IDS attributes
+  changed since the cursor, page by page, with event tags merged into each
+  attribute's tags. Attributes on MISP warning lists are skipped.
+
+A run reads at most 50 pages. If a source has more, the cursor stays where
+it was, and the next run carries on from there. Each cursor starts 5
+minutes early, so nothing added during a run is missed; repeats are
+merged.
+
+Some servers want a scheme before the key: OpenCTI wants
+`Authorization: Bearer <token>`, and TAXII servers often want
+`Basic <base64 user:password>`. Set the scheme as `options.auth_prefix`
+(`"Bearer "`, `"Basic "`); the templates already do.
 
 **API keys are never stored in Logforge.** A feed names an environment
 variable (`secret_env`), and its value is sent in the header the feed names
@@ -48,6 +82,35 @@ Before indicators are stored:
   multicast. A feed that lists `10.0.0.5` cannot raise alerts for your own
   network.
 
+## Community intel
+
+Tenants that opt in share the indicators their analysts added by hand
+(feed indicators are already public). In return they receive what at least
+**three different members** shared in the last 90 days, as the built-in feed
+**Logforge community**. Each run of the feed first shares the tenant's
+indicators and then reads the published ones.
+
+| Shared | Never shared |
+|---|---|
+| The indicator's type and value, and its threat type as one short lower-case word (`phishing`, `command_and_control`; anything else becomes `malicious`) | Your tenant id. A contributor is HMAC-SHA256 of the tenant under `LOGFORGE_COMMUNITY_KEY`, so contributions can be counted and withdrawn but not traced. |
+| | Who added it, tags, descriptions, confidence |
+| | Email indicators (they name people), indicators below confidence 50, and indicators from feeds |
+
+- **The three-member threshold:** no tenant's mistake or private knowledge
+  is published alone.
+- **Confidence:** a published indicator's confidence is 40 plus 15 per
+  contributor, at most 90. Its tag (`community:3`) says how many members
+  shared it.
+- **Opting out:** an indicator you delete is withdrawn on the feed's next
+  run. Opting out withdraws everything at once and stops the feed.
+
+`GET /v1/security/intel/community` shows the tenant's status and the number
+of published indicators. `PUT` with `{"opted_in": true}` opts in, and needs
+`settings:write`, as sharing with other tenants is an admin's decision.
+Without `LOGFORGE_COMMUNITY_KEY` (at least 16 characters, the same on every
+API replica), community intel is off. In a hosted deployment the key is the
+operator's.
+
 ## Your own indicators
 
 Add an IP, domain, URL, hash or email on the **Indicators** tab, or with
@@ -62,8 +125,31 @@ The search box matches value, source and tag. Each indicator shows
 
 ## Matching at ingest
 
-Each batch is checked against the tenant's active indicators, held in
-memory and reloaded every 60 s or when indicators change through the API.
+Each batch is checked against the tenant's active indicators, which are
+held in one of two places:
+
+- **In memory** (`THREAT_INTEL_MATCHING=memory`, the default). Every API
+  and ingest worker process holds the indicators, reloaded every 60 s or
+  when indicators change through the API. About 12 µs per event.
+- **A ClickHouse dictionary** (`THREAT_INTEL_MATCHING=dictionary`, set in
+  the compose stack). The indicators are held once, in ClickHouse, as
+  `threat_indicators_dict`, keyed on (tenant, type, value) and reloaded
+  from the table every 30 to 60 s. API changes reload it at once. Each
+  batch's candidates go to it in a single query: every IP, domain and
+  parent domain, URL and URL host, hash and email.
+  - **Measured locally:** 1,000,000 indicators took 675 MB in ClickHouse,
+    held once instead of per process. A batch of 500 events took 62 ms
+    (0.12 ms per event).
+  - **Trade-off:** it is slower per event than in memory, and its memory
+    does not grow with the number of workers.
+  - **Pipelines:** a pipeline's `threat_intel` processor asks for one value
+    at a time, cached within the batch.
+  - **Setup:** the dictionary reads the table through the named collection
+    `logforge_local` (`infra/docker/clickhouse/config.d/local_source.xml`),
+    which takes the credentials from the ClickHouse container's
+    environment. With Helm or your own ClickHouse, add that file to the
+    server's `config.d` before setting the variable.
+
 These fields are checked, both at the top level and in `attrs`:
 
 | Type | Fields |
@@ -137,8 +223,8 @@ what an event costs end to end on the reference stack (see
   the documented API format. Only Feodo was fetched live.
 - GeoIP has been tested against DB-IP-format fixtures, not the full
   download.
-- Matching is in memory, per API process. There is no ClickHouse
-  dictionary yet, so very large indicator sets (tens of millions) need
-  memory sizing.
-- MISP and TAXII are read as exported documents (MISP attribute JSON, a STIX
-  bundle URL). There is no live MISP API or TAXII collection paging yet.
+- In memory, every process holds every indicator; with tens of millions,
+  use the dictionary (and size ClickHouse at about 0.7 KB per indicator).
+- TAXII, OpenCTI and MISP paging is tested against fake servers written
+  from the TAXII 2.1 specification, OpenCTI's GraphQL schema and MISP's
+  restSearch API. It has not yet been run against live instances.

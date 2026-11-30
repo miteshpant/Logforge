@@ -1,5 +1,6 @@
 """
-Ticket sync (Phase 13): a case and the Jira or GitHub ticket a playbook
+Ticket sync (Phase 13): a case and the Jira, GitHub, ServiceNow, Linear or
+Jira Service Management ticket a playbook
 created for it follow each other.
 
 - The ticket's state comes in by webhook (POST /v1/hooks/{tenant}/{integration},
@@ -49,6 +50,10 @@ def from_webhook(kind: str, payload: Mapping[str, Any]) -> Optional[Tuple[str, s
         if not issue.get("number") or not repo:
             return None
         return f"{repo}#{issue['number']}", ("closed" if issue.get("state") == "closed" else "open")
+    from .ticket_systems import SYSTEMS
+
+    if kind in SYSTEMS:
+        return SYSTEMS[kind][2](payload)
     return None
 
 
@@ -104,6 +109,10 @@ async def remote_state(integration: Dict[str, Any], ticket: str, http: httpx.Asy
         url, headers = _github(integration, ticket)
         response, error = await actions._send(http, "GET", url, headers=headers)
         return None if error else ("closed" if response.json().get("state") == "closed" else "open")
+    from .ticket_systems import SYSTEMS
+
+    if integration["kind"] in SYSTEMS:
+        return await SYSTEMS[integration["kind"]][0](integration, ticket, http)
     return None
 
 
@@ -133,4 +142,8 @@ async def set_remote(integration: Dict[str, Any], ticket: str, state: str, comme
         if not error and comment:
             await actions._send(http, "POST", f"{url}/comments", json={"body": comment}, headers=headers)
         return not error
+    from .ticket_systems import SYSTEMS
+
+    if integration["kind"] in SYSTEMS:
+        return await SYSTEMS[integration["kind"]][1](integration, ticket, state, comment, http)
     return False

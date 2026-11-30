@@ -96,6 +96,7 @@ class RuleAdapter:
         self.db = db
         self.rows: Dict[str, Dict[str, Any]] = {}
         self.touched = False
+        self._existing: Optional[Dict[str, Optional[Dict[str, Any]]]] = None  # id -> row, read once in prepare
 
     async def prepare(self, tenant_id, pack):
         from detection_as_code import _gate
@@ -108,8 +109,18 @@ class RuleAdapter:
         for row in rows:
             row["created_by"] = _actor_for(pack)
             self.rows[row["id"]] = row
+        # One query for every rule of the pack (a SigmaHQ-sized pack has 1,500) instead of one per rule.
+        found = await self.db.fetch_all(
+            "SELECT id, name, description, rule_content, severity, is_enabled, created_by FROM sigma_rules_mt "
+            "WHERE customer_id = %(customer_id)s AND id IN %(ids)s ORDER BY updated_at",
+            {"customer_id": tenant_id, "ids": list(self.rows)}) or []
+        self._existing = {key: None for key in self.rows}
+        for row in found:  # oldest first: the latest version of each rule wins
+            self._existing[row["id"]] = row
 
     async def _row(self, tenant_id, key):
+        if self._existing is not None and key in self._existing:
+            return self._existing[key]
         found = await self.db.fetch_all(
             "SELECT id, name, description, rule_content, severity, is_enabled, created_by FROM sigma_rules_mt "
             "WHERE customer_id = %(customer_id)s AND id = %(id)s ORDER BY updated_at DESC LIMIT 1",
@@ -133,6 +144,8 @@ class RuleAdapter:
             await writer._insert_default_sigma_rule(row)
         else:
             await writer._update_default_sigma_rule(row)
+        if self._existing is not None:
+            self._existing.pop(key, None)  # read back as stored
         self.touched = True
         return key
 
@@ -140,6 +153,8 @@ class RuleAdapter:
         await self.db.execute_update(
             "ALTER TABLE sigma_rules_mt DELETE WHERE customer_id = %(customer_id)s AND id = %(id)s "
             "AND startsWith(created_by, 'pack:') SETTINGS mutations_sync = 2", {"customer_id": tenant_id, "id": key})
+        if self._existing is not None:
+            self._existing[key] = None
         self.touched = True
 
     async def finish(self, tenant_id):

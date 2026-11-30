@@ -39,6 +39,7 @@ streaming engine never observes.
 
 from __future__ import annotations
 
+import json
 import re
 from collections import OrderedDict, deque
 from dataclasses import dataclass, field as dc_field
@@ -338,6 +339,29 @@ class _GroupState:
         self.per_rule.clear()
         self.sample.clear()
 
+    # -- shared state (SharedCorrelationStore) ---------------------------------------------------
+    def to_dict(self) -> Dict[str, Any]:
+        out: Dict[str, Any] = {"newest": self.newest.isoformat() if self.newest else None,
+                               "values": [[v, t.isoformat()] for v, t in self.values.items()],
+                               "per_rule": {k: [t.isoformat() for t in d] for k, d in self.per_rule.items()},
+                               "sample": list(self.sample)}
+        if hasattr(self, "entries"):
+            out["entries"] = [[t.isoformat(), x] for t, x in self.entries]
+        return out
+
+    @classmethod
+    def from_dict(cls, rule: CorrelationRule, data: Dict[str, Any]) -> "_GroupState":
+        state = cls(rule)
+        state.newest = datetime.fromisoformat(data["newest"]) if data.get("newest") else None
+        if hasattr(state, "entries"):
+            state.entries.extend((datetime.fromisoformat(t), x) for t, x in data.get("entries") or [])
+        for v, t in data.get("values") or []:
+            state.values[v] = datetime.fromisoformat(t)
+        for k, times in (data.get("per_rule") or {}).items():
+            state.per_rule[k] = deque((datetime.fromisoformat(t) for t in times), maxlen=MAX_TEMPORAL_ENTRIES)
+        state.sample.extend(data.get("sample") or [])
+        return state
+
 
 class CorrelationStore:
     """Streaming state for all tenants' correlation rules, bounded in size."""
@@ -363,12 +387,10 @@ class CorrelationStore:
         # referenced correlations come first).
         matched = set(matched)
         for rule in rules:
-            hits = matched.intersection(rule.rules)
-            aborts = rule.until and matched.intersection(rule.until)
-            if not hits and not aborts:
+            step = _step_for(tenant_id, rule, event, matched)
+            if step is None:
                 continue
-            group = {f: field_value(event, f) for f in rule.group_by}
-            key = (tenant_id, rule.id, tuple(str(group[f]) for f in rule.group_by))
+            key, group, hits, aborts = step
             if aborts:
                 # The sequence is abandoned for this group: drop its progress,
                 # this event included.
@@ -380,20 +402,140 @@ class CorrelationStore:
                 state = _GroupState(rule)
                 self._groups[key] = state
             self._groups.move_to_end(key)
-            fired = state.add(event, hits, ts)
-            if fired:
-                value, first_seen = fired
-                alerts.append(CorrelationAlert(
-                    rule=rule, tenant_id=tenant_id, group=group, value=value,
-                    first_seen=first_seen, last_seen=state.newest, events=list(state.sample)))
-                state.reset()
-                matched.add(rule.id)
-                if rule.name:
-                    matched.add(rule.name)
+            alert = _fire(state, rule, tenant_id, group, event, hits, ts)
+            if alert:
+                alerts.append(alert)
+                _chain(matched, rule)
             while len(self._groups) > self.max_groups:
                 self._groups.popitem(last=False)
                 self.evictions += 1
         return alerts
+
+    async def aprocess(self, tenant_id: str, rules: Iterable[CorrelationRule], event: Dict[str, Any],
+                       matched: Set[str], ts: datetime) -> List[CorrelationAlert]:
+        """The same as `process`; the shared store overrides it."""
+        return self.process(tenant_id, rules, event, matched, ts)
+
+
+def _step_for(tenant_id: str, rule: CorrelationRule, event: Dict[str, Any], matched: Set[str]):
+    """(group key, group values, base rules hit, aborted) for an event, or None if the rule ignores it."""
+    hits = matched.intersection(rule.rules)
+    aborts = bool(rule.until and matched.intersection(rule.until))
+    if not hits and not aborts:
+        return None
+    group = {f: field_value(event, f) for f in rule.group_by}
+    key = (tenant_id, rule.id, tuple(str(group[f]) for f in rule.group_by))
+    return key, group, hits, aborts
+
+
+def _fire(state: _GroupState, rule: CorrelationRule, tenant_id: str, group: Dict[str, Any], event: Dict[str, Any],
+          hits: Set[str], ts: datetime) -> Optional[CorrelationAlert]:
+    fired = state.add(event, hits, ts)
+    if not fired:
+        return None
+    value, first_seen = fired
+    alert = CorrelationAlert(rule=rule, tenant_id=tenant_id, group=group, value=value,
+                             first_seen=first_seen, last_seen=state.newest, events=list(state.sample))
+    state.reset()
+    return alert
+
+
+def _chain(matched: Set[str], rule: CorrelationRule) -> None:
+    matched.add(rule.id)
+    if rule.name:
+        matched.add(rule.name)
+
+
+class SharedCorrelationStore(CorrelationStore):
+    """Correlation state in Redis, so one tenant's events can be spread over several partitions
+    and workers (LOGFORGE_SPREAD_TENANTS) and every worker sees the whole window.
+
+    Each (tenant, rule, group) is one key, updated in an optimistic transaction (WATCH, then
+    MULTI/EXEC, retried on conflict): two workers adding to the same group never lose an event.
+    A key expires one window after its newest event. Only events that match a base rule of some
+    correlation touch Redis. If Redis can't be reached, the worker falls back to its own memory
+    (counted in `fallbacks`): correlation then sees only that worker's share, as before."""
+
+    PREFIX = "logforge:corr:"
+    RETRIES = 30
+
+    def __init__(self, client_factory, max_groups: int = 100_000):
+        super().__init__(max_groups=max_groups)
+        self._client_factory = client_factory
+        self.fallbacks = 0
+        self.conflicts = 0
+
+    @classmethod
+    def redis_key(cls, key: Tuple[Any, ...]) -> str:
+        import hashlib
+
+        tenant, rule_id, group = key
+        digest = hashlib.sha256(json.dumps(list(group)).encode()).hexdigest()[:32]
+        return f"{cls.PREFIX}{tenant}:{rule_id}:{digest}"
+
+    async def aprocess(self, tenant_id: str, rules: Iterable[CorrelationRule], event: Dict[str, Any],
+                       matched: Set[str], ts: datetime) -> List[CorrelationAlert]:
+        if not matched:
+            return []
+        client = await self._client_factory()
+        if client is None:
+            self.fallbacks += 1
+            return self.process(tenant_id, rules, event, matched, ts)
+        alerts: List[CorrelationAlert] = []
+        matched = set(matched)
+        for rule in rules:
+            step = _step_for(tenant_id, rule, event, matched)
+            if step is None:
+                continue
+            key, group, hits, aborts = step
+            try:
+                alert = await self._update(client, self.redis_key(key), rule, tenant_id, group, event, hits, ts, aborts)
+            except Exception:  # noqa: BLE001 - Redis went away mid-batch: this worker's memory
+                self.fallbacks += 1
+                return alerts + self.process(tenant_id, [r for r in rules], event, matched, ts)
+            if alert:
+                alerts.append(alert)
+                _chain(matched, rule)
+        return alerts
+
+    async def _update(self, client, rkey: str, rule: CorrelationRule, tenant_id: str, group, event, hits, ts,
+                      aborts: bool) -> Optional[CorrelationAlert]:
+        from redis.exceptions import WatchError
+
+        import asyncio
+        import random
+
+        ttl = max(int(rule.timespan.total_seconds()) + 60, 60)
+        for attempt in range(self.RETRIES):
+            if attempt:  # jittered back-off: writers retrying in lockstep would keep breaking each other's WATCH
+                await asyncio.sleep(random.uniform(0, 0.001 * 2 ** min(attempt, 8)))
+            async with client.pipeline(transaction=True) as pipe:
+                try:
+                    await pipe.watch(rkey)
+                    raw = await pipe.get(rkey)
+                    if aborts:
+                        pipe.multi()
+                        pipe.delete(rkey)
+                        await pipe.execute()
+                        return None
+                    data = json.loads(raw) if raw else None
+                    state = _GroupState.from_dict(rule, data) if data and data.get("rule") == rule.id else _GroupState(rule)
+                    alert = _fire(state, rule, tenant_id, group, event, hits, ts)
+                    pipe.multi()
+                    pipe.set(rkey, json.dumps({"rule": rule.id, **state.to_dict()}, default=str), ex=ttl)
+                    await pipe.execute()
+                    return alert
+                except WatchError:
+                    self.conflicts += 1
+                    continue
+        raise RuntimeError(f"correlation state for {rkey} kept changing")
+
+
+def spread_tenants() -> Set[str]:
+    """Tenants whose events are spread over partitions (LOGFORGE_SPREAD_TENANTS: ids, or `*`)."""
+    import os
+
+    return {t.strip() for t in os.getenv("LOGFORGE_SPREAD_TENANTS", "").split(",") if t.strip()}
 
 
 def feed_alert(store: CorrelationStore, tenant_id: str, rules: Iterable[CorrelationRule],
@@ -414,6 +556,22 @@ def feed_alert(store: CorrelationStore, tenant_id: str, rules: Iterable[Correlat
                                      "technique": techniques[0] if techniques else None,
                                      "techniques": techniques})
     return store.process(tenant_id, readers, alert_event, names, ts)
+
+
+async def afeed_alert(store: CorrelationStore, tenant_id: str, rules: Iterable[CorrelationRule],
+                      event: Dict[str, Any], ts: datetime, rule_id: str, severity: str,
+                      techniques: Iterable[str]) -> List[CorrelationAlert]:
+    """`feed_alert` through the store's `aprocess` (shared state when configured)."""
+    readers = [r for r in rules if r.reads_alerts
+               and all(field_value(event, f) not in (None, "") for f in r.group_by)]
+    if not readers:
+        return []
+    techniques = list(techniques)
+    alert_event = dict(event, alert={"rule_id": rule_id, "severity": severity,
+                                     "technique": techniques[0] if techniques else None,
+                                     "techniques": techniques})
+    names = {ALERTS, f"{ALERTS}:{str(severity or 'medium').lower()}"}
+    return await store.aprocess(tenant_id, readers, alert_event, names, ts)
 
 
 def order_for_chaining(rules: List[CorrelationRule]) -> List[CorrelationRule]:
@@ -445,10 +603,23 @@ _store: Optional[CorrelationStore] = None
 
 
 def get_correlation_store() -> CorrelationStore:
-    """The process-wide store (group cap from CORRELATION_MAX_GROUPS)."""
+    """The process-wide store: in memory (group cap from CORRELATION_MAX_GROUPS), or in Redis when
+    CORRELATION_STATE=redis or some tenants are spread over partitions (LOGFORGE_SPREAD_TENANTS)."""
     global _store
     if _store is None:
         import os
 
-        _store = CorrelationStore(max_groups=int(os.getenv("CORRELATION_MAX_GROUPS", "100000")))
+        max_groups = int(os.getenv("CORRELATION_MAX_GROUPS", "100000"))
+        if os.getenv("CORRELATION_STATE", "memory").lower() == "redis" or spread_tenants():
+            async def client():
+                try:
+                    from events.management.cache.redis_manager import get_raw_client
+
+                    return await get_raw_client()
+                except Exception:  # noqa: BLE001
+                    return None
+
+            _store = SharedCorrelationStore(client, max_groups=max_groups)
+        else:
+            _store = CorrelationStore(max_groups=max_groups)
     return _store

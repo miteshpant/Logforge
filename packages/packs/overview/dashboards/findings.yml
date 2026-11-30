@@ -1,0 +1,18 @@
+name: Findings across sources
+description: Detection findings (OCSF class 2004) from GuardDuty and Security Hub, Defender for Endpoint and PAN-OS threat prevention, on one scale.
+panels:
+  - name: Findings
+    type: metric
+    query: '| where ocsf.class_uid = 2004 | stats count() as findings'
+  - name: High and critical
+    type: metric
+    query: '| where ocsf.class_uid = 2004 and ocsf.severity_id >= 4 | stats count() as findings'
+  - name: Findings by source
+    type: bar_chart
+    query: '| where ocsf.class_uid = 2004 | stats count() as findings by service | sort -findings'
+  - name: Severity over time
+    type: line_chart
+    query: '| where ocsf.class_uid = 2004 | timechart count() by ocsf.severity_id'
+  - name: Most frequent findings
+    type: table
+    query: '| where ocsf.class_uid = 2004 | stats count() as findings, max(ocsf.severity_id) as worst, dc(service) as sources by ocsf.finding_info.title | sort -worst, -findings | head 20'

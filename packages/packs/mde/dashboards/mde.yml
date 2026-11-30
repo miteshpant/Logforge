@@ -1,0 +1,21 @@
+name: Defender for Endpoint
+description: Devices, processes, connections, logons and alerts (mde pack)
+panels:
+  - name: Devices reporting
+    type: metric
+    query: '| where service = "mde" | stats dc(host) as devices'
+  - name: Alerts
+    type: metric
+    query: '| where service = "mde" and attrs.table = "AlertInfo" | stats count() as alerts'
+  - name: Failed logons
+    type: metric
+    query: '| where service = "mde" and attrs.table = "DeviceLogonEvents" and attrs.outcome = "FAILURE" | stats count() as failed'
+  - name: Records by table
+    type: bar_chart
+    query: '| where service = "mde" | stats count() as records by attrs.table | sort -records'
+  - name: Alerts by severity over time
+    type: line_chart
+    query: '| where service = "mde" and attrs.table = "AlertInfo" | timechart count() by attrs.severity_label'
+  - name: Programs making outbound connections
+    type: table
+    query: '| where service = "mde" and attrs.table = "DeviceNetworkEvents" | stats count() as connections, dc(attrs.dst_ip) as destinations by attrs.process_name | sort -connections | head 15'

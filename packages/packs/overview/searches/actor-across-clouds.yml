@@ -1,0 +1,3 @@
+name: Accounts active on several cloud and SaaS platforms
+description: Who called APIs on more than one platform, with how many operations and failures.
+query: '| where ocsf.class_uid = 6003 | stats count() as calls, dc(service) as platforms, sum(if(ocsf.status_id = 2, 1, 0)) as failed by ocsf.actor.user.name | where platforms >= 2 | sort -platforms, -calls'

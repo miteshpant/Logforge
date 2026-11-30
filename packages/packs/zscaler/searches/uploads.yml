@@ -1,0 +1,3 @@
+name: Zscaler uploads by user and destination
+description: Bytes sent per user and site, largest first.
+query: '| where service = "zscaler" and attrs.method in ["POST", "PUT"] | stats sum(attrs.request_bytes) as bytes_up, count() as requests by user_id, attrs.url_category, attrs.app | sort -bytes_up'

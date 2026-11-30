@@ -24,3 +24,35 @@ processors:
         attrs.ocsf.process.file.path = attrs.exe
         attrs.ocsf.actor.user.uid = user_id
     if: "attrs.audit_type == 'SYSCALL' and attrs.syscall == '59'"
+  # openat (257): a file opened (OCSF File System Activity, Open). The PATH
+  # record, not this one, names the file.
+  - script:
+      source: |
+        attrs.ocsf.class_uid = 1001
+        attrs.ocsf.class_name = 'File System Activity'
+        attrs.ocsf.category_uid = 1
+        attrs.ocsf.activity_id = 14
+        attrs.ocsf.process.name = attrs.comm
+        attrs.ocsf.process.file.path = attrs.exe
+        attrs.ocsf.actor.user.uid = attrs.audit.uid
+    if: "attrs.audit_type == 'SYSCALL' and attrs.syscall in ['2', '257']"
+  # USER_LOGIN: its details are in the quoted msg='...' part.
+  - regex:
+      field: msg
+      target: attrs._login
+      patterns: ['acct="(?P<acct>[^"]*)".*?addr=(?P<addr>\S+).*?res=(?P<res>\w+)']
+    if: "attrs.audit_type == 'USER_LOGIN'"
+    ignore_failure: true
+  - script:
+      source: |
+        attrs.ocsf.class_uid = 3002
+        attrs.ocsf.class_name = 'Authentication'
+        attrs.ocsf.category_uid = 3
+        attrs.ocsf.activity_id = 1
+        attrs.ocsf.user.name = attrs._login.acct
+        attrs.ocsf.src_endpoint.ip = attrs._login.addr if attrs._login.addr != '?' else None
+        attrs.ocsf.status = 'Success' if attrs._login.res == 'success' else 'Failure'
+        attrs.ocsf.status_id = 1 if attrs._login.res == 'success' else 2
+        user_id = attrs._login.acct
+        del attrs._login
+    if: "exists('attrs._login')"

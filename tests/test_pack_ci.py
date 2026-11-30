@@ -67,8 +67,41 @@ def test_no_shipped_pack_is_broken():
 def test_every_shipped_pack_passes(pack):
     r = pack_ci.check_pack(pack)
     assert r.ok, r.failures
+    if pack.kind == "overview":  # dashboards on the source packs' data (tests/test_pack_ci_live.py)
+        assert pack.dashboards and not pack.pipelines and not pack.samples
+        return
     assert pack.samples and pack.dashboards and pack.rules and pack.pipelines, "a pack needs all four"
     assert any(s.rules for s in pack.samples), "a sample should show a rule firing"
+
+
+@pytest.mark.parametrize("pack", CATALOGUE, ids=[p.id for p in CATALOGUE])
+def test_every_shipped_pack_lands_in_ocsf(pack):
+    """Enterprise plan 2.3 exit criterion: every pack's events land in an OCSF
+    class with at least 95% of the class's fields (config/schema/ocsf_classes.yml),
+    measured on the pack's sample data. Samples marked `ocsf: false` (plain
+    application lines) are left out."""
+    if pack.kind == "overview":
+        pytest.skip("an overview pack has no events of its own")
+    r = pack_ci.check_pack(pack)
+    c = pack_ci.ocsf_conformance(r, [s.file for s in pack.samples if not s.ocsf])
+    assert c["unclassified"] == [], f"events without an OCSF class: {c['unclassified']}"
+    assert c["fields_expected"] > 0
+    assert c["mapped_pct"] >= c["min_mapped_pct"], f"{c['mapped_pct']}% of fields mapped; missing {c['missing']}"
+
+
+def test_conformance_counts_missing_fields_and_classes():
+    class R:
+        pack = "t"
+        events = {"a.log": [
+            {"attrs": {"ocsf": {"class_uid": 4001}}, "src_ip": "10.0.0.1", "ts": "2026-11-19T10:00:00Z",
+             "attrs_dst": None},
+            {"attrs": {}, "ts": "2026-11-19T10:00:00Z"}],
+            "plain.log": [{"attrs": {}, "ts": "2026-11-19T10:00:00Z"}]}
+    c = pack_ci.ocsf_conformance(R(), exempt=["plain.log"])
+    assert c["classes"] == {"4001 Network Activity": 1} and c["unclassified"] == ["a.log:2 (class_uid not set)"]
+    assert c["fields_expected"] == 5 and c["fields_mapped"] == 2  # time and src_endpoint.ip
+    assert c["missing"] == {"4001 dst_endpoint.ip": 1, "4001 dst_endpoint.port": 1,
+                            "4001 connection_info.protocol_name": 1}
 
 
 def test_the_template_is_a_working_pack(tmp_path):

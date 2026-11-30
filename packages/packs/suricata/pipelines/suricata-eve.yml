@@ -1,0 +1,143 @@
+# Suricata EVE JSON (eve.json, one object per line): alert, dns, http, flow
+# and tls records. attrs.e is the parsed record. Other event types (fileinfo,
+# anomaly, stats, ...) keep their common fields and no OCSF class.
+name: suricata-eve
+description: Suricata EVE JSON alerts, DNS, HTTP, flow and TLS records
+routing: {services: [suricata, suricata_eve, eve]}
+processors:
+  - json: {field: msg, target: attrs.e}
+  - date: {field: attrs.e.timestamp, formats: [ISO8601, '%Y-%m-%dT%H:%M:%S.%f%z']}
+    ignore_failure: true
+  - script:
+      source: |
+        attrs.event_type = attrs.e.event_type
+        attrs.flow_id = str(attrs.e.flow_id) if attrs.e.flow_id else None
+        attrs.community_id = attrs.e.community_id
+        attrs.in_iface = attrs.e.in_iface
+        attrs.app_proto = attrs.e.app_proto
+        attrs.protocol = lower(attrs.e.proto) if attrs.e.proto else None
+        answer = attrs.event_type == 'dns' and attrs.e.dns.type == 'answer'
+        src_ip = attrs.e.dest_ip if answer else attrs.e.src_ip
+        attrs.src_port = attrs.e.dest_port if answer else attrs.e.src_port
+        attrs.dst_ip = attrs.e.src_ip if answer else attrs.e.dest_ip
+        attrs.dst_port = attrs.e.src_port if answer else attrs.e.dest_port
+        host = attrs.e.host or host
+        service = 'suricata'
+        attrs.ocsf.metadata.product.name = 'Suricata'
+        attrs.ocsf.metadata.uid = attrs.flow_id
+        attrs.ocsf.src_endpoint.ip = src_ip
+        attrs.ocsf.src_endpoint.port = attrs.src_port
+        attrs.ocsf.dst_endpoint.ip = attrs.dst_ip
+        attrs.ocsf.dst_endpoint.port = attrs.dst_port
+        attrs.ocsf.connection_info.protocol_name = attrs.protocol
+        del answer
+  - if: "exists('attrs.e.http')"
+    regex:
+      field: attrs.e.http.url
+      patterns: ['^(?:https?://[^/]+)?(?P<url_path>[^?#]*)']
+    ignore_failure: true
+  - if: "exists('attrs.e.http')"
+    script:
+      source: |
+        attrs.method = attrs.e.http.http_method
+        attrs.http_host = attrs.e.http.hostname
+        attrs.url = attrs.e.http.url
+        attrs.url_path = attrs.url_path or '/'
+        attrs.status_code = attrs.e.http.status
+        attrs.user_agent = attrs.e.http.http_user_agent
+        attrs.content_type = attrs.e.http.http_content_type
+        attrs.response_bytes = attrs.e.http.length
+  - if: "attrs.event_type == 'alert'"
+    script:
+      source: |
+        attrs.signature = attrs.e.alert.signature
+        attrs.signature_id = attrs.e.alert.signature_id
+        attrs.alert_category = attrs.e.alert.category
+        attrs.alert_severity = attrs.e.alert.severity
+        attrs.alert_action = attrs.e.alert.action
+        attrs.direction = attrs.e.direction
+        level = 'error' if attrs.alert_severity == 1 else ('warn' if attrs.alert_severity == 2 else 'info')
+        msg = 'alert ' + str(attrs.alert_action) + ' [' + str(attrs.e.alert.gid) + ':' + str(attrs.signature_id) + ':' + str(attrs.e.alert.rev) + '] ' + str(attrs.signature) + ' [' + str(attrs.alert_category) + '] ' + str(src_ip) + ':' + str(attrs.src_port) + ' -> ' + str(attrs.dst_ip) + ':' + str(attrs.dst_port) + '/' + str(attrs.protocol)
+        attrs.ocsf.class_uid = 2004
+        attrs.ocsf.class_name = 'Detection Finding'
+        attrs.ocsf.category_uid = 2
+        attrs.ocsf.activity_id = 1
+        attrs.ocsf.finding_info.uid = str(attrs.flow_id) + '-' + str(attrs.signature_id) + '-' + str(attrs.e.timestamp)
+        attrs.ocsf.finding_info.title = attrs.signature
+        attrs.ocsf.finding_info.types = [attrs.alert_category]
+        attrs.ocsf.severity_id = 4 if attrs.alert_severity == 1 else (3 if attrs.alert_severity == 2 else (2 if attrs.alert_severity == 3 else 1))
+        attrs.ocsf.disposition = 'Blocked' if attrs.alert_action == 'blocked' else 'Allowed'
+  - if: "attrs.event_type == 'dns'"
+    script:
+      source: |
+        attrs.dns_type = attrs.e.dns.type
+        attrs.query = attrs.e.dns.rrname
+        attrs.qtype = attrs.e.dns.rrtype
+        attrs.rcode = attrs.e.dns.rcode
+        attrs.answers = attrs.e.dns.grouped
+        msg = 'dns ' + str(attrs.dns_type) + ' ' + str(src_ip) + ' ' + str(attrs.qtype) + ' ' + str(attrs.query) + (' ' + attrs.rcode if attrs.rcode else '')
+        attrs.ocsf.class_uid = 4003
+        attrs.ocsf.class_name = 'DNS Activity'
+        attrs.ocsf.category_uid = 4
+        attrs.ocsf.activity_id = 2 if attrs.dns_type == 'answer' else 1
+        attrs.ocsf.query.hostname = attrs.query
+        attrs.ocsf.query.type = attrs.qtype
+        attrs.ocsf.query.uid = attrs.e.dns.id
+        attrs.ocsf.rcode = attrs.rcode
+  - if: "attrs.event_type == 'http'"
+    script:
+      source: |
+        msg = 'http ' + str(src_ip) + ' ' + str(attrs.method) + ' ' + str(attrs.http_host) + str(attrs.url) + ' ' + str(attrs.status_code)
+        attrs.ocsf.class_uid = 4002
+        attrs.ocsf.class_name = 'HTTP Activity'
+        attrs.ocsf.category_uid = 4
+        attrs.ocsf.activity_id = 3 if attrs.method == 'GET' else (6 if attrs.method == 'POST' else (7 if attrs.method == 'PUT' else 99))
+        attrs.ocsf.http_request.http_method = attrs.method
+        attrs.ocsf.http_request.url.hostname = attrs.http_host
+        attrs.ocsf.http_request.url.path = attrs.url_path
+        attrs.ocsf.http_request.url.url_string = str(attrs.http_host) + str(attrs.url)
+        attrs.ocsf.http_request.user_agent = attrs.user_agent
+        attrs.ocsf.http_response.code = attrs.status_code
+  - if: "attrs.event_type == 'flow'"
+    script:
+      source: |
+        attrs.bytes_out = attrs.e.flow.bytes_toserver
+        attrs.bytes_in = attrs.e.flow.bytes_toclient
+        attrs.bytes = (attrs.bytes_out or 0) + (attrs.bytes_in or 0)
+        attrs.packets_out = attrs.e.flow.pkts_toserver
+        attrs.packets_in = attrs.e.flow.pkts_toclient
+        attrs.flow_state = attrs.e.flow.state
+        attrs.flow_reason = attrs.e.flow.reason
+        attrs.alerted = attrs.e.flow.alerted
+        attrs.duration = attrs.e.flow.age
+        msg = 'flow ' + str(src_ip) + ':' + str(attrs.src_port) + ' -> ' + str(attrs.dst_ip) + ':' + str(attrs.dst_port) + '/' + str(attrs.protocol) + ' ' + str(attrs.app_proto) + ' ' + str(attrs.flow_state) + ' ' + str(attrs.bytes) + ' bytes'
+        attrs.ocsf.class_uid = 4001
+        attrs.ocsf.class_name = 'Network Activity'
+        attrs.ocsf.category_uid = 4
+        attrs.ocsf.activity_id = 2 if attrs.flow_state == 'closed' else 6
+        attrs.ocsf.traffic.bytes_out = attrs.bytes_out
+        attrs.ocsf.traffic.bytes_in = attrs.bytes_in
+        attrs.ocsf.traffic.bytes = attrs.bytes
+        attrs.ocsf.traffic.packets = (attrs.packets_out or 0) + (attrs.packets_in or 0)
+  - if: "attrs.event_type == 'tls'"
+    script:
+      source: |
+        attrs.server_name = attrs.e.tls.sni
+        attrs.tls_version = attrs.e.tls.version
+        attrs.tls_subject = attrs.e.tls.subject
+        attrs.tls_issuer = attrs.e.tls.issuerdn
+        attrs.tls_self_signed = attrs.tls_subject == attrs.tls_issuer if attrs.tls_subject else None
+        attrs.ja3 = attrs.e.tls.ja3.hash
+        attrs.ja3s = attrs.e.tls.ja3s.hash
+        msg = 'tls ' + str(src_ip) + ':' + str(attrs.src_port) + ' -> ' + str(attrs.dst_ip) + ':' + str(attrs.dst_port) + ' ' + str(attrs.tls_version) + ' ' + str(attrs.server_name) + ' subject ' + str(attrs.tls_subject) + ' issuer ' + str(attrs.tls_issuer)
+        attrs.ocsf.class_uid = 4001
+        attrs.ocsf.class_name = 'Network Activity'
+        attrs.ocsf.category_uid = 4
+        attrs.ocsf.activity_id = 6
+        attrs.ocsf.tls.version = attrs.tls_version
+        attrs.ocsf.tls.sni = attrs.server_name
+        attrs.ocsf.tls.certificate.subject = attrs.tls_subject
+        attrs.ocsf.tls.certificate.issuer = attrs.tls_issuer
+        attrs.ocsf.tls.ja3_hash.value = attrs.ja3
+  - remove: {field: attrs.e, ignore_missing: true}
+  - compact: {field: attrs}

@@ -61,6 +61,22 @@ def test_queries_see_only_the_scope(client, tenant):
     assert services(client, tenant)["billing"] == 1  # outside the scope again
 
 
+def test_the_field_index_follows_the_scope(client, tenant):
+    """field_index_mt (migration 047) is filled from the same logs, per service."""
+    from data_scope import DataScope, scoped
+
+    if not client.query("EXISTS TABLE field_index_mt").result_rows[0][0]:
+        pytest.skip("migration 047 not applied")
+
+    def indexed():
+        return {r[0] for r in client.query("SELECT DISTINCT service FROM field_index_mt WHERE customer_id = {t:String}",
+                                          parameters={"t": tenant}).result_rows}
+
+    assert indexed() == {"auth", "payments-api", "payments-worker", "billing"}
+    with scoped(DataScope(services=("payments-*",))):
+        assert indexed() == {"payments-api", "payments-worker"}
+
+
 def test_traces_metrics_events_and_alerts_follow_the_scope(client, tenant):
     from data_scope import DataScope, scoped
 

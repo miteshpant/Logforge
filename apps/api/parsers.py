@@ -263,9 +263,11 @@ class SyslogParser(BaseParser):
         )
         
         # RFC 5424 pattern  
+        # The header up to MSGID; STRUCTURED-DATA and MSG are split by
+        # split_structured_data (an SD value may hold spaces and "]").
         self.rfc5424_pattern = re.compile(
             r'<(?P<priority>\d+)>(?P<version>\d+) (?P<timestamp>\S+) (?P<hostname>\S+) '
-            r'(?P<program>\S+) (?P<procid>\S+) (?P<msgid>\S+) (?P<structured_data>.*?) (?P<message>.*)'
+            r'(?P<program>\S+) (?P<procid>\S+) (?P<msgid>\S+) ?(?P<rest>.*)', re.DOTALL
         )
         
         # Simple pattern for messages without full syslog header
@@ -330,6 +332,9 @@ class SyslogParser(BaseParser):
     
     def _parse_rfc5424(self, fields: Dict[str, str]) -> LogEntry:
         """Parse RFC 5424 syslog message"""
+        if 'rest' in fields:
+            sd_text, sd, message = split_structured_data(fields.pop('rest') or '')
+            fields = {**fields, 'structured_data': sd_text, 'message': message, '_sd': sd}
         priority = int(fields.get('priority', 16))
         facility, severity = self._parse_priority(priority)
         
@@ -348,6 +353,7 @@ class SyslogParser(BaseParser):
             'procid': fields.get('procid', ''),
             'msgid': fields.get('msgid', ''),
             'structured_data': fields.get('structured_data', ''),
+            'sd': fields.get('_sd') or None,
         }
         
         # Remove null values
@@ -956,3 +962,43 @@ def _use_builtin_pipelines() -> None:
 
 
 _use_builtin_pipelines()
+
+
+def split_structured_data(rest: str):
+    """RFC 5424: split "STRUCTURED-DATA [SP MSG]" into (the SD text, the SD as
+    {id: {param: value}}, the message). SD is "-" or [id param="value" ...]
+    elements, whose values escape \\", \\] and \\\\. A UTF-8 BOM before
+    the message is dropped."""
+    def msg(text: str) -> str:
+        text = text[1:] if text.startswith(" ") else text
+        return text[1:] if text.startswith("\ufeff") else text
+
+    if rest.startswith("-"):
+        return "-", {}, msg(rest[1:])
+    sd: Dict[str, Dict[str, str]] = {}
+    i, n = 0, len(rest)
+    while i < n and rest[i] == "[":
+        j = i + 1
+        while j < n and rest[j] not in " ]":
+            j += 1
+        sd_id, params = rest[i + 1:j], {}
+        while j < n and rest[j] == " ":
+            j += 1
+            k = rest.find("=", j)
+            if k < 0 or k + 1 >= n or rest[k + 1] != '"':
+                return rest, {}, rest  # malformed: keep the whole text as the message
+            name, value, j = rest[j:k], [], k + 2
+            while j < n and rest[j] != '"':
+                if rest[j] == "\\" and j + 1 < n and rest[j + 1] in '"]\\':
+                    j += 1
+                value.append(rest[j])
+                j += 1
+            params[name] = "".join(value)
+            j += 1  # the closing quote
+        if j >= n or rest[j] != "]":
+            return rest, {}, rest
+        sd[sd_id] = params
+        i = j + 1
+    if not sd:
+        return "", {}, msg(rest)
+    return rest[:i], sd, msg(rest[i:])

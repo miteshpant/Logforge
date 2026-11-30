@@ -1,0 +1,3 @@
+name: Duo administrator changes
+description: Administrator actions in the Duo Admin Panel (users, administrators, bypass codes), newest first.
+query: '| where service = "duo" and attrs.log_type = "administrator" | fields ts, user_id, attrs.action, attrs.object, attrs.admin_role, attrs.user_status, src_ip | sort -ts | head 200'

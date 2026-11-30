@@ -1,0 +1,32 @@
+id: azure
+name: Azure Activity Log
+version: 1.1.0
+description: >
+  The Azure Activity Log (control-plane operations on subscriptions,
+  resource groups and resources), exported by Azure Monitor to an Event Hub
+  and read through its Kafka endpoint, mapped to OCSF API Activity with flat
+  fields: operation, provider, outcome, result, subscription,
+  resource_group, resource_name, resource_id, role. Rules for role
+  assignments, deleted diagnostic settings, network security group rules
+  open to any source, VM Run Command and Key Vault access policy changes.
+sources:
+  - name: >-
+      Activity Log diagnostic setting to an Event Hub, read by the Kafka
+      receiver (LOGFORGE_KAFKA_SERVICE=azure_activity; it splits each
+      {"records": [...]} message into one event per record)
+    service: azure_activity
+samples:
+  - file: samples/activity.jsonl
+    service: azure_activity
+    pipeline: azure-activity
+    expect:
+      - contains: roleassignments/write
+        fields: {attrs.operation: microsoft.authorization/roleassignments/write, attrs.outcome: SUCCESS,
+                 user_id: admin@acme.example, src_ip: 203.0.113.5, attrs.ocsf.class_uid: 6003,
+                 attrs.subscription: 00000000-1111-2222-3333-444455556666}
+      - contains: securityrules/write
+        fields: {attrs.open_to_internet: "yes", attrs.resource_group: prod-rg, attrs.resource_name: allow-rdp}
+      - contains: virtualmachines/write FAILURE
+        fields: {attrs.outcome: FAILURE, level: warn, attrs.ocsf.status_id: 2}
+    rules: [azure-role-assignment-created, azure-diagnostic-settings-deleted, azure-nsg-rule-open-to-internet,
+            azure-vm-run-command, azure-key-vault-access-policy-changed]

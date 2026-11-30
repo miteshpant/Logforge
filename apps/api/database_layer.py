@@ -140,7 +140,7 @@ class DatabaseLayer:
         'CaseDAO': ['cases_mt', 'case_events_mt'],  # Cases and their append-only timeline
         'ThreatIntelDAO': ['threat_feeds_mt', 'threat_indicators_mt', 'logs_raw_mt'],  # Feeds, IOCs, retro-hunts
         'PipelineDAO': ['ingest_pipelines_mt', 'pipeline_dlq_mt'],  # Ingest pipelines and their dead letters
-        'FieldCatalogue': ['logs_raw_mt'],  # Field catalogue and top values (read only)
+        'FieldCatalogue': ['logs_raw_mt', 'field_index_mt'],  # Field catalogue, its persistent index, top values (read only)
         'EntityService': ['entities_mt', 'entity_edges_mt', 'logs_raw_mt'],  # Entities and baselines (read only)
         'EntityRiskService': ['security_events_mt'],  # Alerts per entity for risk scoring (read only)
         'LookupDAO': ['lookup_tables_mt', 'lookup_rows_mt'],  # LogforgeQL lookup tables and managed lists

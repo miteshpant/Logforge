@@ -424,14 +424,15 @@ class UserService:
     # SESSION MANAGEMENT METHODS
     # =================================================================
     
-    async def create_session(self, user: User, ip_address: str, user_agent: str, tenant_id: str, user_role: str = "user") -> Dict[str, Any]:
+    async def create_session(self, user: User, ip_address: str, user_agent: str, tenant_id: str, user_role: str = "user",
+                             extra_claims: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Create new user session"""
         try:
             from authn_authz_middleware import generate_jwt_token
             from models import UserSession, SessionStatus
             
             # Generate JWT token with tenant information and user role
-            session_data = generate_jwt_token(user.id, tenant_id, user_role)
+            session_data = generate_jwt_token(user.id, tenant_id, user_role, extra_claims=extra_claims)
             
             # Create session object
             session = UserSession(

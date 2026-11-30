@@ -105,6 +105,21 @@ async function main() {
   await page.waitForTimeout(1500)
   await shot(page, 'query-results')
 
+  // A query in flight with its Cancel button (enterprise plan 1.2). The demo
+  // data answers in milliseconds, so the request is held until the shot.
+  let releaseQuery = () => {}
+  await page.route('**/v1/query/logql', async route => {
+    await new Promise(resolve => { releaseQuery = resolve })
+    await route.continue()
+  })
+  await page.getByPlaceholder(/LogforgeQL/).fill('| where level = "error" | stats count() as errors, dc(host) as hosts by service | sort -errors')
+  await page.getByTestId('logs-refresh').click()
+  await page.getByTestId('logql-cancel').waitFor()
+  await page.waitForTimeout(500)
+  await shot(page, 'query-cancel')
+  releaseQuery()
+  await page.unroute('**/v1/query/logql')
+
   // A dashboard built from queries, with variables (seeded by seed_demo_telemetry.py).
   await page.goto(`${UI}/dashboards`, { waitUntil: 'load' })
   await page.getByText('Service health').first().click()

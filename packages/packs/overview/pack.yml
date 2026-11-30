@@ -1,0 +1,14 @@
+id: overview
+name: Security overview across sources
+version: 1.1.0
+description: >
+  Dashboards and searches across every source, on the OCSF schema fields
+  (ocsf.*) that each pack's pipeline maps, so one panel covers Linux,
+  Windows, Okta, Entra ID, Microsoft 365, Google Workspace, AWS, Google
+  Cloud, GitHub and Kubernetes alike: sign-ins and failures, cloud and SaaS
+  API activity, account and group changes, processes and network
+  connections, and detection findings from GuardDuty, Security Hub, Defender
+  for Endpoint and PAN-OS. It has no pipelines of its own; install it with the source
+  packs whose data it shows.
+kind: overview
+sources: []

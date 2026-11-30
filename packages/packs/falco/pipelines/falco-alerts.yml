@@ -1,0 +1,54 @@
+# Falco alerts (json_output: true). output_fields keys contain dots ("proc.name"), which no field path
+# reaches, so those are read from the raw line by regex; attrs.f is the parsed alert.
+name: falco-alerts
+description: Falco JSON alerts
+routing: {services: [falco, falcosidekick]}
+processors:
+  - regex: {field: msg, pattern: '"proc\.name": ?"(?P<proc_name>(?:[^"\\]|\\.)*)"'}
+    ignore_failure: true
+  - regex: {field: msg, pattern: '"proc\.cmdline": ?"(?P<cmdline>(?:[^"\\]|\\.)*)"'}
+    ignore_failure: true
+  - regex: {field: msg, pattern: '"proc\.pname": ?"(?P<parent_name>(?:[^"\\]|\\.)*)"'}
+    ignore_failure: true
+  - regex: {field: msg, pattern: '"fd\.name": ?"(?P<file_path>(?:[^"\\]|\\.)*)"'}
+    ignore_failure: true
+  - regex: {field: msg, pattern: '"container\.id": ?"(?P<container_id>(?:[^"\\]|\\.)*)"'}
+    ignore_failure: true
+  - regex: {field: msg, pattern: '"container\.name": ?"(?P<container_name>(?:[^"\\]|\\.)*)"'}
+    ignore_failure: true
+  - regex: {field: msg, pattern: '"container\.image\.repository": ?"(?P<container_image>(?:[^"\\]|\\.)*)"'}
+    ignore_failure: true
+  - regex: {field: msg, pattern: '"k8s\.ns\.name": ?"(?P<k8s_namespace>(?:[^"\\]|\\.)*)"'}
+    ignore_failure: true
+  - regex: {field: msg, pattern: '"k8s\.pod\.name": ?"(?P<k8s_pod>(?:[^"\\]|\\.)*)"'}
+    ignore_failure: true
+  - regex: {field: msg, pattern: '"user\.name": ?"(?P<user_name>(?:[^"\\]|\\.)*)"'}
+    ignore_failure: true
+  - json: {field: msg, target: attrs.f}
+  - date: {field: attrs.f.time, formats: [ISO8601]}
+    ignore_failure: true
+  - script:
+      source: |
+        attrs.falco_rule = attrs.f.rule
+        attrs.priority = attrs.f.priority
+        attrs.source = attrs.f.source
+        attrs.tags = attrs.f.tags
+        host = attrs.f.hostname
+        user_id = attrs.user_name
+        level = 'critical' if attrs.priority in ['Emergency', 'Alert', 'Critical'] else ('error' if attrs.priority == 'Error' else ('warn' if attrs.priority == 'Warning' else 'info'))
+        msg = str(attrs.priority) + ' ' + str(attrs.falco_rule) + ' on ' + str(host) + (' in ' + str(attrs.k8s_namespace) + '/' + str(attrs.k8s_pod) if attrs.k8s_pod else '') + ': ' + str(attrs.cmdline)
+  - script:
+      source: |
+        attrs.ocsf.class_uid = 2004
+        attrs.ocsf.class_name = 'Detection Finding'
+        attrs.ocsf.finding_info.uid = str(attrs.f.uuid) if exists('attrs.f.uuid') else str(attrs.falco_rule) + '@' + str(attrs.f.time)
+        attrs.ocsf.finding_info.title = attrs.falco_rule
+        attrs.ocsf.severity_id = 5 if level == 'critical' else (4 if level == 'error' else (3 if level == 'warn' else 2))
+        attrs.ocsf.metadata.product.name = 'Falco'
+        attrs.ocsf.device.hostname = host
+        attrs.ocsf.process.name = attrs.proc_name
+        attrs.ocsf.process.cmd_line = attrs.cmdline
+        attrs.ocsf.actor.user.name = user_id
+        service = 'falco'
+  - remove: {field: [attrs.f, attrs.user_name]}
+  - compact: {field: attrs}

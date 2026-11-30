@@ -4,7 +4,7 @@ FastAPI router for authentication operations: login, logout, setup, password man
 """
 
 from fastapi import APIRouter, HTTPException, Request, Depends
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 import asyncio
 
@@ -432,13 +432,20 @@ async def refresh_session(
         ip_address = request.client.host if request.client else "unknown"
         user_agent = request.headers.get("user-agent", "unknown")
 
+        # The original sign-in's time and method carry over (tenant session policies, access/policy.py).
+        auth_time = token_row.get("auth_time")
+        amr = str(token_row.get("amr") or "")
+        claims = {"amr": amr} if amr else {}
+        if auth_time:
+            claims["auth_time"] = (auth_time if getattr(auth_time, "tzinfo", None)
+                                   else auth_time.replace(tzinfo=timezone.utc)).timestamp()
         session_data = await get_user_service().create_session(
-            user, ip_address, user_agent, primary_tenant_id, user_roles[0].role
+            user, ip_address, user_agent, primary_tenant_id, user_roles[0].role, extra_claims=claims or None
         )
 
         # Rotation: issue the replacement refresh token
         refresh_data = await get_refresh_token_service().issue(
-            user.id, primary_tenant_id, ip_address, user_agent
+            user.id, primary_tenant_id, ip_address, user_agent, auth_time=auth_time, amr=amr
         )
 
         logger.info("Session refreshed via refresh token", user_id=user.id)
@@ -797,10 +804,13 @@ async def invite_user(
         
         import account_emails
 
+        from msp.branding import resolve as tenant_branding  # Phase 7: the provider's name, domain and sender
+
+        branding = await asyncio.to_thread(tenant_branding, tenant_id)
         await account_emails.send(account_emails.invite_message(
             invitation_request.email, invitation_data["invitation_token"], tenant_id,
             str(getattr(invitation_request.role, "value", invitation_request.role)),
-            current_user.name or current_user.email))
+            current_user.name or current_user.email, branding=branding))
         
         logger.info("User invitation created",
                    invited_email=invitation_request.email,

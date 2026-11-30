@@ -1,0 +1,21 @@
+name: Zscaler web traffic
+description: ZIA web transactions from an NSS feed (zscaler pack)
+panels:
+  - name: Transactions
+    type: metric
+    query: '| where service = "zscaler" | stats count() as transactions'
+  - name: Blocked
+    type: metric
+    query: '| where service = "zscaler" and attrs.action = "Blocked" | stats count() as blocked'
+  - name: Threats
+    type: metric
+    query: '| where service = "zscaler" and isnotnull(attrs.threat_name) | stats count() as threats'
+  - name: Top URL categories
+    type: bar_chart
+    query: '| where service = "zscaler" | stats count() as transactions by attrs.url_category | sort -transactions | head 10'
+  - name: Allowed and blocked over time
+    type: line_chart
+    query: '| where service = "zscaler" | timechart count() by attrs.action'
+  - name: Departments by blocks
+    type: table
+    query: '| where service = "zscaler" | stats count() as transactions, sum(if(attrs.action = "Blocked", 1, 0)) as blocked by attrs.department | sort -blocked'

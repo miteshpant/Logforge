@@ -53,6 +53,22 @@ def build_runner(client=None, http=None) -> Runner:
     client = client or _client()
 
     async def action(integration, inputs, ctx):
+        from integrations import response
+
+        if integration["kind"] in response.PROVIDERS:  # containment: guardrails, audit, undo (docs/response.md)
+            approvals = [s["decision"] for s in (ctx.get("steps") or {}).values() if s.get("decision")]
+            entry = await response.execute(
+                response.ResponseStore(client), (ctx.get("tenant") or {}).get("id", ""), integration,
+                str(inputs.get("operation") or inputs.get("action") or ""), str(inputs.get("target") or ""),
+                reason=str(inputs.get("reason") or f"playbook {(ctx.get('run') or {}).get('playbook', '')}"),
+                params=inputs.get("params") or {}, dry_run=bool(inputs.get("dry_run")),
+                requested_by=f"playbook:{(ctx.get('run') or {}).get('playbook', '')}",
+                approved_by=approvals[-1].get("by", "") if approvals else "",
+                run_id=(ctx.get("run") or {}).get("id", ""), http=http)
+            ok = entry["status"] in ("done", "dry_run")
+            return actions.ActionResult(ok, output={"action_id": entry["id"], "status": entry["status"],
+                                                    "reversible": entry["reversible"], **(entry.get("output") or {})},
+                                        error=entry.get("error", ""))
         return await actions.run(integration["kind"], integration["config"], integration.get("secrets") or {},
                                  inputs, ctx, http=http, render=False)
 
@@ -81,6 +97,26 @@ def build_runner(client=None, http=None) -> Runner:
 
     return Runner(action=action, enrich=enrich, search=search, link_ticket=link,
                   integrations=lambda tenant: integrations_by_name(client, tenant))
+
+
+async def notify_waiting(client, run, http=None) -> None:
+    """Post a waiting approval to its Slack/Teams integrations (playbooks.chat); never fails the run."""
+    step = run.waiting_step()
+    if step is None or not step.get("notify") or step.get("notified"):
+        return
+    from . import chat
+
+    try:
+        integrations = await asyncio.to_thread(integrations_by_name, client, run.tenant_id)
+        if http is not None:
+            await chat.notify(run, integrations, http)
+        else:
+            import httpx
+
+            async with httpx.AsyncClient(follow_redirects=False) as own:
+                await chat.notify(run, integrations, own)
+    except Exception as e:  # the step stays approvable in Logforge
+        logger.warning(f"Could not post the approval request of run {run.id}: {e}")
 
 
 def run_id(playbook_id: str, trigger_ref: str) -> str:
@@ -164,6 +200,7 @@ async def dispatch(client=None, now: Optional[datetime] = None, runner: Optional
                 try:
                     run = await runner.start(tenant, pb, trigger, ctx, playbook_id=p["id"], trigger_ref=ref)
                     run.id = run_id(p["id"], ref)
+                    await notify_waiting(client, run)
                     await asyncio.to_thread(store.save_run, run)
                     report["started"] += 1
                 except Exception as e:

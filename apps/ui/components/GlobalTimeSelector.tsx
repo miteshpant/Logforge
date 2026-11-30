@@ -535,6 +535,7 @@ const GlobalTimeSelector: React.FC<GlobalTimeSelectorProps> = ({
             disabled={isRefreshing}
             className="h-auto p-2.5 bg-slate-700/50 hover:bg-slate-700/80 border border-white/10 hover:border-white/20 rounded-lg transition-all duration-200"
             title="Refresh now"
+            aria-label="Refresh now"
           >
             <RefreshCw className={`w-4 h-4 text-slate-400 ${isRefreshing ? 'animate-spin' : ''}`} />
           </Button>

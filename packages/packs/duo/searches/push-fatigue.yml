@@ -1,0 +1,14 @@
+name: Duo push fatigue (denied pushes per user)
+description: >
+  Alert template. Four or more denied or unanswered Duo pushes for one user
+  in 15 minutes, with the addresses they came from. Four is above what a
+  user with a flat phone battery produces; raise it if help-desk retries
+  trip it. Enable it and add a channel.
+query: '| where service = "duo" and attrs.factor = "duo_push" and attrs.result = "denied" | stats count() as denied, dc(src_ip) as sources, values(src_ip) as addresses by user_id | where denied >= 4'
+every: 5m
+window: 15m
+enabled: false
+alert:
+  condition: {kind: rows, op: gt, value: 0}
+  severity: medium
+  throttle_minutes: 60

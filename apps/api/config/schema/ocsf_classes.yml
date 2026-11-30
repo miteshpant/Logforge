@@ -1,0 +1,65 @@
+# The OCSF classes Logforge's packs map events to, and for each the fields
+# an event of that class should carry (enterprise plan 2.3). Pack CI
+# (pack_ci.ocsf_conformance) checks every pack's sample events against
+# this: each must have a class, and the pack's events together must have
+# at least `min_mapped_pct` of their class's fields. Paths resolve like
+# `ocsf.<path>` in a query: an explicit attrs.ocsf.<path> from the source's
+# pipeline, else the generic mapping (ocsf_mapping.yml).
+min_mapped_pct: 95
+
+# A field goes on a class's list only when the sources that send that class
+# can carry it: auditd's SYSCALL record, for instance, has neither the
+# command line nor the file path (those come in separate EXECVE and PATH
+# records), so neither is required of Process or File System Activity.
+classes:
+  1001:
+    name: File System Activity
+    fields: [time, actor.user.name, process.name, device.hostname]
+  1002:
+    name: Kernel Extension Activity
+    fields: [time, device.hostname, driver.file.name]
+  1006:
+    name: Scheduled Job Activity
+    fields: [time, device.hostname, job.cmd_line]
+  1007:
+    name: Process Activity
+    fields: [time, actor.user.name, process.name, device.hostname]
+  1008:
+    name: Event Log Activity
+    fields: [time, actor.user.name, device.hostname]
+  2004:
+    name: Detection Finding
+    fields: [time, finding_info.uid, finding_info.title, severity_id]
+  3001:
+    name: Account Change
+    fields: [time, actor.user.name, user.name, status, activity_name]
+  3002:
+    name: Authentication
+    fields: [time, user.name, status, status_id, activity_id, src_endpoint.ip]  # the schema rules match on activity_id and status_id
+  3004:
+    name: Entity Management
+    fields: [time, actor.user.name, entity.name, entity.type, activity_name]  # IdP settings and policies (PingOne): no client address
+  3006:
+    name: Group Management
+    fields: [time, actor.user.name, user.name, activity_name]
+  4001:
+    name: Network Activity
+    fields: [time, src_endpoint.ip, dst_endpoint.ip, dst_endpoint.port, connection_info.protocol_name]
+  4002:
+    name: HTTP Activity
+    fields: [time, src_endpoint.ip, http_request.http_method, http_request.url.path, http_response.code]
+  4003:
+    name: DNS Activity
+    fields: [time, src_endpoint.ip, dst_endpoint.ip, query.hostname, query.type]  # rcode only on answers (a Suricata query record has none)
+  4009:
+    name: Email Activity
+    fields: [time, email.from, email.to, email.subject, email.message_uid, src_endpoint.ip]  # src_endpoint: the sending server
+  4012:
+    name: Email URL Activity
+    fields: [time, email_uid, url.url_string, disposition]  # a click on a rewritten link (Proofpoint TAP)
+  6003:
+    name: API Activity
+    fields: [time, actor.user.name, api.operation, src_endpoint.ip, status]
+  6006:
+    name: File Hosting Activity
+    fields: [time, actor.user.name, file.name, src_endpoint.ip, activity_name]  # files in SaaS apps (Slack)

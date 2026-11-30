@@ -1,10 +1,10 @@
 # Logforge
 
-[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
+[![License](https://img.shields.io/badge/License-BSL_1.1-blue.svg)](./LICENSING.md)
 [![CI](https://github.com/miteshpant/logforge/actions/workflows/ci.yml/badge.svg)](https://github.com/miteshpant/logforge/actions/workflows/ci.yml)
 [![API docs](https://img.shields.io/badge/API-OpenAPI%203.1-6BA539.svg)](./docs/api/openapi.yaml)
 
-**Logforge is an open-source, multi-tenant observability and SIEM platform.**
+**Logforge is a source-available, multi-tenant observability and SIEM platform, free in production up to 50 GB/day.**
 It ingests logs, metrics and traces, stores them in ClickHouse, lets you query
 them with a pipe-style query language, raises alerts, and runs Sigma detection
 rules (with MITRE ATT&CK tags) over incoming logs to produce security events.
@@ -14,7 +14,8 @@ rules (with MITRE ATT&CK tags) over incoming logs to produce security events.
 > detection rules, cases, threat intel, SSO/SCIM and the AI features (each with
 > a rule-based fallback) are live, tested in CI and benchmarked. What isn't done
 > yet is listed plainly in [Feature status](#feature-status) and
-> [docs/ROADMAP.md](./docs/ROADMAP.md).
+> [docs/ROADMAP.md](./docs/ROADMAP.md); where it's headed, in the
+> [enterprise plan](./docs/ENTERPRISE_PLAN.md).
 
 ## At a glance
 
@@ -23,14 +24,15 @@ Measured on one 4-vCPU VM running the whole compose stack, unless noted. Each ro
 | | |
 | --- | --- |
 | **Rule backtest** | 7 days / **100 M events in 5–27 s** per rule; a single-event rule 5 s, chained correlation 27 s ([backtest](./docs/benchmarks/backtest.md)) |
-| **Analyst questions at 100 M rows** | 30 published questions, each one LogforgeQL query and checked against Python in CI; counts by service, level and status **p95 133–323 ms** from hourly rollups; questions that read event JSON over all 100 M take 6–16 s ([results](./docs/benchmarks/README.md#analyst-questions-at-100-m-rows-2026-11-19)) |
+| **Analyst questions at 100 M rows** | 30 published questions, each one LogforgeQL query and checked against Python in CI; counts by service, level and status **p95 133–323 ms** from hourly rollups; the most-queried event attributes are stored as columns, so the questions that read them once take **0.9–3.6 s** at 100 M (were 2.2–16 s); 5 of 30 still over 5 s ([results](./docs/benchmarks/README.md#promoted-attributes-at-100-m-rows-2026-11-28)) |
 | **Queries at 10 M rows** | five common queries, **p95 117–311 ms** ([baseline](./docs/benchmarks/README.md#baseline-2026-11-17-single-node)) |
 | **Fault tolerance** | ClickHouse replica and API replica each killed under load: **0 of 4,780 acknowledged events lost** (60 duplicate rows from retried batches) ([chaos run](./docs/benchmarks/2026-11-20-chaos.json)) |
+| **Ingest, API + workers** | one tenant, everything on one 4-vCPU host: **591 events/s through storage and ~300 Sigma rules**, detection caught up 5 s after the last event was stored, 0 lost, 0 failed requests (was 188/s; one process accepted 284/s and failed requests) ([runs](./docs/benchmarks/README.md#worker-fixes-2026-11-28)) |
 | **Ingest, 2 API replicas** | **731 events/s accepted, 686/s stored**, 47,000 events, 0 failed requests ([run](./docs/benchmarks/2026-11-20-ingest-ha.json)) |
 | **Log pattern clustering** | **1 M lines to templates in 8.5 s** (target 30 s) ([run](./docs/benchmarks/2026-11-20-patterns.json)) |
 | **AI with no model** | investigation copilot finds the root cause in **90%** of 20 seeded scenarios with **0 fabricated evidence**; drafted detections pass the fixture gate **90%** of the time ([evaluations](./docs/ai.md)) |
-| **API surface** | **406 paths / 486 operations**, OpenAPI 3.1 generated from code and checked in CI ([spec](./docs/api/openapi.yaml)) |
-| **Detection content** | ~300 Sigma rules (vendored SigmaHQ plus Logforge's own), each loaded only if its fixtures pass; correlation rules across batches ([rules](./packages/rules/)) |
+| **API surface** | **427 paths / 515 operations**, OpenAPI 3.1 generated from code and checked in CI ([spec](./docs/api/openapi.yaml)) |
+| **Detection content** | ~2,060 Sigma rules: 1,708 SigmaHQ rules in the source packs, each proven end to end on the pack's parsed data and backtested on every pack's samples ([how](./docs/sigmahq.md)), plus the default library and Logforge's own; correlation rules across batches ([rules](./packages/rules/)) |
 
 ## Architecture
 
@@ -107,7 +109,9 @@ For a full assessment (architecture, security posture, code quality and prioriti
 | **Ingest and cost** (per source and level; storage per tier; the monthly cost of the retention at this rate; noise a pipeline could drop)<br>![Ingest and cost](./docs/images/storage-costs.png) | **Playbooks** (alert and case triggers; enrich, notify, ticket, search; containment waits for a person to approve)<br>![Playbooks](./docs/images/playbooks.png) |
 | **Integrations** (Slack, Teams, PagerDuty, Opsgenie, email, Jira, GitHub, webhooks, containment through your automation; secrets write-only)<br>![Integrations](./docs/images/integrations.png) | **Reports** (alerts, case response and SLAs, coverage, retention, automation; PDF, CSV, ATT&CK Navigator layer, emailed on a schedule)<br>![Reports](./docs/images/reports.png) |
 | **Roles & access** (custom roles add permissions and can limit which services' logs their holders see, enforced by ClickHouse on every query)<br>![Roles and access](./docs/images/roles.png) | **Single sign-on and SCIM** (OIDC per tenant with groups mapped to roles; SCIM 2.0 provisioning)<br>![SSO and SCIM](./docs/images/sso.png) |
-| **Self-monitoring** (Prometheus and Grafana for Logforge's own API and ingest: rates, errors, latency, queue, log loss)<br>![Self-monitoring](./docs/images/self-monitoring.png) | |
+| **Self-monitoring** (Prometheus and Grafana for Logforge's own API and ingest: rates, errors, latency, queue, log loss)<br>![Self-monitoring](./docs/images/self-monitoring.png) | **Cancel a running query** (each organization's queries share its plan's slots and memory limit; cancel from the search page or `DELETE /v1/query/running/{id}`)<br>![Cancel a running query](./docs/images/query-cancel.png) |
+| **Fleet** (Logforge Collectors: health, Vector and supervisor versions, whether each runs its group's configuration and why not; enrollment tokens; a configuration per group)<br>![Fleet](./docs/images/fleet.png) | **Detection lifecycle** (draft, testing, staged, enabled; an owner and a backtest before staging; staged rules count matches instead of paging; history per rule)<br>![Detection lifecycle](./docs/images/rule-lifecycle.png) |
+| **Risk over time** (each entity's risk stored per day; the entity page charts 30 days, the risk list shows the change over a week)<br>![Risk over time](./docs/images/entity-risk-history.png) | **Sign-ins across sources** (one dashboard over every source's sign-ins through the OCSF fields; the users and addresses failing in several)<br>![Sign-ins across sources](./docs/images/overview-sign-ins.png) |
 
 ## Contents
 
@@ -138,18 +142,20 @@ For a full assessment (architecture, security posture, code quality and prioriti
 | **LogforgeQL**, a pipe language: `where`, `eval` (35 functions), `stats` (percentiles, distinct counts, ...), `timechart`, `top`, `rare`, `dedup`, `bin`, `eventstats`, `lookup`, `join`, `rex` / `parse` / `json`; `$variables` | ✅ Implemented | `apps/api/logql_pipeline.py`, [reference](./docs/query-language.md) |
 | Lookup tables (CSV) and managed lists; saved and scheduled searches with alerts and CSV reports; dashboard panels from queries, with variables | ✅ Implemented | `apps/api/lookup_tables.py`, `apps/api/saved_searches.py`, `apps/api/dashboard_queries.py` |
 | Query performance: hourly-count projection for counts by service / level / status, skip indexes, cost estimate and per-plan scan limits | ✅ Implemented (queries reading `attrs` over 100 M events take seconds, see [benchmarks](./docs/benchmarks/README.md)) | `apps/api/query_cost.py`, `config/query_limits.yml` |
-| **Content packs**: Linux, nginx/Apache, AWS CloudTrail and VPC Flow Logs, Okta and Google Workspace, Windows Security and Sysmon, Kubernetes; each with pipelines, rules, searches and a dashboard; plan, install, upgrade (keeping local changes) and remove per tenant; checked in CI against sample data | ✅ Implemented | `packages/packs/`, `apps/api/pack_manager.py`, [guide](./docs/packs.md) |
+| Query isolation per organization: concurrent-query slots across replicas with a short queue (429 after), a memory limit per query by plan, list and cancel running queries | ✅ Implemented | `apps/api/query_isolation.py`, `GET/DELETE /v1/query/running` |
+| **Content packs**: Linux, nginx/Apache, AWS CloudTrail and VPC Flow Logs, Okta and Google Workspace, Microsoft Entra ID, Microsoft 365 unified audit, Google Cloud audit logs, GitHub audit, Windows Security and Sysmon, Kubernetes; each with pipelines, rules, searches and a dashboard; plan, install, upgrade (keeping local changes) and remove per tenant; checked in CI against sample data | ✅ Implemented | `packages/packs/`, `apps/api/pack_manager.py`, [guide](./docs/packs.md) |
 | **AI foundation**: one provider interface (OpenAI-compatible, Anthropic, Ollama), read-only tools that run with the asker's permissions, citations checked on every answer, redaction before data leaves, per-tenant opt-in, audit log, token budgets and rate limits; off by default, rule-based answers when off | ✅ Implemented (no recorded model evaluations yet) | `apps/api/ai/`, [guide](./docs/ai.md) |
 | **AI features**: ask in plain English (LogforgeQL drafts), cited alert and case triage summaries, explain this event, pipeline drafts from sample logs checked by simulation; each works with AI off (rule-based, template or heuristic) | ✅ Implemented (fallbacks evaluated; model evaluations not recorded yet) | `apps/api/ai/`, [guide](./docs/ai.md#features-phase-9) |
 | **AI investigation and authoring**: investigation copilot (approved read-only searches, cited timeline, root-cause candidates, reversible pins), detection rules drafted with fixtures and gated by the fixture gate and a backtest, cited case reports, grounded RCA; each works with AI off | ✅ Implemented (fallbacks evaluated; model evaluations not recorded yet) | `apps/api/ai/`, [guide](./docs/ai.md#investigation-and-authoring-phase-10) |
 | **Entity analytics (UEBA)**: users, hosts, addresses, services and cloud accounts with first/last seen and relationships; risk scores (decay, rarity, ATT&CK progression across linked entities, intel, anomalies) with their factors; behaviour baselines and peer groups; log pattern clustering (`\| patterns`, new and rare patterns, alerting through saved searches) | ✅ Implemented | `apps/api/entities.py`, `entity_risk.py`, `log_patterns.py`, [guide](./docs/entities.md) |
 | **Storage tiers and retention**: hot (local disk), warm (S3-backed ClickHouse volume) and cold (Parquet archives) tiers; per-tenant retention per data type, archived and verified before deletion; archive search with the same query language; rehydration; ingest and storage cost per tenant with projections | ✅ Implemented | `apps/api/storage_tiers.py`, `tier_manager.py`, `storage_costs.py`, [guide](./docs/storage.md) |
 | **Response automation**: integrations (Slack, Teams, PagerDuty, Opsgenie, email, Jira, GitHub, webhooks, containment through your own automation) with sealed secrets; YAML playbooks on alerts and cases (enrich, notify, ticket, search, approval), containment only after a person approves; tickets that follow their case both ways; SOC and compliance-evidence (SOC 2, ISO 27001) reports as PDF or CSV, ATT&CK Navigator export, scheduled email | ✅ Implemented | `apps/api/integrations/`, `playbooks/`, `reports.py`, [guide](./docs/response.md) |
-| **Enterprise access**: OIDC single sign-on per tenant (PKCE, groups to roles, accounts created on first sign-in); SCIM 2.0 provisioning; custom roles with extra permissions and data scopes (which services' logs a user reads, enforced by ClickHouse); password reset, invitations and email verification by email | ✅ Implemented (no SAML yet) | `apps/api/sso/`, `scim/`, `custom_roles.py`, `data_scope.py`, [guide](./docs/enterprise.md) |
+| **Enterprise access**: OIDC and SAML 2.0 single sign-on per tenant (PKCE; signed assertions, several IdPs; groups to roles, accounts created on first sign-in); SCIM 2.0 provisioning; custom roles with extra permissions and data scopes (which services' logs a user reads, enforced by ClickHouse); password reset, invitations and email verification by email | ✅ Implemented | `apps/api/sso/`, `scim/`, `custom_roles.py`, `data_scope.py`, [guide](./docs/enterprise.md) |
 | **Supply chain and self-monitoring**: dependency audits with a reviewed allowlist, image scans and SBOMs in CI; signed releases (cosign); a threat model; Prometheus and Grafana for Logforge's own metrics | ✅ Implemented (release workflow not run yet) | [security](./docs/security.md), [self-monitoring](./docs/deployment.md#self-monitoring) |
 | Alerting: threshold, pattern, anomaly and saved-search rules | ✅ Implemented | `apps/api/alert_engine.py` |
 | Notifications: webhook, Slack, email, PagerDuty, Teams, Discord | ✅ Implemented (off by default) | `apps/api/services/notification_service.py` |
 | Sigma detection engine: ~300 fixture-verified rules (vendored SigmaHQ + Logforge's own `packages/rules/`) | ✅ Implemented | `apps/api/sigma_engine.py`, `apps/api/content/rules/`, `packages/rules/` |
+| Vetted SigmaHQ import: 1,575 rules for Windows (Sysmon, Security, System), CloudTrail, Azure Activity, Okta, GitHub, Google Cloud, Kubernetes and auditd, each translated onto the pack's fields, fired end to end on a raw record through the pack's pipeline and backtested; 256 also replayed in CI on the attack events SigmaHQ recorded for them, every one detected; a rule index keeps detection at 2.3 ms per Windows event with 1,494 rules | ✅ Implemented | `apps/api/sigmahq_import.py`, [guide](./docs/sigmahq.md), [report](./docs/sigmahq-report.md) |
 | Correlation rules: thresholds, distinct counts, sums and sequences per entity, windowed across batches | ✅ Implemented | `apps/api/correlation.py`, `packages/rules/correlations/` |
 | Rule backtesting over stored logs (7 days / 100 M events in 20–27 s) | ✅ Implemented | `apps/api/backtest.py`, [benchmarks](./docs/benchmarks/backtest.md) |
 | Detection tuning: exclusions, throttles, suggestions from false positives | ✅ Implemented | `apps/api/detection_tuning.py` |
@@ -162,7 +168,16 @@ For a full assessment (architecture, security posture, code quality and prioriti
 | MITRE ATT&CK coverage (`/v1/security/mitre-coverage`), shown on the SIEM page | ✅ Implemented | `apps/api/routers/security_api.py` |
 | Threat intel and enrichment: abuse.ch, OTX, MISP, STIX and CSV feeds; ingest-time matching; retro-hunting; GeoIP/ASN, asset and user lookups | ✅ Implemented | `apps/api/threat_feeds.py`, `apps/api/ingest_enrichment.py`, [guide](./docs/threat-intel.md) |
 | Ingest pipelines: 29 processors (grok, kv, json, CEF, LEEF, date, mask, hash, script, ...), routing by service/condition/header, test against samples, versioned, dead-letter queue with replay; nginx, syslog, CEF and text are built-in pipelines | ✅ Implemented | `apps/api/pipelines.py`, `apps/api/pipeline_processors.py`, [guide](./docs/pipelines.md) |
+| Pull connectors: Okta System Log, Microsoft Entra ID, Google Workspace, Microsoft 365 unified audit log, AWS CloudTrail (S3 listing or SQS notifications, also VPC Flow, ALB and any files in S3), Google Cloud Pub/Sub (GCP audit logs), GitHub audit log and any JSON API polled on a schedule, with checkpoints, back-off, health and write-only secrets | ✅ Implemented | `apps/api/connectors/`, [guide](./docs/connectors.md) |
+| Syslog receiver: RFC 3164/5424 over UDP, TCP and TLS, with TCP backpressure; posts with an ingest key | ✅ Implemented | `apps/api/syslog_receiver.py`, [guide](./docs/syslog.md) |
+| Kafka receiver: consumes your Kafka, Redpanda, MSK, Confluent or Event Hubs topics; offsets committed only after the API accepted a batch; SASL/TLS; compose profile and Helm | ✅ Implemented | `apps/api/kafka_receiver.py`, [guide](./docs/kafka-receiver.md) |
+| Collector fleet: enrollment tokens, a narrow key per collector, heartbeats with health and version, configuration per group pushed to collectors, revocation; the Logforge Collector supervisor runs Vector under it; Settings → Fleet | ✅ Implemented | `apps/api/fleet/`, `apps/api/routers/fleet_api.py`, `packages/collector/`, [guide](./docs/fleet.md) |
+| Detection lifecycle: draft → testing (fixtures) → staged (backtest; matches counted, not raised) → enabled, with owner, review date and history | ✅ Implemented | `apps/api/rule_lifecycle.py`, [guide](./docs/detection-lifecycle.md) |
 | Common schema (OCSF 1.3 with OpenTelemetry names): schema-on-read `ocsf.*` fields in rules and queries; Linux auth, Windows Security and Okta mapped; search-time `rex` / `parse` / `json`; field catalogue and explorer | ✅ Implemented | `apps/api/ocsf_schema.py`, `apps/api/field_catalogue.py`, [guide](./docs/schema.md) |
+| Enterprise readiness: SAML 2.0, just-in-time admin and session policies, customer-managed keys (AWS KMS, Azure Key Vault, GCP KMS, Vault), data residency, GDPR purge, an immutable hash-chained audit log, PCI DSS / HIPAA evidence reports, air-gapped install bundles | ✅ Implemented | `apps/api/sso/saml.py`, `apps/api/access/`, `apps/api/cmk.py`, `apps/api/privacy/`, `apps/api/audit_chain.py`, [air-gapped install](./docs/airgap.md) |
+| MSSPs: tenant hierarchy with consent-based delegation, shared content with staged rollouts, cross-tenant cases and hunts, white-labelling, usage per tenant | ✅ Implemented | `apps/api/msp/`, [guide](./docs/msp.md) |
+| Endpoint visibility: osquery, Falco and Tetragon packs, a Sysmon configuration, osqueryd run by the Collector, Velociraptor quarantine and triage | ✅ Implemented (tested against a fake Velociraptor server; no real-host lab yet) | `packages/packs/osquery/`, `apps/api/integrations/response_velociraptor.py`, [guide](./docs/endpoint.md) |
+| Cloud and exposure context: asset inventories (AWS Config, Azure Resource Graph, GCP, Kubernetes, endpoints), findings (Prowler, Trivy, Steampipe, Tenable, Qualys, Wiz, Prisma Cloud), exposure in the risk score, AWS IAM attack paths | ✅ Implemented (shown on synthetic data) | `apps/api/exposure/`, [guide](./docs/exposure.md) |
 | Legacy root-cause engine behind `/v1/ai/investigate` and `/v1/ai/analyze-incident` (superseded by the grounded RCA above) | 🟡 Partly placeholder | `apps/api/services/rca_engine.py` |
 | Legacy `/v1/ai/*` query and recommendation endpoints (superseded by the AI features above) | 🧪 Keyword templates and canned output | `apps/api/services/ai_service.py` |
 | Billing | 🟡 Usage metering and invoices computed, no payment provider | `apps/api/routers/usage_api.py` |
@@ -293,7 +308,7 @@ Each endpoint is mapped to a permission such as `logs:write:tenant` in `apps/api
 
 ## API reference
 
-The API has **406 paths (486 operations)**. The OpenAPI 3.1 spec is generated from the code and committed in two equivalent forms:
+The API has **427 paths (515 operations)**. The OpenAPI 3.1 spec is generated from the code and committed in two equivalent forms:
 
 - **[`docs/api/openapi.yaml`](./docs/api/openapi.yaml)** and **[`docs/api/openapi.json`](./docs/api/openapi.json)**. Import either into Postman, Insomnia or Swagger Editor, or generate a client with `openapi-generator`. GitHub displays these files as source rather than as rendered API docs.
 - **Hosted docs:** once GitHub Pages is enabled, the [Publish docs](./.github/workflows/pages.yml) workflow builds the documentation site at `https://miteshpant.github.io/Logforge/` (MkDocs, from `docs/`), with the Redoc API reference at `/api/` and both spec files alongside it.
@@ -406,12 +421,24 @@ Contributions are welcome! Here is the short version:
 2. Make your change, add tests, and regenerate the OpenAPI spec if you touched the API.
 3. **Open a pull request against `main`.** `main` is protected: every change needs a passing CI run and an approving review from a maintainer, and nobody pushes to it directly.
 
-Read [CONTRIBUTING.md](./CONTRIBUTING.md) for details, and see [docs/ROADMAP.md](./docs/ROADMAP.md) for concrete, scoped tasks, including good first issues. Please follow the [Code of Conduct](./CODE_OF_CONDUCT.md). Report security issues privately as described in [SECURITY.md](./SECURITY.md).
+Read [CONTRIBUTING.md](./CONTRIBUTING.md) for details ([CHANGELOG](./CHANGELOG.md), [support](./SUPPORT.md), [releases and upgrades](./docs/releases.md), [trademarks](./TRADEMARKS.md)), and see [docs/ROADMAP.md](./docs/ROADMAP.md) for concrete, scoped tasks, including good first issues. Please follow the [Code of Conduct](./CODE_OF_CONDUCT.md). Report security issues privately as described in [SECURITY.md](./SECURITY.md).
 
 ---
 
 ## License
 
-Logforge is licensed under the [Apache License 2.0](./LICENSE).
+Logforge is source-available under the [Business Source License 1.1](./LICENSE).
+In plain terms ([LICENSING.md](./LICENSING.md)):
 
+- **Free**: evaluation, development and testing at any scale, and production
+  use up to **50 GB/day** of ingest (30-day average), for one organization
+  and one tenant, not offered to others as a service. No key or
+  registration.
+- **Commercial license**: production above 50 GB/day, several tenants, or
+  offering Logforge to others (managed SIEM/SOC, MSSP, hosting, embedding).
+- **Each version becomes Apache 2.0** four years after its release.
+  Versions up to and including commit `b3d3fc0` were released under Apache
+  2.0 and stay under it.
+
+Contributions are accepted under the [Contributor License Agreement](./CLA.md).
 The vendored SigmaHQ rules in `apps/api/content/rules/` remain under the [Detection Rule License 1.1](./apps/api/content/rules/LICENSE).

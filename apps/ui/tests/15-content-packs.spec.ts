@@ -37,7 +37,9 @@ test('install a pack, ingest its source parsed, remove it', async ({ page, reque
   await page.goto('/settings/packs', { waitUntil: 'load' })
 
   await expect(page.getByRole('heading', { level: 1, name: 'Content Packs' })).toBeVisible()
-  await expect(page.getByTestId('pack-card')).toHaveCount(6)
+  const catalogue = await (await request.get(`${API}/v1/packs`, { headers: await headers(request) })).json()
+  expect(catalogue.packs.length).toBeGreaterThanOrEqual(11)  // every pack in packages/packs
+  await expect(page.getByTestId('pack-card')).toHaveCount(catalogue.packs.length)
   const card = page.getByTestId('pack-card').filter({ hasText: 'Web servers' })
   await expect(card.getByTestId('pack-status')).toHaveText('Not installed')
   await card.click()
@@ -46,7 +48,8 @@ test('install a pack, ingest its source parsed, remove it', async ({ page, reque
   await expect(page.getByRole('heading', { level: 1, name: /Web servers/ })).toBeVisible()
   await expect(page.getByTestId('plan-summary')).toHaveText(/^\d+ to create$/)
   await expect(page.getByTestId('plan-group-create')).toContainText('Web servers')
-  await expect(page.getByTestId('pack-rule')).toHaveCount(3)
+  // 3 hand-written rules (rules/web.yml) and 3 imported from SigmaHQ (rules/sigmahq.yml)
+  await expect(page.getByTestId('pack-rule')).toHaveCount(6)
 
   await page.getByTestId('pack-install').click()
   await expect(page.getByTestId('pack-notice')).toContainText('Installed 1.0.0')

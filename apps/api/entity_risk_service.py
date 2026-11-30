@@ -6,6 +6,7 @@ minute, since an entity page and the risk list read the same ranking.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from datetime import datetime, timezone
@@ -18,7 +19,7 @@ TTL_SECONDS = 60
 _cache: Dict[str, Tuple[float, List[Risk], Dict, List[str]]] = {}
 
 
-async def _alert_rows(tenant_id: str) -> List[Dict[str, Any]]:
+async def _alert_rows(tenant_id: str, days: int = WINDOW.days) -> List[Dict[str, Any]]:
     import os
 
     from database_layer import DatabaseLayer
@@ -28,7 +29,7 @@ async def _alert_rows(tenant_id: str) -> List[Dict[str, Any]]:
         "SELECT id, rule_id, title, severity, status, raw_log_data, mitre_techniques, created_at "
         "FROM security_events_mt WHERE customer_id = %(tenant)s AND created_at >= now() - INTERVAL %(days)s DAY "
         "AND status != 'false_positive' ORDER BY created_at DESC LIMIT %(limit)s",
-        {"tenant": tenant_id, "days": WINDOW.days, "limit": MAX_ALERTS})
+        {"tenant": tenant_id, "days": days, "limit": MAX_ALERTS})
 
 
 def to_alerts(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -70,6 +71,32 @@ async def _anomalies(tenant_id: str, ranked: List[Risk], now: datetime) -> Dict:
     return out
 
 
+def _exposures(tenant_id: str, ranked: List[Risk]) -> Dict:
+    """Exposure (Phase 9) for the top alerting entities: their assets, open findings and attack paths."""
+    from dependencies import get_clickhouse_client
+    from exposure.store import HOST_TYPES, IDENTITY_TYPES, ExposureStore, exposures
+
+    store = ExposureStore(get_clickhouse_client())
+    top = [r for r in ranked if r.alerts and r.entity_type in HOST_TYPES + IDENTITY_TYPES][:CANDIDATES]
+    hosts = sorted({r.value.lower() if r.entity_type in ("host", "hostname") else r.value for r in top
+                    if r.entity_type in HOST_TYPES})
+    assets = store.assets(tenant_id, hosts) if hosts else []
+    asset_handles = sorted({a["id"] for a in assets})
+    findings = store.findings(tenant_id, hosts + asset_handles, limit=5000) if hosts else []
+    principals = store.iam(tenant_id) if any(r.entity_type in IDENTITY_TYPES for r in top) else {}
+    out = {}
+    for r in top:
+        v = r.value.lower() if r.entity_type in ("host", "hostname") else r.value
+        mine = [a for a in assets if v in a["hostnames"] or v in a["ips"] or v == a["id"] or v == a["name"].lower()]
+        ids = {a["id"] for a in mine}
+        theirs = [f for f in findings if v in f["hostnames"] or v in f["ips"] or ids & set(f["resource_ids"])
+                  or v in f["resource_ids"]]
+        items = exposures(r.entity_type, r.value, mine, theirs, principals)
+        if items:
+            out[(r.entity_type, r.value)] = items
+    return out
+
+
 async def ranking(tenant_id: str, now: Optional[datetime] = None) -> Tuple[List[Risk], Dict, List[str]]:
     """(entities ranked by risk, alerts per entity, flags). Risk includes baseline anomalies for the top
     candidates; if those can't be read in time, the ranking is by alerts and intel alone (flagged)."""
@@ -77,16 +104,21 @@ async def ranking(tenant_id: str, now: Optional[datetime] = None) -> Tuple[List[
     if cached and time.monotonic() - cached[0] < TTL_SECONDS:
         return cached[1], cached[2], cached[3]
     now = now or datetime.now(timezone.utc)
-    alerts = to_alerts(await _alert_rows(tenant_id))
-    ranked = rank(alerts, now, limit=100_000)
+    # Ranking is CPU work (up to MAX_ALERTS alerts): off the event loop, so requests keep being served.
+    alerts = await asyncio.to_thread(to_alerts, await _alert_rows(tenant_id))
+    ranked = await asyncio.to_thread(rank, alerts, now, limit=100_000)
     flags: List[str] = []
     try:
         anomalies = await _anomalies(tenant_id, ranked, now)
     except Exception:  # noqa: BLE001 - a slow or failing baseline query must not hide the alert-based ranking
         anomalies, flags = {}, ["baselines_unavailable"]
-    if anomalies:
-        ranked = rank(alerts, now, anomalies=anomalies, limit=100_000)
-    by_entity = attribute(alerts)
+    try:
+        exposures = await asyncio.wait_for(asyncio.to_thread(_exposures, tenant_id, ranked), BASELINE_TIMEOUT)
+    except Exception:  # noqa: BLE001 - no exposure tables yet, or slow: rank without it
+        exposures, flags = {}, flags + ["exposure_unavailable"]
+    if anomalies or exposures:
+        ranked = await asyncio.to_thread(rank, alerts, now, anomalies=anomalies, exposures=exposures, limit=100_000)
+    by_entity = await asyncio.to_thread(attribute, alerts)
     _cache[tenant_id] = (time.monotonic(), ranked, by_entity, flags)
     return ranked, by_entity, flags
 

@@ -119,6 +119,14 @@ class _Compiler:
             return f"startsWith(lowerUTF8({expr}), lowerUTF8({self.param(str(value))}))"
         if operator == "endswith":
             return f"endsWith(lowerUTF8({expr}), lowerUTF8({self.param(str(value))}))"
+        if operator == "cidr":
+            import ipaddress
+
+            try:
+                network = ipaddress.ip_network(str(value).strip(), strict=False)
+            except ValueError:
+                raise _Unrestricted
+            return f"isIPAddressInRange(ifNull({expr}, ''), {self.param(str(network))})"
         if operator in _COMPARATORS:
             try:
                 number = float(value)

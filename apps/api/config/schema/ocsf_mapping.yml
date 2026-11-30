@@ -168,6 +168,61 @@ fields:
     description: HTTP status code.
 
   # -- process and file -----------------------------------------------------------
+  - ocsf: api.operation
+    type: string_t
+    set_by: source mapping
+    otel: rpc.method
+    description: The API call, e.g. ConsoleLogin, SetIamPolicy, MailItemsAccessed, create (Kubernetes verb).
+  - ocsf: api.service.name
+    type: string_t
+    set_by: source mapping
+    otel: rpc.service
+    description: The service called, e.g. iam.amazonaws.com, storage.googleapis.com, Exchange.
+  - ocsf: cloud.provider
+    type: string_t
+    set_by: source mapping
+    otel: cloud.provider
+    description: The cloud, e.g. AWS, GCP.
+  - ocsf: finding_info.uid
+    type: string_t
+    set_by: source mapping
+    otel: finding.uid
+    description: The finding's id in the product that raised it.
+  - ocsf: finding_info.title
+    type: string_t
+    set_by: source mapping
+    otel: finding.title
+    description: The finding's title.
+  - ocsf: finding_info.types
+    type: string_t
+    set_by: source mapping
+    otel: finding.type
+    description: The finding's type, e.g. a GuardDuty type or an ASFF type.
+  - ocsf: cloud.account.uid
+    type: string_t
+    set_by: source mapping
+    otel: cloud.account.id
+    description: The cloud account, e.g. an AWS account id.
+  - ocsf: cloud.region
+    type: string_t
+    set_by: source mapping
+    otel: cloud.region
+    description: The cloud region.
+  - ocsf: resources.type
+    type: string_t
+    set_by: source mapping
+    otel: null
+    description: The type of the resource acted on, e.g. AwsS3Bucket, pods.
+  - ocsf: resources.name
+    type: string_t
+    set_by: source mapping
+    otel: null
+    description: The resource acted on.
+  - ocsf: group.name
+    type: string_t
+    from: [attrs.group, attrs.group_name]
+    otel: null
+    description: The group in a group membership change.
   - ocsf: process.name
     type: string_t
     from: [attrs.process_name, attrs.Image]

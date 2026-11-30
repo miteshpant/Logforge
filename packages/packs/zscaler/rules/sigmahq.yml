@@ -1,0 +1,810 @@
+# SigmaHQ rules for this pack's sources, imported by apps/api/sigmahq_import.py from
+# https://github.com/SigmaHQ/sigma at ddf1d4f87fd283513ac1dbf7e178c8a4064047df (Detection Rule License 1.1,
+# packages/packs/SIGMAHQ-LICENSE). Generated: edit the importer, not this file.
+# Each passed the gate in docs/sigmahq.md: translatable, fires end to end on a raw
+# record through the pack's pipeline, silent in the backtest over every pack's samples.
+title: Windows WebDAV User Agent
+id: zscaler-sigma-e09aed7a-09e0-4c9a-90dd-f0d52507347e
+status: stable
+description: Detects WebDav DownloadCradle
+author: Florian Roth (Nextron Systems) (SigmaHQ, imported by Logforge)
+date: '2018-04-06'
+references:
+- https://mgreen27.github.io/posts/2018/04/02/DownloadCradle.html
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/web/proxy_generic/proxy_downloadcradle_webdav.yml
+tags:
+- attack.command-and-control
+- attack.t1071.001
+falsepositives:
+- Administrative scripts that download files from the Internet
+- Administrative scripts that retrieve certain website contents
+- Legitimate WebDAV administration
+logsource:
+  category: proxy
+detection:
+  selection:
+    attrs.user_agent|startswith: Microsoft-WebDAV-MiniRedir/
+    attrs.method: GET
+  lf_source:
+    service: zscaler
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: zscaler
+    line: '{"sourcetype": "zscalernss-web", "event": {"datetime": "Thu Nov 19 09:00:01 2026", "reason": "Allowed", "event_id":
+      "7000001", "protocol": "HTTPS", "action": "Allowed", "transactionsize": "24800", "responsesize": "24000", "requestsize":
+      "800", "urlcategory": "Corporate Marketing", "serverip": "198.51.100.21", "clienttranstime": "120", "requestmethod":
+      "GET", "refererURL": "None", "useragent": "Microsoft-WebDAV-MiniRedir/", "product": "NSS", "location": "Amsterdam-Office",
+      "ClientIP": "10.0.0.44", "status": "200", "user": "dana@acme.example", "url": "intranet.acme.example/payroll/report",
+      "vendor": "Zscaler", "hostname": "intranet.acme.example", "clientpublicIP": "203.0.113.10", "threatcategory": "None",
+      "threatname": "None", "filetype": "None", "appname": "General Browsing", "pagerisk": "5", "department": "Finance", "urlsupercategory":
+      "Business and Economy", "appclass": "General Browsing", "dlpengine": "None", "urlclass": "Business Use", "threatclass":
+      "None", "dlpidentifier": "0", "bwthrottle": "NO", "servertranstime": "80", "contenttype": "text/html", "unscannabletype":
+      "None", "deviceowner": "dana", "devicehostname": "ws-044"}}'
+  negative:
+    sample: samples/nss-web.jsonl
+    line: 1
+level: high
+---
+title: F5 BIG-IP iControl Rest API Command Execution - Proxy
+id: zscaler-sigma-b59c98c6-95e8-4d65-93ee-f594dfb96b17
+status: stable
+description: Detects POST requests to the F5 BIG-IP iControl Rest API "bash" endpoint, which allows the execution of commands
+  on the BIG-IP
+author: Nasreddine Bencherchali (Nextron Systems), Thurein Oo (SigmaHQ, imported by Logforge)
+date: '2023-11-08'
+references:
+- https://f5-sdk.readthedocs.io/en/latest/apidoc/f5.bigip.tm.util.html#module-f5.bigip.tm.util.bash
+- https://community.f5.com/t5/technical-forum/icontrolrest-11-5-execute-bash-command/td-p/203029
+- https://community.f5.com/t5/technical-forum/running-bash-commands-via-rest-api/td-p/272516
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/web/proxy_generic/proxy_f5_tm_utility_bash_api_request.yml
+tags:
+- attack.initial-access
+- attack.t1190
+falsepositives:
+- Legitimate usage of the BIG IP REST API to execute command for administration purposes
+logsource:
+  category: proxy
+detection:
+  selection:
+    attrs.method: POST
+    attrs.url|endswith: /mgmt/tm/util/bash
+  lf_source:
+    service: zscaler
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: zscaler
+    line: '{"sourcetype": "zscalernss-web", "event": {"datetime": "Thu Nov 19 09:00:01 2026", "reason": "Allowed", "event_id":
+      "7000001", "protocol": "HTTPS", "action": "Allowed", "transactionsize": "24800", "responsesize": "24000", "requestsize":
+      "800", "urlcategory": "Corporate Marketing", "serverip": "198.51.100.21", "clienttranstime": "120", "requestmethod":
+      "POST", "refererURL": "None", "useragent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "product": "NSS", "location":
+      "Amsterdam-Office", "ClientIP": "10.0.0.44", "status": "200", "user": "dana@acme.example", "url": "/mgmt/tm/util/bash",
+      "vendor": "Zscaler", "hostname": "intranet.acme.example", "clientpublicIP": "203.0.113.10", "threatcategory": "None",
+      "threatname": "None", "filetype": "None", "appname": "General Browsing", "pagerisk": "5", "department": "Finance", "urlsupercategory":
+      "Business and Economy", "appclass": "General Browsing", "dlpengine": "None", "urlclass": "Business Use", "threatclass":
+      "None", "dlpidentifier": "0", "bwthrottle": "NO", "servertranstime": "80", "contenttype": "text/html", "unscannabletype":
+      "None", "deviceowner": "dana", "devicehostname": "ws-044"}}'
+  negative:
+    sample: samples/nss-web.jsonl
+    line: 1
+level: medium
+---
+title: PwnDrp Access
+id: zscaler-sigma-2b1ee7e4-89b6-4739-b7bb-b811b6607e5e
+status: stable
+description: Detects downloads from PwnDrp web servers developed for red team testing and most likely also used for criminal
+  activity
+author: Florian Roth (Nextron Systems) (SigmaHQ, imported by Logforge)
+date: '2020-04-15'
+references:
+- https://breakdev.org/pwndrop/
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/web/proxy_generic/proxy_pwndrop.yml
+tags:
+- attack.command-and-control
+- attack.t1071.001
+- attack.t1102.001
+- attack.t1102.003
+falsepositives:
+- Unknown
+logsource:
+  category: proxy
+detection:
+  selection:
+    attrs.url|contains: /pwndrop/
+  lf_source:
+    service: zscaler
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: zscaler
+    line: '{"sourcetype": "zscalernss-web", "event": {"datetime": "Thu Nov 19 09:00:01 2026", "reason": "Allowed", "event_id":
+      "7000001", "protocol": "HTTPS", "action": "Allowed", "transactionsize": "24800", "responsesize": "24000", "requestsize":
+      "800", "urlcategory": "Corporate Marketing", "serverip": "198.51.100.21", "clienttranstime": "120", "requestmethod":
+      "GET", "refererURL": "None", "useragent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "product": "NSS", "location":
+      "Amsterdam-Office", "ClientIP": "10.0.0.44", "status": "200", "user": "dana@acme.example", "url": "/pwndrop/", "vendor":
+      "Zscaler", "hostname": "intranet.acme.example", "clientpublicIP": "203.0.113.10", "threatcategory": "None", "threatname":
+      "None", "filetype": "None", "appname": "General Browsing", "pagerisk": "5", "department": "Finance", "urlsupercategory":
+      "Business and Economy", "appclass": "General Browsing", "dlpengine": "None", "urlclass": "Business Use", "threatclass":
+      "None", "dlpidentifier": "0", "bwthrottle": "NO", "servertranstime": "80", "contenttype": "text/html", "unscannabletype":
+      "None", "deviceowner": "dana", "devicehostname": "ws-044"}}'
+  negative:
+    sample: samples/nss-web.jsonl
+    line: 1
+level: critical
+---
+title: Raw Paste Service Access
+id: zscaler-sigma-5468045b-4fcc-4d1a-973c-c9c9578edacb
+status: stable
+description: Detects direct access to raw pastes in different paste services often used by malware in their second stages
+  to download malicious code in encrypted or encoded form
+author: Florian Roth (Nextron Systems) (SigmaHQ, imported by Logforge)
+date: '2019-12-05'
+references:
+- https://www.virustotal.com/gui/domain/paste.ee/relations
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/web/proxy_generic/proxy_raw_paste_service_access.yml
+tags:
+- attack.command-and-control
+- attack.t1071.001
+- attack.t1102.001
+- attack.t1102.003
+falsepositives:
+- User activity (e.g. developer that shared and copied code snippets and used the raw link instead of just copy & paste)
+logsource:
+  category: proxy
+detection:
+  selection:
+    attrs.url|regex:
+    - \.paste\.ee/r/
+    - \.pastebin\.com/raw/
+    - \.hastebin\.com/raw/
+    - \.ghostbin\.co/paste/.*/raw/
+    - pastetext\.net/
+    - pastebin\.pl/
+    - paste\.ee/
+  lf_source:
+    service: zscaler
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: zscaler
+    line: '{"sourcetype": "zscalernss-web", "event": {"datetime": "Thu Nov 19 09:00:01 2026", "reason": "Allowed", "event_id":
+      "7000001", "protocol": "HTTPS", "action": "Allowed", "transactionsize": "24800", "responsesize": "24000", "requestsize":
+      "800", "urlcategory": "Corporate Marketing", "serverip": "198.51.100.21", "clienttranstime": "120", "requestmethod":
+      "GET", "refererURL": "None", "useragent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "product": "NSS", "location":
+      "Amsterdam-Office", "ClientIP": "10.0.0.44", "status": "200", "user": "dana@acme.example", "url": ".paste.ee/r/", "vendor":
+      "Zscaler", "hostname": "intranet.acme.example", "clientpublicIP": "203.0.113.10", "threatcategory": "None", "threatname":
+      "None", "filetype": "None", "appname": "General Browsing", "pagerisk": "5", "department": "Finance", "urlsupercategory":
+      "Business and Economy", "appclass": "General Browsing", "dlpengine": "None", "urlclass": "Business Use", "threatclass":
+      "None", "dlpidentifier": "0", "bwthrottle": "NO", "servertranstime": "80", "contenttype": "text/html", "unscannabletype":
+      "None", "deviceowner": "dana", "devicehostname": "ws-044"}}'
+  negative:
+    sample: samples/nss-web.jsonl
+    line: 1
+level: high
+---
+title: Flash Player Update from Suspicious Location
+id: zscaler-sigma-4922a5dd-6743-4fc2-8e81-144374280997
+status: stable
+description: Detects a flashplayer update from an unofficial location
+author: Florian Roth (Nextron Systems) (SigmaHQ, imported by Logforge)
+date: '2017-10-25'
+references:
+- https://gist.github.com/roycewilliams/a723aaf8a6ac3ba4f817847610935cfb
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/web/proxy_generic/proxy_susp_flash_download_loc.yml
+tags:
+- attack.initial-access
+- attack.stealth
+- attack.t1189
+- attack.execution
+- attack.t1204.002
+- attack.t1036.005
+falsepositives:
+- Unknown flash download locations
+logsource:
+  category: proxy
+detection:
+  selection__0:
+    attrs.url|contains: /flash_install.php
+  selection__1:
+    attrs.url|endswith: /install_flash_player.exe
+  filter:
+    attrs.url_host|endswith: .adobe.com
+  lf_source:
+    service: zscaler
+  condition: lf_source and ((selection__0 or selection__1) and not filter)
+fixtures:
+  raw:
+    service: zscaler
+    line: '{"sourcetype": "zscalernss-web", "event": {"datetime": "Thu Nov 19 09:00:01 2026", "reason": "Allowed", "event_id":
+      "7000001", "protocol": "HTTPS", "action": "Allowed", "transactionsize": "24800", "responsesize": "24000", "requestsize":
+      "800", "urlcategory": "Corporate Marketing", "serverip": "198.51.100.21", "clienttranstime": "120", "requestmethod":
+      "GET", "refererURL": "None", "useragent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "product": "NSS", "location":
+      "Amsterdam-Office", "ClientIP": "10.0.0.44", "status": "200", "user": "dana@acme.example", "url": "/flash_install.php",
+      "vendor": "Zscaler", "hostname": "intranet.acme.example", "clientpublicIP": "203.0.113.10", "threatcategory": "None",
+      "threatname": "None", "filetype": "None", "appname": "General Browsing", "pagerisk": "5", "department": "Finance", "urlsupercategory":
+      "Business and Economy", "appclass": "General Browsing", "dlpengine": "None", "urlclass": "Business Use", "threatclass":
+      "None", "dlpidentifier": "0", "bwthrottle": "NO", "servertranstime": "80", "contenttype": "text/html", "unscannabletype":
+      "None", "deviceowner": "dana", "devicehostname": "ws-044"}}'
+  negative:
+    sample: samples/nss-web.jsonl
+    line: 1
+level: high
+---
+title: APT User Agent
+id: zscaler-sigma-6ec820f2-e963-4801-9127-d8b2dce4d31b
+status: stable
+description: Detects suspicious user agent strings used in APT malware in proxy logs
+author: Florian Roth (Nextron Systems), Markus Neis (SigmaHQ, imported by Logforge)
+date: '2019-11-12'
+references:
+- Internal Research
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/web/proxy_generic/proxy_ua_apt.yml
+tags:
+- attack.command-and-control
+- attack.t1071.001
+falsepositives:
+- Old browsers
+logsource:
+  category: proxy
+detection:
+  selection:
+    attrs.user_agent|regex:
+    - ^SJZJ\ \(compatible;\ MSIE\ 6\.0;\ Win32\)$
+    - ^Mozilla/5\.0\ \(Windows\ NT\ 6\.;\ WOW64;\ rv:20\.0\)\ Gecko/20100101\ Firefox/20\.0$
+    - ^User\-Agent:\ Mozilla/4\.0\ \(compatible;\ MSIE\ 8\.0;\ Windows\ NT\ 6\.1;\ Trident/4\.0;\ SLCC$
+    - ^Mozilla/4\.0\ \(compatible;\ MSIE\ 7\.4;\ Win32;32\-bit\)$
+    - ^webclient$
+    - ^Mozilla/5\.0\ \(Windows;\ U;\ Windows\ NT\ 5\.1;\ zh\-EN;\ rv:1\.7\.12\)\ Gecko/200$
+    - ^Mozilla/4\.0\ \(compatible;\ MSI\ 6\.0;$
+    - ^Mozilla/5\.0\ \(Windows\ NT\ 6\.3;\ WOW64;\ rv:28\.0\)\ Gecko/20100101\ Firefox/28\.0$
+    - ^Mozilla/5\.0\ \(Windows\ NT\ 6\.2;\ WOW64;\ rv:20\.0\)\ Gecko/20100101\ Firefox/$
+    - ^Mozilla/5\.0\ \(Windows\ NT\ 6\.;\ WOW64;\ rv:20\.0\)\ Gecko/20100101\ Firefox/2$
+    - ^Mozilla/4\.0$
+    - ^Netscape$
+    - ^Mozilla/5\.0\ \(Windows;\ U;\ Windows\ NT\ 5\.1;\ zh\-EN;\ rv:1\.7\.12\)\ Gecko/20100719\ Firefox/1\.0\.7$
+    - ^Mozilla/5\.0\ \(Windows;\ U;\ Windows\ NT\ 5\.1;\ en\-US;\ rv:1\.9\.2\.13\)\ Firefox/3\.6\.13\ GTB7\.1$
+    - ^Mozilla/5\.0\ \(compatible;\ MSIE\ 9\.0;\ Windows\ NT\ 6\.1;\ WOW64;\ Trident/5\.0\)$
+    - ^Mozilla/4\.0\ \(compatible;\ MSIE\ 8\.0;\ Windows\ NT\ 6\.1;\ WOW64;\ Trident/4\.0;\ SLCC2;\ \.NETCLR\ 2\.0\.50727\)$
+    - ^Mozilla/4\.0\ \(compatible;\ MSIE\ 8\.0;\ Windows\ NT\ 6\.0;\ SV1\)$
+    - ^Mozilla/4\.0\ \(compatible;\ MSIE\ 11\.0;\ Windows\ NT\ 6\.1;\ SV1\)$
+    - ^Mozilla/4\.0\ \(compatible;\ MSIE\ 8\.0;\ Win32\)$
+    - ^Mozilla\ v5\.1\ \(Windows\ NT\ 6\.1;\ rv:6\.0\.1\)\ Gecko/20100101\ Firefox/6\.0\.1$
+    - ^Mozilla/6\.1\ \(compatible;\ MSIE\ 9\.0;\ Windows\ NT\ 5\.3;\ Trident/5\.0\)$
+    - ^Mozilla/4\.0\ \(compatible;\ MSIE\ 6\.0;\ Windows\ NT\ 5\.1;\ SV1;\ \.NET\ CLR\ 1\.1\.4322;\ \.NET\ CLR\ 2\.0\.50727;\
+      \.NET\ CLR\ 3\.0\.04506\.30;\ \.NET\ CLR\ 3\.0\.04506\.648;\ InfoPath\.1\)$
+    - ^Mozilla/5\.0\ \(Windows\ NT\ 6\.1;\ WOW64\)\ WinHttp/1\.6\.3\.8\ \(WinHTTP/5\.1\)\ like\ Gecko$
+    - ^Mozilla\ v5\.1\ .*$
+    - ^MSIE\ 8\.0$
+    - ^Mozilla/4\.0\ \(compatible;\ MSIE\ 7\.0;\ Windows\ NT\ 6\.1;\ SLCC2;\ \.NET\ CLR\ 2\.0\.50727;\ \.NET\ CLR\ 3\.5\.30729;\
+      \.NET\ CLR\ 3\.0\.30729;\ Media\ Center\ PC\ 6\.0;\ \.NET4\.0C;\ \.NET4\.0E;\ InfoPath\.2\)$
+    - ^Mozilla/4\.0\ \(compatible;\ RMS\)$
+    - ^Mozilla/4\.0\ \(compatible;\ MSIE\ 6\.0;\ DynGate\)$
+    - ^O/9\.27\ \(W;\ U;\ Z\)$
+    - ^Mozilla/5\.0\ \(compatible;\ MSIE\ 9\.0;\ Windows\ NT\ 6\.0;\ Trident/5\.0;\ \ Trident/5\.0.*$
+    - ^Mozilla/5\.0\ \(Windows\ NT\ 9;\ .*$
+    - ^hots\ scot$
+    - ^Mozilla/5\.0\ \(compatible;\ MSIE\ 10\.0;\ Windows\ NT\)$
+    - ^Mozilla/5\.0\ \(Windows\ NT\ 6\.1;\ WOW64\)\ Chrome/28\.0\.1500\.95\ Safari/537\.36$
+    - ^Mozilla/5\.0\ \(Windows\ NT\ 6\.2;\ Win32;\ rv:47\.0\)$
+    - ^Mozilla/4\.0\ \(compatible;\ MSIE\ 6\.0;\ Windows\ NT\ 5\.1;SV1;$
+    - ^Mozilla/5\.0\ \(X11;\ Linux\ i686;\ rv:22\.0\)\ Firefox/22\.0$
+    - ^Mozilla/5\.0\ Chrome/72\.0\.3626\.109\ Safari/537\.36$
+    - ^Mozilla/5\.0\ \(Windows\ NT\ 10\.0;\ Win64;\ x64;\ rv:FTS_06\)\ Gecko/22\.36\.35\.06\ Firefox/2\.0$
+    - ^Mozilla/5\.0\ \(Windows\ NT\ 10\.0;\ Win64;\ x64\)\ AppleWebKit/537\.36\ \(KHTML,\ like\ Gecko\)\ Chrome/102\.0\.5005\.63\
+      Safari/537\.36\ Edg/100\.0\.1185\.39$
+    - ^Mozilla/4\.0\ \(compatible;\ MSIE\ 7\.0;\ Windows\ NT\ 6\.1;\ WOW64;\ Trident/4\.0;\ SLCC2;\ \.NET\ CLR\ 2\.0\.50727;\
+      \.NET\ CLR\ 3\.5\.30729;\ \.NET\ CLR\ 3\.0\.30729;\ InfoPath\.3;\ \.NET4\.0C;\ \.NET4\.0E\)$
+    - ^Mozilla/4\.0\ \(compatible;\ MSIE\ 9\.0;\ Windows\ NT\ 10\.0;\ \.NET4\.0C;\ \.NET4\.0E;\ Tablet\ PC\ 2\.0\)$
+    - ^Mozilla/5\.0\ \(Windows\ NT\ 10\.0;\ Win64;\ x64\)\ AppleWebKit/537\.36\ \(KHTML,\ like\ Gecko\)\ Chrome/42\.0\.2311\.135\
+      Safari/537\.36\ Edge/12\.246001$
+  lf_source:
+    service: zscaler
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: zscaler
+    line: '{"sourcetype": "zscalernss-web", "event": {"datetime": "Thu Nov 19 09:00:01 2026", "reason": "Allowed", "event_id":
+      "7000001", "protocol": "HTTPS", "action": "Allowed", "transactionsize": "24800", "responsesize": "24000", "requestsize":
+      "800", "urlcategory": "Corporate Marketing", "serverip": "198.51.100.21", "clienttranstime": "120", "requestmethod":
+      "GET", "refererURL": "None", "useragent": "SJZJ (compatible; MSIE 6.0; Win32)", "product": "NSS", "location": "Amsterdam-Office",
+      "ClientIP": "10.0.0.44", "status": "200", "user": "dana@acme.example", "url": "intranet.acme.example/payroll/report",
+      "vendor": "Zscaler", "hostname": "intranet.acme.example", "clientpublicIP": "203.0.113.10", "threatcategory": "None",
+      "threatname": "None", "filetype": "None", "appname": "General Browsing", "pagerisk": "5", "department": "Finance", "urlsupercategory":
+      "Business and Economy", "appclass": "General Browsing", "dlpengine": "None", "urlclass": "Business Use", "threatclass":
+      "None", "dlpidentifier": "0", "bwthrottle": "NO", "servertranstime": "80", "contenttype": "text/html", "unscannabletype":
+      "None", "deviceowner": "dana", "devicehostname": "ws-044"}}'
+  negative:
+    sample: samples/nss-web.jsonl
+    line: 1
+level: high
+---
+title: Suspicious Base64 Encoded User-Agent
+id: zscaler-sigma-d443095b-a221-4957-a2c4-cd1756c9b747
+status: stable
+description: Detects suspicious encoded User-Agent strings, as seen used by some malware.
+author: Nasreddine Bencherchali (Nextron Systems) (SigmaHQ, imported by Logforge)
+date: '2023-05-04'
+references:
+- https://deviceatlas.com/blog/list-of-user-agent-strings#desktop
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/web/proxy_generic/proxy_ua_base64_encoded.yml
+tags:
+- attack.command-and-control
+- attack.t1071.001
+falsepositives:
+- Unknown
+logsource:
+  category: proxy
+detection:
+  selection:
+    attrs.user_agent|startswith:
+    - Q2hyb21l
+    - QXBwbGVXZWJLaX
+    - RGFsdmlr
+    - TW96aWxsY
+  lf_source:
+    service: zscaler
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: zscaler
+    line: '{"sourcetype": "zscalernss-web", "event": {"datetime": "Thu Nov 19 09:00:01 2026", "reason": "Allowed", "event_id":
+      "7000001", "protocol": "HTTPS", "action": "Allowed", "transactionsize": "24800", "responsesize": "24000", "requestsize":
+      "800", "urlcategory": "Corporate Marketing", "serverip": "198.51.100.21", "clienttranstime": "120", "requestmethod":
+      "GET", "refererURL": "None", "useragent": "Q2hyb21l", "product": "NSS", "location": "Amsterdam-Office", "ClientIP":
+      "10.0.0.44", "status": "200", "user": "dana@acme.example", "url": "intranet.acme.example/payroll/report", "vendor":
+      "Zscaler", "hostname": "intranet.acme.example", "clientpublicIP": "203.0.113.10", "threatcategory": "None", "threatname":
+      "None", "filetype": "None", "appname": "General Browsing", "pagerisk": "5", "department": "Finance", "urlsupercategory":
+      "Business and Economy", "appclass": "General Browsing", "dlpengine": "None", "urlclass": "Business Use", "threatclass":
+      "None", "dlpidentifier": "0", "bwthrottle": "NO", "servertranstime": "80", "contenttype": "text/html", "unscannabletype":
+      "None", "deviceowner": "dana", "devicehostname": "ws-044"}}'
+  negative:
+    sample: samples/nss-web.jsonl
+    line: 1
+level: medium
+---
+title: Bitsadmin to Uncommon TLD
+id: zscaler-sigma-9eb68894-7476-4cd6-8752-23b51f5883a7
+status: stable
+description: Detects Bitsadmin connections to domains with uncommon TLDs
+author: Florian Roth (Nextron Systems), Tim Shelton (SigmaHQ, imported by Logforge)
+date: '2019-03-07'
+references:
+- https://twitter.com/jhencinski/status/1102695118455349248
+- https://isc.sans.edu/forums/diary/Investigating+Microsoft+BITS+Activity/23281/
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/web/proxy_generic/proxy_ua_bitsadmin_susp_tld.yml
+tags:
+- attack.command-and-control
+- attack.execution
+- attack.stealth
+- attack.t1071.001
+- attack.persistence
+- attack.t1197
+- attack.s0190
+falsepositives:
+- Rare programs that use Bitsadmin and update from regional TLDs e.g. .uk or .ca
+logsource:
+  category: proxy
+detection:
+  selection:
+    attrs.user_agent|startswith: Microsoft BITS/
+  filter_main_legit_tlds:
+    attrs.url_host|endswith:
+    - .com
+    - .microsoft
+    - .net
+    - .org
+    - .scdn.co
+    - .sfx.ms
+  lf_source:
+    service: zscaler
+  condition: lf_source and (selection and not (filter_main_legit_tlds))
+fixtures:
+  raw:
+    service: zscaler
+    line: '{"sourcetype": "zscalernss-web", "event": {"datetime": "Thu Nov 19 09:00:01 2026", "reason": "Allowed", "event_id":
+      "7000001", "protocol": "HTTPS", "action": "Allowed", "transactionsize": "24800", "responsesize": "24000", "requestsize":
+      "800", "urlcategory": "Corporate Marketing", "serverip": "198.51.100.21", "clienttranstime": "120", "requestmethod":
+      "GET", "refererURL": "None", "useragent": "Microsoft BITS/", "product": "NSS", "location": "Amsterdam-Office", "ClientIP":
+      "10.0.0.44", "status": "200", "user": "dana@acme.example", "url": "intranet.acme.example/payroll/report", "vendor":
+      "Zscaler", "hostname": "intranet.acme.example", "clientpublicIP": "203.0.113.10", "threatcategory": "None", "threatname":
+      "None", "filetype": "None", "appname": "General Browsing", "pagerisk": "5", "department": "Finance", "urlsupercategory":
+      "Business and Economy", "appclass": "General Browsing", "dlpengine": "None", "urlclass": "Business Use", "threatclass":
+      "None", "dlpidentifier": "0", "bwthrottle": "NO", "servertranstime": "80", "contenttype": "text/html", "unscannabletype":
+      "None", "deviceowner": "dana", "devicehostname": "ws-044"}}'
+  negative:
+    sample: samples/nss-web.jsonl
+    line: 1
+level: high
+---
+title: Crypto Miner User Agent
+id: zscaler-sigma-fa935401-513b-467b-81f4-f9e77aa0dd78
+status: stable
+description: Detects suspicious user agent strings used by crypto miners in proxy logs
+author: Florian Roth (Nextron Systems) (SigmaHQ, imported by Logforge)
+date: '2019-10-21'
+references:
+- https://github.com/xmrig/xmrig/blob/da22b3e6c45825f3ac1f208255126cb8585cd4fc/src/base/kernel/Platform_win.cpp#L65
+- https://github.com/xmrig/xmrig/blob/427b6516e0550200c17ca28675118f0fffcc323f/src/version.h
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/web/proxy_generic/proxy_ua_cryptominer.yml
+tags:
+- attack.command-and-control
+- attack.t1071.001
+falsepositives:
+- Unknown
+logsource:
+  category: proxy
+detection:
+  selection:
+    attrs.user_agent|startswith:
+    - 'XMRig '
+    - ccminer
+  lf_source:
+    service: zscaler
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: zscaler
+    line: '{"sourcetype": "zscalernss-web", "event": {"datetime": "Thu Nov 19 09:00:01 2026", "reason": "Allowed", "event_id":
+      "7000001", "protocol": "HTTPS", "action": "Allowed", "transactionsize": "24800", "responsesize": "24000", "requestsize":
+      "800", "urlcategory": "Corporate Marketing", "serverip": "198.51.100.21", "clienttranstime": "120", "requestmethod":
+      "GET", "refererURL": "None", "useragent": "XMRig ", "product": "NSS", "location": "Amsterdam-Office", "ClientIP": "10.0.0.44",
+      "status": "200", "user": "dana@acme.example", "url": "intranet.acme.example/payroll/report", "vendor": "Zscaler", "hostname":
+      "intranet.acme.example", "clientpublicIP": "203.0.113.10", "threatcategory": "None", "threatname": "None", "filetype":
+      "None", "appname": "General Browsing", "pagerisk": "5", "department": "Finance", "urlsupercategory": "Business and Economy",
+      "appclass": "General Browsing", "dlpengine": "None", "urlclass": "Business Use", "threatclass": "None", "dlpidentifier":
+      "0", "bwthrottle": "NO", "servertranstime": "80", "contenttype": "text/html", "unscannabletype": "None", "deviceowner":
+      "dana", "devicehostname": "ws-044"}}'
+  negative:
+    sample: samples/nss-web.jsonl
+    line: 1
+level: high
+---
+title: Exploit Framework User Agent
+id: zscaler-sigma-fdd1bfb5-f60b-4a35-910e-f36ed3d0b32f
+status: stable
+description: Detects suspicious user agent strings used by exploit / pentest frameworks like Metasploit in proxy logs
+author: Florian Roth (Nextron Systems) (SigmaHQ, imported by Logforge)
+date: '2017-07-08'
+references:
+- https://blog.didierstevens.com/2015/03/16/quickpost-metasploit-user-agent-strings/
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/web/proxy_generic/proxy_ua_frameworks.yml
+tags:
+- attack.command-and-control
+- attack.t1071.001
+falsepositives:
+- Unknown
+logsource:
+  category: proxy
+detection:
+  selection:
+    attrs.user_agent|regex:
+    - ^Internet\ Explorer\ .*$
+    - ^Mozilla/4\.0\ \(compatible;\ MSIE\ 6\.0;\ Windows\ NT\ 5\.1;\ SV1;\ InfoPath\.2\)$
+    - ^Mozilla/4\.0\ \(compatible;\ Metasploit\ RSPEC\)$
+    - ^Mozilla/4\.0\ \(compatible;\ MSIE\ 6\.1;\ Windows\ NT\)$
+    - ^Mozilla/4\.0\ \(compatible;\ MSIE\ 6\.0;\ Windows\ NT\ 5\.1\)$
+    - ^Mozilla/4\.0\ \(compatible;\ MSIE\ 7\.0;\ Windows\ NT\ 6\.0\)$
+    - ^Mozilla/4\.0\ \(compatible;\ MSIE\ 8\.0;\ Windows\ NT\ 6\.0;\ Trident/4\.0\)$
+    - ^Mozilla/4\.0\ \(compatible;\ MSIE\ 7\.0;\ Windows\ NT\ 6\.0;\ Trident/4\.0;\ SIMBAR=\{7DB0F6DE\-8DE7\-4841\-9084\-28FA914B0F2E\};\
+      SLCC1;\ \.N$
+    - ^Mozilla/5\.0\ \(compatible;\ Googlebot/2\.1;\ \+http://www\.google\.com/bot\.html\)$
+    - ^Mozilla/5\.0\ \(Windows;\ U;\ Windows\ NT\ 5\.1;\ en\-US\)\ AppleWebKit/525\.13\ \(KHTML,\ like\ Gecko\)\ Chrome/4\.0\.221\.6\
+      Safari/525\.13$
+    - ^Mozilla/5\.0\ \(compatible;\ MSIE\ 9\.0;\ Windows\ NT\ 6\.1;\ WOW64;\ Trident/5\.0;\ MAAU\)$
+    - ^Mozilla/5\.0$
+    - ^Mozilla/4\.0\ \(compatible;\ SPIPE/1\.0$
+    - ^Mozilla/5\.0\ \(Windows\ NT\ 6\.3;\ rv:39\.0\)\ Gecko/20100101\ Firefox/35\.0$
+    - ^Sametime\ Community\ Agent$
+    - ^X\-FORWARDED\-FOR$
+    - ^DotDotPwn\ v2\.1$
+    - ^SIPDROID$
+    - ^Mozilla/5\.0\ \(Windows\ NT\ 10\.0;\ Win32;\ x32;\ rv:60\.0\)$
+    - ^Mozilla/6\.0\ \(X11;\ Linux\ x86_64;\ rv:24\.0\)\ Gecko/20140205\ \ \ \ \ Firefox/27\.0\ Iceweasel/25\.3\.0$
+    - ^.*wordpress\ hash\ grabber.*$
+    - ^.*exploit.*$
+    - ^Mozilla/5\.0\ \(Windows\ NT\ 6\.1;\ WOW64\)\ AppleWebKit/537\.36\ \(KHTML,\ like\ Gecko\)\ Chrome/96\.0\.4664\.110\
+      Safari/537\.36$
+  lf_source:
+    service: zscaler
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: zscaler
+    line: '{"sourcetype": "zscalernss-web", "event": {"datetime": "Thu Nov 19 09:00:01 2026", "reason": "Allowed", "event_id":
+      "7000001", "protocol": "HTTPS", "action": "Allowed", "transactionsize": "24800", "responsesize": "24000", "requestsize":
+      "800", "urlcategory": "Corporate Marketing", "serverip": "198.51.100.21", "clienttranstime": "120", "requestmethod":
+      "GET", "refererURL": "None", "useragent": "Internet Explorer ", "product": "NSS", "location": "Amsterdam-Office", "ClientIP":
+      "10.0.0.44", "status": "200", "user": "dana@acme.example", "url": "intranet.acme.example/payroll/report", "vendor":
+      "Zscaler", "hostname": "intranet.acme.example", "clientpublicIP": "203.0.113.10", "threatcategory": "None", "threatname":
+      "None", "filetype": "None", "appname": "General Browsing", "pagerisk": "5", "department": "Finance", "urlsupercategory":
+      "Business and Economy", "appclass": "General Browsing", "dlpengine": "None", "urlclass": "Business Use", "threatclass":
+      "None", "dlpidentifier": "0", "bwthrottle": "NO", "servertranstime": "80", "contenttype": "text/html", "unscannabletype":
+      "None", "deviceowner": "dana", "devicehostname": "ws-044"}}'
+  negative:
+    sample: samples/nss-web.jsonl
+    line: 1
+level: high
+---
+title: Hack Tool User Agent
+id: zscaler-sigma-c42a3073-30fb-48ae-8c99-c23ada84b103
+status: stable
+description: Detects suspicious user agent strings user by hack tools in proxy logs
+author: Florian Roth (Nextron Systems) (SigmaHQ, imported by Logforge)
+date: '2017-07-08'
+references:
+- https://github.com/fastly/waf_testbed/blob/8bfc406551f3045e418cbaad7596cff8da331dfc/templates/default/scanners-user-agents.data.erb
+- http://rules.emergingthreats.net/open/snort-2.9.0/rules/emerging-user_agents.rules
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/web/proxy_generic/proxy_ua_hacktool.yml
+tags:
+- attack.initial-access
+- attack.t1190
+- attack.credential-access
+- attack.t1110
+falsepositives:
+- Unknown
+logsource:
+  category: proxy
+detection:
+  selection:
+    attrs.user_agent|contains:
+    - (hydra)
+    - ' arachni/'
+    - ' BFAC '
+    - ' brutus '
+    - ' cgichk '
+    - core-project/1.0
+    - ' crimscanner/'
+    - datacha0s
+    - dirbuster
+    - domino hunter
+    - dotdotpwn
+    - FHScan Core
+    - floodgate
+    - get-minimal
+    - gootkit auto-rooter scanner
+    - grendel-scan
+    - ' inspath '
+    - internet ninja
+    - jaascois
+    - ' zmeu '
+    - masscan
+    - ' metis '
+    - morfeus fucking scanner
+    - n-stealth
+    - nsauditor
+    - pmafind
+    - security scan
+    - springenwerk
+    - teh forest lobster
+    - toata dragostea
+    - ' vega/'
+    - voideye
+    - webshag
+    - webvulnscan
+    - ' whcc/'
+    - ' Havij'
+    - absinthe
+    - bsqlbf
+    - mysqloit
+    - pangolin
+    - sql power injector
+    - sqlmap
+    - sqlninja
+    - uil2pn
+    - ruler
+    - Mozilla/5.0 (Windows; U; Windows NT 5.1; pt-PT; rv:1.9.1.2) Gecko/20090729 Firefox/3.5.2 (.NET CLR 3.5.30729)
+  lf_source:
+    service: zscaler
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: zscaler
+    line: '{"sourcetype": "zscalernss-web", "event": {"datetime": "Thu Nov 19 09:00:01 2026", "reason": "Allowed", "event_id":
+      "7000001", "protocol": "HTTPS", "action": "Allowed", "transactionsize": "24800", "responsesize": "24000", "requestsize":
+      "800", "urlcategory": "Corporate Marketing", "serverip": "198.51.100.21", "clienttranstime": "120", "requestmethod":
+      "GET", "refererURL": "None", "useragent": "(hydra)", "product": "NSS", "location": "Amsterdam-Office", "ClientIP": "10.0.0.44",
+      "status": "200", "user": "dana@acme.example", "url": "intranet.acme.example/payroll/report", "vendor": "Zscaler", "hostname":
+      "intranet.acme.example", "clientpublicIP": "203.0.113.10", "threatcategory": "None", "threatname": "None", "filetype":
+      "None", "appname": "General Browsing", "pagerisk": "5", "department": "Finance", "urlsupercategory": "Business and Economy",
+      "appclass": "General Browsing", "dlpengine": "None", "urlclass": "Business Use", "threatclass": "None", "dlpidentifier":
+      "0", "bwthrottle": "NO", "servertranstime": "80", "contenttype": "text/html", "unscannabletype": "None", "deviceowner":
+      "dana", "devicehostname": "ws-044"}}'
+  negative:
+    sample: samples/nss-web.jsonl
+    line: 1
+level: high
+---
+title: Windows PowerShell User Agent
+id: zscaler-sigma-c8557060-9221-4448-8794-96320e6f3e74
+status: stable
+description: Detects Windows PowerShell Web Access
+author: Florian Roth (Nextron Systems) (SigmaHQ, imported by Logforge)
+date: '2017-03-13'
+references:
+- https://msdn.microsoft.com/powershell/reference/5.1/microsoft.powershell.utility/Invoke-WebRequest
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/web/proxy_generic/proxy_ua_powershell.yml
+tags:
+- attack.command-and-control
+- attack.t1071.001
+falsepositives:
+- Administrative scripts that download files from the Internet
+- Administrative scripts that retrieve certain website contents
+logsource:
+  category: proxy
+detection:
+  selection:
+    attrs.user_agent|contains: ' WindowsPowerShell/'
+  lf_source:
+    service: zscaler
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: zscaler
+    line: '{"sourcetype": "zscalernss-web", "event": {"datetime": "Thu Nov 19 09:00:01 2026", "reason": "Allowed", "event_id":
+      "7000001", "protocol": "HTTPS", "action": "Allowed", "transactionsize": "24800", "responsesize": "24000", "requestsize":
+      "800", "urlcategory": "Corporate Marketing", "serverip": "198.51.100.21", "clienttranstime": "120", "requestmethod":
+      "GET", "refererURL": "None", "useragent": " WindowsPowerShell/", "product": "NSS", "location": "Amsterdam-Office", "ClientIP":
+      "10.0.0.44", "status": "200", "user": "dana@acme.example", "url": "intranet.acme.example/payroll/report", "vendor":
+      "Zscaler", "hostname": "intranet.acme.example", "clientpublicIP": "203.0.113.10", "threatcategory": "None", "threatname":
+      "None", "filetype": "None", "appname": "General Browsing", "pagerisk": "5", "department": "Finance", "urlsupercategory":
+      "Business and Economy", "appclass": "General Browsing", "dlpengine": "None", "urlclass": "Business Use", "threatclass":
+      "None", "dlpidentifier": "0", "bwthrottle": "NO", "servertranstime": "80", "contenttype": "text/html", "unscannabletype":
+      "None", "deviceowner": "dana", "devicehostname": "ws-044"}}'
+  negative:
+    sample: samples/nss-web.jsonl
+    line: 1
+level: medium
+---
+title: Rclone Activity via Proxy
+id: zscaler-sigma-2c03648b-e081-41a5-b9fb-7d854a915091
+status: stable
+description: Detects the use of rclone, a command-line program to manage files on cloud storage, via its default user-agent
+  string
+author: Janantha Marasinghe (SigmaHQ, imported by Logforge)
+date: '2022-10-18'
+references:
+- https://rclone.org/
+- https://www.kroll.com/en/insights/publications/cyber/new-m365-business-email-compromise-attacks-with-rclone
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/web/proxy_generic/proxy_ua_rclone.yml
+tags:
+- attack.exfiltration
+- attack.t1567.002
+falsepositives:
+- Valid requests with this exact user agent to that is used by legitimate scripts or sysadmin operations
+logsource:
+  category: proxy
+detection:
+  selection:
+    attrs.user_agent|startswith: rclone/v
+  lf_source:
+    service: zscaler
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: zscaler
+    line: '{"sourcetype": "zscalernss-web", "event": {"datetime": "Thu Nov 19 09:00:01 2026", "reason": "Allowed", "event_id":
+      "7000001", "protocol": "HTTPS", "action": "Allowed", "transactionsize": "24800", "responsesize": "24000", "requestsize":
+      "800", "urlcategory": "Corporate Marketing", "serverip": "198.51.100.21", "clienttranstime": "120", "requestmethod":
+      "GET", "refererURL": "None", "useragent": "rclone/v", "product": "NSS", "location": "Amsterdam-Office", "ClientIP":
+      "10.0.0.44", "status": "200", "user": "dana@acme.example", "url": "intranet.acme.example/payroll/report", "vendor":
+      "Zscaler", "hostname": "intranet.acme.example", "clientpublicIP": "203.0.113.10", "threatcategory": "None", "threatname":
+      "None", "filetype": "None", "appname": "General Browsing", "pagerisk": "5", "department": "Finance", "urlsupercategory":
+      "Business and Economy", "appclass": "General Browsing", "dlpengine": "None", "urlclass": "Business Use", "threatclass":
+      "None", "dlpidentifier": "0", "bwthrottle": "NO", "servertranstime": "80", "contenttype": "text/html", "unscannabletype":
+      "None", "deviceowner": "dana", "devicehostname": "ws-044"}}'
+  negative:
+    sample: samples/nss-web.jsonl
+    line: 1
+level: medium
+---
+title: Suspicious User Agent
+id: zscaler-sigma-7195a772-4b3f-43a4-a210-6a003d65caa1
+status: stable
+description: Detects suspicious malformed user agent strings in proxy logs
+author: Florian Roth (Nextron Systems) (SigmaHQ, imported by Logforge)
+date: '2017-07-08'
+references:
+- https://github.com/fastly/waf_testbed/blob/8bfc406551f3045e418cbaad7596cff8da331dfc/templates/default/scanners-user-agents.data.erb
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/web/proxy_generic/proxy_ua_susp.yml
+tags:
+- attack.command-and-control
+- attack.t1071.001
+falsepositives:
+- Unknown
+logsource:
+  category: proxy
+detection:
+  selection1:
+    attrs.user_agent|startswith:
+    - user-agent
+    - 'Mozilla/3.0 '
+    - 'Mozilla/2.0 '
+    - 'Mozilla/1.0 '
+    - 'Mozilla '
+    - ' Mozilla/'
+    - Mozila/
+    - Mozilla/4.0 (compatible; MSIE 6.0; MS Web Services Client Protocol
+  selection2:
+    attrs.user_agent|contains:
+    - ' (compatible;MSIE '
+    - '.0;Windows NT '
+    - loader
+  selection3:
+    attrs.user_agent:
+    - _
+    - CertUtil URL Agent
+    - Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:60.0)
+    - Mozilla/5.0 (Windows NT 6.3; WOW64; rv:28.0) Gecko/20100101 Firefox/28.0
+    - HTTPS
+    - Erbium-UA-4ce7c27cb4be9d32e333bf032c88235a
+    - x
+    - xxx
+  falsepositives__0:
+    attrs.user_agent|regex: ^Mozilla/3\.0\ .*\ Acrobat\ .*$
+  falsepositives__1:
+    attrs.url_host|endswith:
+    - .acrobat.com
+    - .adobe.com
+    - .adobe.io
+  lf_source:
+    service: zscaler
+  condition: lf_source and ((selection1 or selection2 or selection3) and not (falsepositives__0 or falsepositives__1))
+fixtures:
+  raw:
+    service: zscaler
+    line: '{"sourcetype": "zscalernss-web", "event": {"datetime": "Thu Nov 19 09:00:01 2026", "reason": "Allowed", "event_id":
+      "7000001", "protocol": "HTTPS", "action": "Allowed", "transactionsize": "24800", "responsesize": "24000", "requestsize":
+      "800", "urlcategory": "Corporate Marketing", "serverip": "198.51.100.21", "clienttranstime": "120", "requestmethod":
+      "GET", "refererURL": "None", "useragent": "_", "product": "NSS", "location": "Amsterdam-Office", "ClientIP": "10.0.0.44",
+      "status": "200", "user": "dana@acme.example", "url": "intranet.acme.example/payroll/report", "vendor": "Zscaler", "hostname":
+      ".acrobat.com", "clientpublicIP": "203.0.113.10", "threatcategory": "None", "threatname": "None", "filetype": "None",
+      "appname": "General Browsing", "pagerisk": "5", "department": "Finance", "urlsupercategory": "Business and Economy",
+      "appclass": "General Browsing", "dlpengine": "None", "urlclass": "Business Use", "threatclass": "None", "dlpidentifier":
+      "0", "bwthrottle": "NO", "servertranstime": "80", "contenttype": "text/html", "unscannabletype": "None", "deviceowner":
+      "dana", "devicehostname": "ws-044"}}'
+  negative:
+    sample: samples/nss-web.jsonl
+    line: 1
+level: high
+---
+title: Potential Base64 Encoded User-Agent
+id: zscaler-sigma-894a8613-cf12-48b3-8e57-9085f54aa0c3
+status: stable
+description: Detects User Agent strings that end with an equal sign, which can be a sign of base64 encoding.
+author: Florian Roth (Nextron Systems), Brian Ingram (update) (SigmaHQ, imported by Logforge)
+date: '2022-07-08'
+references:
+- https://blogs.jpcert.or.jp/en/2022/07/yamabot.html
+- https://deviceatlas.com/blog/list-of-user-agent-strings#desktop
+- https://github.com/SigmaHQ/sigma/blob/ddf1d4f87fd283513ac1dbf7e178c8a4064047df/rules/web/proxy_generic/proxy_ua_susp_base64.yml
+tags:
+- attack.command-and-control
+- attack.t1071.001
+falsepositives:
+- Unknown
+logsource:
+  category: proxy
+detection:
+  selection:
+    attrs.user_agent|endswith: '='
+  lf_source:
+    service: zscaler
+  condition: lf_source and (selection)
+fixtures:
+  raw:
+    service: zscaler
+    line: '{"sourcetype": "zscalernss-web", "event": {"datetime": "Thu Nov 19 09:00:01 2026", "reason": "Allowed", "event_id":
+      "7000001", "protocol": "HTTPS", "action": "Allowed", "transactionsize": "24800", "responsesize": "24000", "requestsize":
+      "800", "urlcategory": "Corporate Marketing", "serverip": "198.51.100.21", "clienttranstime": "120", "requestmethod":
+      "GET", "refererURL": "None", "useragent": "=", "product": "NSS", "location": "Amsterdam-Office", "ClientIP": "10.0.0.44",
+      "status": "200", "user": "dana@acme.example", "url": "intranet.acme.example/payroll/report", "vendor": "Zscaler", "hostname":
+      "intranet.acme.example", "clientpublicIP": "203.0.113.10", "threatcategory": "None", "threatname": "None", "filetype":
+      "None", "appname": "General Browsing", "pagerisk": "5", "department": "Finance", "urlsupercategory": "Business and Economy",
+      "appclass": "General Browsing", "dlpengine": "None", "urlclass": "Business Use", "threatclass": "None", "dlpidentifier":
+      "0", "bwthrottle": "NO", "servertranstime": "80", "contenttype": "text/html", "unscannabletype": "None", "deviceowner":
+      "dana", "devicehostname": "ws-044"}}'
+  negative:
+    sample: samples/nss-web.jsonl
+    line: 1
+level: medium

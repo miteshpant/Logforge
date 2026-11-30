@@ -29,12 +29,31 @@ class CaseNotFound(LookupError):
     pass
 
 
+# Fallbacks when the named field is empty: where the source packs put the same thing (docs/response.md#playbook-library).
+_FALLBACKS = {"user": ("user_id", "attrs.ocsf.actor.user.name"), "hostname": ("host", "attrs.ocsf.device.hostname")}
+# More entities for response playbooks (targets of containment steps); not used for case grouping.
+EXTRA_ENTITIES = {"access_key": ("attrs.ct.userIdentity.accessKeyId",), "bucket": ("attrs.bucket_name",),
+                  "trail": ("attrs.ct.requestParameters.name",), "url": ("attrs.url", "url"),
+                  "message_id": ("attrs.internet_message_id", "attrs.message_id")}
+
+
+def _path(event: Dict[str, Any], path: str) -> Any:
+    current: Any = event
+    for part in path.split("."):
+        if not isinstance(current, dict):
+            return None
+        current = current.get(part)
+    return current
+
+
 def _field(event: Dict[str, Any], name: str) -> Any:
     value = event.get(name)
     if value in (None, "") and isinstance(event.get("attrs"), dict):
         value = event["attrs"].get(name)
-    if value in (None, "") and name == "hostname":
-        value = event.get("host")
+    for fallback in _FALLBACKS.get(name, ()):
+        if value not in (None, ""):
+            break
+        value = _path(event, fallback)
     return value
 
 
@@ -53,6 +72,12 @@ def alert_summary(row: Dict[str, Any]) -> Dict[str, Any]:
         value = _field(event if isinstance(event, dict) else {}, name)
         if value not in (None, ""):
             entities[name] = [str(value)]
+    for name, paths in EXTRA_ENTITIES.items():
+        for path in paths:
+            value = _path(event if isinstance(event, dict) else {}, path)
+            if value not in (None, "") and not isinstance(value, (dict, list)):
+                entities[name] = [str(value)]
+                break
     created = row.get("created_at")
     extra: Dict[str, Any] = {}
     attrs = event.get("attrs") if isinstance(event, dict) and isinstance(event.get("attrs"), dict) else {}

@@ -1,0 +1,75 @@
+# Sigma stage, one 500-event batch, 311 rules (tests/bench/sigma_batch_profile.py --profile)
+
+## Before
+warm 1.897 s
+batch 1.978 s
+   Ordered by: cumulative time
+   List reduced from 249 to 28 due to restriction <28>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        1    0.000    0.000    6.636    6.636 asyncio/runners.py:160(run)
+        3    0.000    0.000    6.635    2.212 asyncio/base_events.py:651(run_until_complete)
+        1    0.000    0.000    6.635    6.635 asyncio/runners.py:86(run)
+        3    0.000    0.000    6.635    2.212 asyncio/base_events.py:627(run_forever)
+        6    0.000    0.000    6.635    1.106 asyncio/base_events.py:1910(_run_once)
+        6    0.000    0.000    6.635    1.106 asyncio/events.py:86(_run)
+        6    0.000    0.000    6.635    1.106 {method 'run' of '_contextvars.Context' objects}
+        1    0.000    0.000    6.635    6.635 tests/bench/sigma_batch_profile.py:19(run)
+        1    0.172    0.172    6.635    6.635 apps/api/sigma_engine.py:511(evaluate_logs_against_rules)
+   147500    0.401    0.000    4.816    0.000 apps/api/sigma_engine.py:869(_evaluate_rule_against_normalized_log)
+   147500    0.112    0.000    3.505    0.000 apps/api/sigma_engine.py:952(_evaluate_condition_logic)
+   147500    0.209    0.000    3.394    0.000 apps/api/sigma_condition.py:332(evaluate_condition)
+   147500    0.224    0.000    2.691    0.000 apps/api/sigma_condition.py:313(parse_condition)
+   147500    0.591    0.000    1.624    0.000 apps/api/sigma_engine.py:994(_dict_to_sigma_rule)
+   147500    0.619    0.000    1.192    0.000 apps/api/sigma_condition.py:76(tokenize)
+   147500    0.066    0.000    1.165    0.000 apps/api/sigma_condition.py:218(parse)
+152000/147500    0.079    0.000    1.062    0.000 apps/api/sigma_condition.py:226(parse_or)
+161000/155000    0.101    0.000    0.938    0.000 apps/api/sigma_condition.py:236(parse_and)
+   280000    0.332    0.000    0.812    0.000 apps/api/sigma_engine.py:309(evaluate_selection)
+188000/168500    0.146    0.000    0.779    0.000 apps/api/sigma_condition.py:246(parse_not)
+177500/168500    0.230    0.000    0.548    0.000 apps/api/sigma_condition.py:253(parse_primary)
+   147500    0.133    0.000    0.479    0.000 apps/api/security_analytics.py:129(__post_init__)
+  2543636    0.366    0.000    0.366    0.000 {method 'get' of 'dict' objects}
+   280000    0.219    0.000    0.362    0.000 apps/api/sigma_engine.py:352(_get_field_value)
+    54500    0.050    0.000    0.360    0.000 apps/api/sigma_condition.py:177(evaluate)
+  1082500    0.221    0.000    0.304    0.000 apps/api/sigma_condition.py:201(peek)
+   147509    0.298    0.000    0.298    0.000 {method 'strftime' of 'datetime.date' objects}
+   707016    0.241    0.000    0.241    0.000 {method 'match' of 're.Pattern' objects}
+
+
+## After
+warm 0.472 s
+batch 0.46 s
+   Ordered by: cumulative time
+   List reduced from 237 to 28 due to restriction <28>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        1    0.000    0.000    1.859    1.859 asyncio/runners.py:160(run)
+        3    0.000    0.000    1.858    0.619 asyncio/base_events.py:651(run_until_complete)
+        1    0.000    0.000    1.858    1.858 asyncio/runners.py:86(run)
+        3    0.000    0.000    1.858    0.619 asyncio/base_events.py:627(run_forever)
+        6    0.000    0.000    1.858    0.310 asyncio/base_events.py:1910(_run_once)
+        6    0.000    0.000    1.858    0.310 asyncio/events.py:86(_run)
+        6    0.000    0.000    1.858    0.310 {method 'run' of '_contextvars.Context' objects}
+        1    0.000    0.000    1.858    1.858 tests/bench/sigma_batch_profile.py:19(run)
+        1    0.060    0.060    1.858    1.858 apps/api/sigma_engine.py:511(evaluate_logs_against_rules)
+   147500    0.316    0.000    1.791    0.000 apps/api/sigma_engine.py:873(_evaluate_rule_against_normalized_log)
+   280000    0.270    0.000    0.703    0.000 apps/api/sigma_engine.py:309(evaluate_selection)
+   147500    0.077    0.000    0.686    0.000 apps/api/sigma_engine.py:956(_evaluate_condition_logic)
+   147500    0.160    0.000    0.608    0.000 apps/api/sigma_condition.py:349(evaluate_condition)
+   280000    0.194    0.000    0.332    0.000 apps/api/sigma_engine.py:352(_get_field_value)
+    54500    0.038    0.000    0.304    0.000 apps/api/sigma_condition.py:178(evaluate)
+  1218791    0.159    0.000    0.159    0.000 {method 'get' of 'dict' objects}
+    54500    0.043    0.000    0.153    0.000 apps/api/sigma_condition.py:173(_targets)
+   168500    0.064    0.000    0.109    0.000 fnmatch.py:64(fnmatchcase)
+    32515    0.021    0.000    0.091    0.000 {built-in method builtins.any}
+   226000    0.059    0.000    0.089    0.000 apps/api/sigma_condition.py:380(<lambda>)
+   575002    0.074    0.000    0.074    0.000 {method 'items' of 'dict' objects}
+   135500    0.029    0.000    0.069    0.000 apps/api/sigma_condition.py:188(<genexpr>)
+   101000    0.026    0.000    0.065    0.000 apps/api/sigma_condition.py:118(evaluate)
+   565849    0.053    0.000    0.053    0.000 {built-in method builtins.isinstance}
+   267501    0.047    0.000    0.047    0.000 {method 'split' of 'str' objects}
+   168516    0.045    0.000    0.045    0.000 {method 'match' of 're.Pattern' objects}
+8000/7500    0.005    0.000    0.044    0.000 apps/api/sigma_condition.py:157(evaluate)
+16500/15500    0.006    0.000    0.035    0.000 apps/api/sigma_condition.py:141(evaluate)
+

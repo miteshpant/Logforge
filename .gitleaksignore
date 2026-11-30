@@ -6,3 +6,5 @@ f24f9009de78f871b26d16b8f474dc756e09458c:tests/test_ai_orchestrator.py:generic-a
 acdf94b5acb1434a469faa6eb4e5bcffce586c71:tests/test_ai_orchestrator.py:generic-api-key:202
 acdf94b5acb1434a469faa6eb4e5bcffce586c71:tests/test_ai_orchestrator.py:gitlab-pat:208
 acdf94b5acb1434a469faa6eb4e5bcffce586c71:tests/test_ai_orchestrator.py:private-key:209
+# The ingest key placeholder (lf_...) in the compose Kafka receiver comment (commit c095766); since reworded.
+c0957669e2fdb12b15274930a27d91e17599bd4c:infra/docker/compose.yml:generic-api-key:338
