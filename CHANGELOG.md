@@ -16,6 +16,13 @@ upgrade.
   ClickHouse write clients pooled, and session activity written at most
   every 5 minutes instead of a mutation per request
   ([benchmarks](docs/benchmarks/README.md#ingest-speed-2026-11-30)).
+- **Detection on Windows events**: every required selection's equalities are
+  indexed, and required suffixes, prefixes and substrings are checked before a
+  rule is evaluated; the index is cached per set of detections. 500 Windows
+  events x 1,924 rules: 2.33 -> 1.03 s, identical matches. One tenant now
+  goes through detection at 2,045 events/s on one worker (2,220/s spread over
+  two). Alert rule state is written once a minute for quiet evaluations; the
+  storage-quota job no longer scans the log table.
 
 ### Added
 

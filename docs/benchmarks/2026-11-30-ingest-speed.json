@@ -75,6 +75,59 @@
       "seconds_after_stored_until_detection_caught_up": 15.1,
       "seconds_until_fully_processed": 53.5,
       "fully_processed_per_second": 1869
+    },
+    "round2_one_worker": {
+      "writers": 8,
+      "batch": 500,
+      "api_replicas": 1,
+      "seconds_sending": 30.9,
+      "accepted_events": 86500,
+      "failed_requests": 0,
+      "accepted_per_second": 2801,
+      "request_bytes": 19686058,
+      "stored_events": 86500,
+      "seconds_until_stored": 39.1,
+      "stored_per_second": 2214,
+      "machine": "4 vCPUs, every service on one host",
+      "label": "Round 2, API + 1 worker: + index on every required selection and on required suffixes/prefixes/substrings, index cached, quota scan gone, rule state once a minute (2336410..642e583)",
+      "seconds_after_stored_until_detection_caught_up": 2.3,
+      "seconds_until_fully_processed": 42.3,
+      "fully_processed_per_second": 2045
+    },
+    "round2_two_workers_spread": {
+      "writers": 8,
+      "batch": 500,
+      "api_replicas": 1,
+      "seconds_sending": 30.9,
+      "accepted_events": 81000,
+      "failed_requests": 0,
+      "accepted_per_second": 2625,
+      "request_bytes": 18428692,
+      "stored_events": 81000,
+      "seconds_until_stored": 35.5,
+      "stored_per_second": 2282,
+      "machine": "4 vCPUs, every service on one host",
+      "label": "Round 2, API + 2 workers, the tenant spread over partitions (LOGFORGE_SPREAD_TENANTS) with correlation state in Redis",
+      "seconds_after_stored_until_detection_caught_up": 0.1,
+      "seconds_until_fully_processed": 36.5,
+      "fully_processed_per_second": 2220,
+      "worker_cpu_mean_busy_percent": [
+        44.7,
+        28.7
+      ]
+    }
+  },
+  "windows_sigma_stage": {
+    "what": "500 Windows events (the windows pack's fixtures, shuffled) x 1,924 rules (the tenant's + the SigmaHQ windows pack), in process, best of 3",
+    "before_round2_seconds": 2.33,
+    "after_round2_seconds": 1.031,
+    "rules_evaluated_per_event_median": {
+      "before": 164,
+      "after": 70
+    },
+    "matches": {
+      "before": 666,
+      "after": 666
     }
   }
 }
