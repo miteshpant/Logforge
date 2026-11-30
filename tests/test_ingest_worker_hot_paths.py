@@ -106,3 +106,35 @@ def test_session_activity_is_written_at_most_every_five_minutes():
     assert us._activity_due("tok", now=1000.0 + us.SESSION_ACTIVITY_EVERY_S - 1) is False
     assert us._activity_due("other", now=1001.0) is True
     assert us._activity_due("tok", now=1000.0 + us.SESSION_ACTIVITY_EVERY_S) is True
+
+
+def test_quota_sync_lists_tenants_from_recent_ingestion_stats_not_a_log_scan(monkeypatch):
+    import importlib
+    import types
+    from datetime import datetime, timedelta, timezone
+
+    # The module builds a global service at import, which connects to ClickHouse: stub what it builds.
+    stub = types.SimpleNamespace(DatabaseLayer=lambda *a, **k: None)
+    monkeypatch.setitem(sys.modules, "database_layer", stub)
+    tenant_stub = types.SimpleNamespace(TenantService=lambda *a, **k: None)
+    monkeypatch.setitem(sys.modules, "services.tenant_service", tenant_stub)
+    monkeypatch.delitem(sys.modules, "services.storage_quota_sync_service", raising=False)
+    module = importlib.import_module("services.storage_quota_sync_service")
+    monkeypatch.delitem(sys.modules, "services.storage_quota_sync_service")
+    StorageQuotaSyncService = module.StorageQuotaSyncService
+
+    seen = []
+
+    class Db:
+        async def execute_query(self, query, params):
+            seen.append((" ".join(query.split()), params))
+            return []
+
+    svc = StorageQuotaSyncService.__new__(StorageQuotaSyncService)
+    svc.db = Db()
+    old = datetime.now(timezone.utc) - timedelta(days=9)
+    svc._last_refresh_times = {"t1": old, "t2": datetime.now(timezone.utc)}
+    asyncio.run(svc.sync_all_tenant_storage_quotas())
+    (query, params), = seen
+    assert "FROM ingestion_stats_mt" in query and "logs_raw_mt" not in query
+    assert params["since"] == old  # never later than a tenant's own last refresh
