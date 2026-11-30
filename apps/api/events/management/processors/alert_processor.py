@@ -21,6 +21,10 @@ from constants.alert_constants import (
 
 logger = logging.getLogger(__name__)
 
+
+RULE_STATE_EVERY_S = 60
+_rule_state_pending: Dict[tuple, list] = {}
+
 class AlertProcessor:
     """
     Main alert processing engine that coordinates rule matching and alert generation.
@@ -419,6 +423,17 @@ class AlertProcessor:
         try:
             from dao.alert_dao import AlertDAO
             import json
+            import time
+
+            # A quiet evaluation (evaluated, nothing triggered) is counted here and written at most once per
+            # RULE_STATE_EVERY_S per rule, with every evaluation since: it was a read and a write of the rule's
+            # state on every batch. A trigger or a failure is written at once, with the pending count.
+            key = (rule_id, customer_id)
+            pending = _rule_state_pending.setdefault(key, [0, 0.0])  # [evaluations not yet written, last write]
+            pending[0] += 1
+            if not triggered and evaluation_success and time.monotonic() - pending[1] < RULE_STATE_EVERY_S:
+                return
+            evaluations, pending[0], pending[1] = pending[0], 0, time.monotonic()
 
             alert_dao = AlertDAO()
 
@@ -432,7 +447,7 @@ class AlertProcessor:
                 'rule_id': rule_id,
                 'customer_id': customer_id,
                 'last_evaluation': now,
-                'evaluation_count': (current_state.get('evaluation_count', 0) if current_state else 0) + 1,
+                'evaluation_count': (current_state.get('evaluation_count', 0) if current_state else 0) + evaluations,
                 'consecutive_failures': 0 if evaluation_success else (current_state.get('consecutive_failures', 0) if current_state else 0) + 1,
                 'updated_at': now
             }

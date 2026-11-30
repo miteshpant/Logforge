@@ -138,3 +138,44 @@ def test_quota_sync_lists_tenants_from_recent_ingestion_stats_not_a_log_scan(mon
     (query, params), = seen
     assert "FROM ingestion_stats_mt" in query and "logs_raw_mt" not in query
     assert params["since"] == old  # never later than a tenant's own last refresh
+
+
+def test_quiet_rule_evaluations_are_written_once_a_minute_with_their_count(monkeypatch):
+    import types
+
+    from events.management.processors import alert_processor as ap
+
+    writes, states = [], {}
+
+    class Dao:
+        async def get_rule_state(self, rule_id, customer_id):  # parses state_data, as AlertDAO does
+            import json
+
+            state = states.get(rule_id)
+            return dict(state, state_data=json.loads(state["state_data"])) if state else None
+
+        async def update_rule_state(self, state):
+            writes.append(state)
+            states[state["rule_id"]] = state
+            return True
+
+    monkeypatch.setitem(sys.modules, "dao.alert_dao", types.SimpleNamespace(AlertDAO=Dao))
+    ap._rule_state_pending.clear()
+    p = ap.AlertProcessor.__new__(ap.AlertProcessor)
+    clock = [1000.0]
+    monkeypatch.setattr("time.monotonic", lambda: clock[0])
+
+    async def evaluate(**kw):
+        await p._update_rule_state("r", "t", kw.get("triggered", False), kw.get("ok", True))
+
+    asyncio.run(evaluate())                      # first: written (nothing written before)
+    for _ in range(4):
+        clock[0] += 1
+        asyncio.run(evaluate())                  # quiet, within the minute: held back
+    assert len(writes) == 1 and writes[0]["evaluation_count"] == 1
+    clock[0] += 1
+    asyncio.run(evaluate(triggered=True))        # a trigger: written now, with the held-back evaluations
+    assert len(writes) == 2 and writes[1]["evaluation_count"] == 6 and writes[1]["trigger_count"] == 1
+    clock[0] += ap.RULE_STATE_EVERY_S
+    asyncio.run(evaluate())                      # a minute later: written
+    assert len(writes) == 3 and writes[2]["evaluation_count"] == 7
