@@ -155,3 +155,74 @@ def test_results_are_kept_per_set_of_absent_fields():
     assert len(index.presence._memo) == 1
     assert [e[1]["id"] for e in index.candidates({"command_line": "x"}, get)] == ["r"]
     assert len(index.presence._memo) == 2
+
+
+# -- anchors, required selections, the per-event value cache, the index cache ----------------------------------
+
+def _index(rules):
+    engine = _engine()
+    return engine, _RuleIndex([(r, engine._dict_to_sigma_rule(r)) for r in rules])
+
+
+def _ids(engine, index, event):
+    engine.condition_evaluator.begin_event(event)
+    try:
+        return [e[1]["id"] for e in index.candidates(event, engine.condition_evaluator._get_field_value)]
+    finally:
+        engine.condition_evaluator.end_event()
+
+
+def test_anchors_drop_rules_whose_required_suffix_prefix_or_substring_is_missing():
+    rules = [
+        {"id": "ends", "title": "t", "detection": {"sel": {"Image|endswith": ["\\cmd.exe", "\\pwsh.exe"]}, "condition": "sel"}},
+        {"id": "starts", "title": "t", "detection": {"sel": {"Image|startswith": "C:\\Temp\\"}, "condition": "sel"}},
+        {"id": "has", "title": "t", "detection": {"sel": {"CommandLine|contains": ["-enc ", "downloadstring"]}, "condition": "sel"}},
+        {"id": "all", "title": "t", "detection": {"sel": {"CommandLine|contains|all": ["net", "user /add"]}, "condition": "sel"}},
+        {"id": "short", "title": "t", "detection": {"sel": {"CommandLine|contains": ["ab"]}, "condition": "sel"}},
+        {"id": "optional", "title": "t", "detection": {"a": {"Image|endswith": "\\x.exe"}, "b": {"User": "root"},
+                                                     "condition": "a or b"}},
+    ]
+    engine, index = _index(rules)
+    assert set(_ids(engine, index, {"Image": "C:\\Windows\\System32\\CMD.EXE", "CommandLine": "whoami"})) == \
+        {"ends", "short", "optional"}
+    assert set(_ids(engine, index, {"Image": "c:\\temp\\a.exe", "CommandLine": "IEX (x).DownloadString(y)"})) == \
+        {"starts", "has", "short", "optional"}
+    assert "all" in _ids(engine, index, {"CommandLine": "net user /add bob"})
+    assert "all" not in _ids(engine, index, {"CommandLine": "net user bob"})
+    assert _ids(engine, index, {}) == []  # absent fields fail every key
+
+
+def test_equalities_of_every_required_selection_are_indexed():
+    rule = {"id": "r", "title": "t", "detection": {
+        "lf_source": {"service": "windows"}, "selection": {"attrs.event_id": 4688, "x|contains": "y"},
+        "condition": "lf_source and (selection)"}}
+    engine, index = _index([rule])
+    (fields, table), = index.groups.items()
+    assert fields == ("attrs.event_id", "service") and list(table) == [("4688", "windows")]
+    assert _ids(engine, index, {"service": "windows", "attrs": {"event_id": 4624}, "x": "y"}) == []
+    assert _ids(engine, index, {"service": "windows", "attrs": {"event_id": 4688}, "x": "y"}) == ["r"]
+
+
+def test_the_value_cache_belongs_to_one_event():
+    evaluator = SigmaConditionEvaluator()
+    a, b = {"user": "alice"}, {"user": "bob"}
+    evaluator.begin_event(a)
+    assert evaluator._get_field_value(a, "user") == "alice"
+    assert evaluator._get_field_value(b, "user") == "bob"  # another event: looked up, not served from a's cache
+    evaluator.end_event()
+    assert evaluator._get_field_value(a, "user") == "alice"
+
+
+def test_a_cached_index_is_bound_to_each_batch_s_rules():
+    engine = _engine()
+    rule = {"id": "r", "title": "old", "severity": "low",
+            "detection": {"sel": {"command_line|contains": "x"}, "condition": "sel"}}
+    first = _RuleIndex.for_batch([(rule, engine._dict_to_sigma_rule(rule))])
+    changed = dict(rule, title="new", severity="high")
+    second = _RuleIndex.for_batch([(changed, engine._dict_to_sigma_rule(changed))])
+    assert second.groups is first.groups and second.presence is first.presence  # built once
+    get = engine.condition_evaluator._get_field_value
+    (_, rule_dict, sigma_rule), = second.candidates({"command_line": "x"}, get)
+    assert rule_dict["severity"] == "high" and sigma_rule.title == "new"
+    other = dict(rule, detection={"sel": {"command_line|contains": "z"}, "condition": "sel"})
+    assert _RuleIndex.for_batch([(other, engine._dict_to_sigma_rule(other))]).anchors is not first.anchors
