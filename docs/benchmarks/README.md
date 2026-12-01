@@ -130,6 +130,109 @@ Two bugs were found on the way, and these runs include both fixes:
   rebalancing. The consumer now uses a 45 s session, 60 s rebalance and
   300 s poll limit (`LOGFORGE_KAFKA_*`).
 
+### Ingest speed: 2026-11-30
+
+The worker was the limit again: at 100% of its core, with the Sigma stage about half of it. Each step below was
+profiled under load (py-spy on the worker, ClickHouse's query and part logs), fixed, tested and measured again.
+Same setup each time: one tenant with ~315 Sigma rules and correlation, API + 1 worker, 8 writers for 30 s, every
+service on one 4-vCPU host whose `logs_raw_mt` already held 109 M rows. "Fully processed" counts until the
+detection consumer group's lag was back at 0. Raw results:
+[2026-11-30-ingest-speed.json](./2026-11-30-ingest-speed.json).
+
+| After | Accepted | Stored | Fully processed | Detection caught up |
+|---|---|---|---|---|
+| Before | 2,764/s | 1,684/s | **622/s** | 86.5 s after storage |
+| 1. Rules skipped for lack of fields | 2,989/s | 1,755/s | 1,483/s | 8.6 s |
+| 2. Field names mapped once; alert logs converted once per batch | 2,402/s | 2,154/s | 1,804/s | 6.5 s |
+| 3. Pooled ClickHouse write clients; session activity every 5 min | 3,243/s | 2,663/s | **1,869/s** | 15.1 s |
+
+1. **Rules an event can't match are skipped.** 273 of the tenant's 299 per-event rules couldn't be indexed by
+   value (`contains`/`endswith` on `command_line`, `process_name`, ...), so every event was checked against all
+   of them. The engine's own matcher now says which fields each selection needs; the condition is evaluated in
+   three-valued logic, and a rule is dropped only when it's false whatever its other selections do. Every
+   shipped rule on every event we have gives identical matches with and without it
+   (`tests/test_rule_presence_filter.py`); the detection suites and evaluation baseline are unchanged. Sigma
+   stage per 500 events:
+
+   | Events | Rules | Without | With |
+   |---|---|---|---|
+   | Web (the benchmark's) | 315 | 0.419 s | 0.013 s (32×) |
+   | Network (replay corpus) | 1,924 | 0.456 s | 0.178 s (2.6×) |
+   | Other sources (replay corpus) | 1,924 | 0.486 s | 0.316 s (1.5×) |
+   | Windows (replay corpus) | 1,924 | 1.885 s | 1.312 s (1.4×) |
+
+   **Windows events against the full SigmaHQ Windows pack stay the heaviest case**: ~380 events/s per core for
+   detection alone. They carry the fields the rules test, so few rules can be skipped.
+2. **Per-event work done once.** Field mapping worked out each field name's standard name for every field of
+   every event (up to ten `re.sub` per unmapped name): now once per name (12.0 → 3.1 ms per 500 events, same
+   output). The alert processor turned every log into a dict again for each alert rule, and converted batches
+   before checking whether the tenant had any alert rules.
+3. **Per-batch and per-request round trips.** The worker created a ClickHouse client for every write (a
+   connection and two queries; 2,060 times in one run): clients are now pooled. Every request with a session
+   token ran `ALTER TABLE user_sessions_mt UPDATE last_activity`, a mutation that rewrites parts: now at most
+   once per 5 minutes per session (idle sign-out keeps its own clock).
+
+The worker now averages 62% of a core. ClickHouse (104% mean, peaks of 334%), the API (51%) and MinIO share the
+same 4 vCPUs, so this host is the limit, not the worker. What the ClickHouse logs still show per batch, for later:
+about ten single-row inserts (usage, quota, rule state, audit, stats), each a new part to merge; an `entities_mt`
+insert of ~100 ms; and the storage-quota job's `SELECT DISTINCT customer_id FROM logs_raw_mt`, a full scan
+(2.4 s of CPU) that runs every 30 minutes in each process.
+
+#### Round 2 (issue #23)
+
+| After | Accepted | Stored | Fully processed | Detection caught up |
+|---|---|---|---|---|
+| Round 1 (above) | 3,243/s | 2,663/s | 1,869/s | 15.1 s after storage |
+| Round 2, API + 1 worker | 2,801/s | 2,214/s | **2,045/s** | 2.3 s |
+| Round 2, API + 2 workers, tenant spread, correlation in Redis | 2,625/s | 2,282/s | **2,220/s** | 0.1 s |
+
+- **Windows detection.** The value index used only each rule's first required selection (`lf_source`: service,
+  channel), so a process-creation event was still evaluated against up to ~940 rules. Now every required
+  selection's equalities are indexed (service, channel *and* event_id), and the `endswith` / `startswith` /
+  `contains` keys of required selections must be met before a rule is evaluated (suffix and prefix tables, a
+  trigram index for substrings, compared as the matcher compares). Field values are cached per event, and the
+  index is built once per set of detections (~0.2 s for 1,900 rules, every batch before) and bound to each
+  batch's rule objects. 500 Windows events (the pack's fixtures) x 1,924 rules: **2.33 → 1.03 s**, rules
+  evaluated per event (median) 164 → 70, identical matches (666); web events unchanged.
+- **Per-batch writes.** An alert rule's quiet evaluations are written once a minute with their count instead
+  of a read and a write per rule per batch; a trigger or a failure is written at once. Usage, quota, stats and
+  audit records stay immediate.
+- **The quota job's scan** of `logs_raw_mt` (a full scan every 30 minutes per process) now reads the tenants
+  with recent rows in `ingestion_stats_mt`, which gives the same answer.
+- **Several workers for one tenant** (`LOGFORGE_SPREAD_TENANTS`, `CORRELATION_STATE=redis`, now passed
+  through by compose): detection kept up with storage (0.1 s behind), and the two workers averaged 45% and
+  29% of a core. On this host ClickHouse (106%) and the API (48%) set the pace, so a second worker adds little
+  here. From `docker stats` samples (rough): **~2,500–3,000 web events/s per worker core**, so 50,000 events/s
+  would need on the order of 17–20 worker cores plus ClickHouse to match, which is a dedicated-node run.
+
+#### Windows events end to end
+
+`ingest_bench.py --events windows --install-pack` sends raw Windows records as a collector would (nxlog Security
+and Winlogbeat Sysmon JSON in `msg`, parsed by the windows pack's pipeline): routine activity (logons, process
+creation by common programs, Sysmon process / network / file events) with 1% of the pack's 1,604 raw attack
+records, against the full pack (~1,600 rules plus the tenant's ~315). API + 1 worker, same host.
+
+| After | Accepted | Stored | Fully processed | Detection caught up |
+|---|---|---|---|---|
+| Null-field fix (below) | 3,100/s | 850/s | **718/s** | 17.0 s after storage |
+| Rule list kept 5 s and prepared once | 3,108/s | 858/s | **828/s** | 0.1 s |
+
+- **A data-loss bug, found by this benchmark.** The pack's pipeline sets `src_ip` to null for events without an
+  IP (Sysmon process and file events, 4688); the writer passed the None to a non-Nullable column, the whole
+  batch's insert failed, and after its retry budget the message was skipped: 36 batches lost in the first run.
+  Null fields are now written as the column's empty value, and a message skipped after its retry budget is kept
+  in `$LOGFORGE_DLQ_DIR/skipped/` instead of vanishing.
+- **Per-batch rule handling.** With ~1,900 rules every batch read the rule list from Redis and decoded it (~8% of
+  the worker) and turned each rule into a SigmaRule (~14%). The rule cache now keeps the list for
+  `LOGFORGE_SIGMA_RULES_LOCAL_TTL_S` (5 s; invalidating in this process drops it at once) and the engine prepares
+  a list once. Detection went from 37% to 19% of the worker.
+- The worker averages 83% of a core: on Windows events it is the limit, with the pack's parsing pipeline (~25%)
+  now its largest stage, then detection (~19%) and storage.
+
+**Still open** (enterprise plan 1.1): numbers on dedicated nodes, a spread tenant over several workers, and the
+50,000 events/s per node target, which this profile says needs detection for Windows-heavy tenants outside Python's
+single core per process (more worker processes per node, or the rule matcher compiled).
+
 ### Query latency
 
 | Query | 1 M rows p50 / p95 | 10 M rows p50 / p95 |
@@ -486,6 +589,9 @@ The time is the system's part of the 15-minute target in
 
 | Date | Setup | Ingest (events/s) | Ingest → searchable | Slowest query p95 @ 10 M |
 |---|---|---|---|---|
+| 2026-11-30 | single node, 4 vCPU; Windows events through the windows pack (pipeline, ~1,900 rules), 1 worker | 3,108 accepted, 858 stored, **828 through detection** | — | — |
+| 2026-11-30 | single node, 4 vCPU; ingest speed round 2 (required selections and suffix/prefix/substring index, rule state once a minute), one tenant | 1 worker: 2,045 through detection; 2 workers, tenant spread: 2,220 (workers at 45% / 29% of a core) | — | — |
+| 2026-11-30 | single node, 4 vCPU; ingest speed (rules skipped for lack of fields, per-event work once, pooled clients), one tenant, API + 1 worker | 3,243 accepted, 2,663 stored, **1,869 through detection** (was 622 on the same host) | — | — |
 | 2026-11-17 | single node, 4 vCPU | 277 | 36.8 s | 311 ms (full-text search) |
 | 2026-11-18 | single node, 4 vCPU; enrichment, in process | +12 µs per event with 100k indicators (request acceptance only was timed live; see the correction) | — | — |
 | 2026-11-28 | single node, 4 vCPU; promoted attributes, 30 analyst questions, 100 M rows | — | — | over 5 s: 14 → 5 of 30; attrs questions 2.5–10× faster |

@@ -7,6 +7,36 @@ upgrade.
 
 ## [Unreleased]
 
+### Changed
+
+- **Ingest speed**: one tenant on one 4-vCPU host now goes through storage and
+  detection at 1,869 events/s (was 622/s): rules an event can't match for
+  lack of fields are skipped (identical matches on every shipped rule and
+  event), field names are mapped once, alert logs converted once per batch,
+  ClickHouse write clients pooled, and session activity written at most
+  every 5 minutes instead of a mutation per request
+  ([benchmarks](docs/benchmarks/README.md#ingest-speed-2026-11-30)).
+- **Detection on Windows events**: every required selection's equalities are
+  indexed, and required suffixes, prefixes and substrings are checked before a
+  rule is evaluated; the index is cached per set of detections. 500 Windows
+  events x 1,924 rules: 2.33 -> 1.03 s, identical matches. One tenant now
+  goes through detection at 2,045 events/s on one worker (2,220/s spread over
+  two). Alert rule state is written once a minute for quiet evaluations; the
+  storage-quota job no longer scans the log table.
+- **Windows ingest benchmark**: `ingest_bench.py --events windows
+  --install-pack` sends raw Windows events through the windows pack's
+  pipeline and rules (828 events/s through detection on one worker). A
+  tenant's rule list is kept for 5 s (`LOGFORGE_SIGMA_RULES_LOCAL_TTL_S`) and
+  prepared once.
+
+### Fixed
+
+- **Log batches with a null field were lost**: a pipeline that sets a field to
+  null (the windows pack's `src_ip` for events without an IP) failed the whole
+  batch's insert, and the batch was skipped after its retries. Null fields are
+  written as empty values, and a message skipped after its retry budget is
+  kept in `$LOGFORGE_DLQ_DIR/skipped/`.
+
 ### Added
 
 - **Separate ingest workers** (`LOGFORGE_ROLE=api|worker|all`): an

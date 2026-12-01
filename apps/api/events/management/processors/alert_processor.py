@@ -21,6 +21,10 @@ from constants.alert_constants import (
 
 logger = logging.getLogger(__name__)
 
+
+RULE_STATE_EVERY_S = 60
+_rule_state_pending: Dict[tuple, list] = {}
+
 class AlertProcessor:
     """
     Main alert processing engine that coordinates rule matching and alert generation.
@@ -79,25 +83,26 @@ class AlertProcessor:
                 logger.debug(f"No logs to process for customer {customer_id}")
                 return True
 
-            # Convert log data to LogEntry objects if needed
-            logs = await self._prepare_logs(logs_data)
-
-            logger.info(f"🚨 Processing {len(logs)} logs for alert matching (customer: {customer_id})")
-
-            # Get alert rules for customer from cache
+            # The tenant's alert rules first: without any, the logs needn't be converted at all.
             rules = await self.cache_manager.get_customer_rules(customer_id)
 
             if not rules:
                 logger.debug(f"No alert rules found for customer {customer_id}")
                 return True
 
+            # Convert log data to LogEntry objects, and those to the dicts the matchers read, once per batch
+            # (not once per rule: matchers only read them).
+            logs = await self._prepare_logs(logs_data)
+            log_dicts = [self._logentry_to_dict(log) for log in logs]
+
+            logger.info(f"🚨 Processing {len(logs)} logs for alert matching (customer: {customer_id})")
             logger.debug(f"Evaluating {len(rules)} alert rules for customer {customer_id}")
 
             # Process each rule against the logs
             matches_found = 0
             for rule in rules:
                 try:
-                    if await self._process_single_rule(rule, logs, customer_id):
+                    if await self._process_single_rule(rule, logs, customer_id, log_dicts=log_dicts):
                         matches_found += 1
                 except Exception as e:
                     logger.error(f"Error processing rule {rule.get('id')}: {e}")
@@ -138,7 +143,8 @@ class AlertProcessor:
 
         return logs
 
-    async def _process_single_rule(self, rule: Dict[str, Any], logs: List[LogEntry], customer_id: str) -> bool:
+    async def _process_single_rule(self, rule: Dict[str, Any], logs: List[LogEntry], customer_id: str,
+                                   log_dicts: Optional[List[Dict[str, Any]]] = None) -> bool:
         """
         Process a single alert rule against the log batch.
 
@@ -173,8 +179,9 @@ class AlertProcessor:
                 logger.error(f"No matcher available for rule type: {rule_type}")
                 return False
 
-            # Convert LogEntry objects to dictionaries for matching
-            log_dicts = [self._logentry_to_dict(log) for log in logs]
+            # Convert LogEntry objects to dictionaries for matching (unless the batch already did)
+            if log_dicts is None:
+                log_dicts = [self._logentry_to_dict(log) for log in logs]
 
             # Check if rule matches
             logger.debug(f"Evaluating rule {rule_id} ({rule_name}) of type {rule_type}")
@@ -416,6 +423,17 @@ class AlertProcessor:
         try:
             from dao.alert_dao import AlertDAO
             import json
+            import time
+
+            # A quiet evaluation (evaluated, nothing triggered) is counted here and written at most once per
+            # RULE_STATE_EVERY_S per rule, with every evaluation since: it was a read and a write of the rule's
+            # state on every batch. A trigger or a failure is written at once, with the pending count.
+            key = (rule_id, customer_id)
+            pending = _rule_state_pending.setdefault(key, [0, 0.0])  # [evaluations not yet written, last write]
+            pending[0] += 1
+            if not triggered and evaluation_success and time.monotonic() - pending[1] < RULE_STATE_EVERY_S:
+                return
+            evaluations, pending[0], pending[1] = pending[0], 0, time.monotonic()
 
             alert_dao = AlertDAO()
 
@@ -429,7 +447,7 @@ class AlertProcessor:
                 'rule_id': rule_id,
                 'customer_id': customer_id,
                 'last_evaluation': now,
-                'evaluation_count': (current_state.get('evaluation_count', 0) if current_state else 0) + 1,
+                'evaluation_count': (current_state.get('evaluation_count', 0) if current_state else 0) + evaluations,
                 'consecutive_failures': 0 if evaluation_success else (current_state.get('consecutive_failures', 0) if current_state else 0) + 1,
                 'updated_at': now
             }

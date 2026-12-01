@@ -151,3 +151,6 @@ tests/eval/ai/results/
 
 # Local Playwright config overrides (not shared)
 *.local.config.ts
+
+# Dead-letter files the API and workers write at runtime (LOGFORGE_DLQ_DIR defaults to ./dlq)
+apps/api/dlq/

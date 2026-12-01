@@ -47,6 +47,13 @@ class FieldMapper:
         # Create reverse mapping: customer_field -> standard_field
         self.reverse_mapping = self._build_reverse_mapping()
 
+        # The configuration doesn't change after loading, so a field name's mapping is worked out once:
+        # (name, product hint) -> (standard field or None, match type). Bounded: names come from callers.
+        self._name_memo: Dict[Tuple[str, Optional[str]], Tuple[Optional[str], str]] = {}
+        self._event_patterns = [
+            (event_type, [re.compile(p) for p in patterns])
+            for event_type, patterns in (self.value_mappings.get("event_type_patterns") or {}).items()]
+
         logger.info(f"Field mapper initialized with {len(self.field_mappings)} standard fields")
 
     def _load_config(self) -> Dict[str, Any]:
@@ -134,7 +141,20 @@ class FieldMapper:
             unmapped_fields=unmapped_fields
         )
 
+    _NAME_MEMO_MAX = 50_000
+
     def _map_single_field(self, field_name: str, product_hint: Optional[str] = None) -> Tuple[Optional[str], str]:
+        """The mapping of a field name (_map_field_name), worked out once per name."""
+        key = (field_name, product_hint)
+        hit = self._name_memo.get(key)
+        if hit is None:
+            hit = self._map_field_name(field_name, product_hint)
+            if len(self._name_memo) >= self._NAME_MEMO_MAX:
+                self._name_memo.clear()
+            self._name_memo[key] = hit
+        return hit
+
+    def _map_field_name(self, field_name: str, product_hint: Optional[str] = None) -> Tuple[Optional[str], str]:
         """
         Map a single field name to standard field
 
@@ -184,8 +204,14 @@ class FieldMapper:
         """
         field_lower = field_name.lower()
 
-        # Common patterns to try
-        patterns = [
+        for pattern, replacement in self._NAME_PATTERNS:
+            modified_field = pattern.sub(replacement, field_lower)
+            if modified_field != field_lower and modified_field in self.reverse_mapping:
+                return self.reverse_mapping[modified_field]
+
+        return None
+
+    _NAME_PATTERNS = [(re.compile(p), r) for p, r in [
             # Remove common prefixes/suffixes
             (r'^(log_|event_|audit_)', ''),
             (r'(_log|_event|_audit)$', ''),
@@ -201,14 +227,7 @@ class FieldMapper:
             (r'cmd', 'command'),
             (r'proc', 'process'),
             (r'usr', 'user'),
-        ]
-
-        for pattern, replacement in patterns:
-            modified_field = re.sub(pattern, replacement, field_lower)
-            if modified_field != field_lower and modified_field in self.reverse_mapping:
-                return self.reverse_mapping[modified_field]
-
-        return None
+        ]]
 
     def _transform_field_value(self, field_name: str, value: Any) -> Any:
         """
@@ -294,13 +313,11 @@ class FieldMapper:
             return
 
         # Apply event type patterns
-        event_patterns = self.value_mappings.get("event_type_patterns", {})
-        for event_type, patterns in event_patterns.items():
+        for event_type, patterns in self._event_patterns:
             for pattern in patterns:
-                if re.search(pattern, message_content):
+                if pattern.search(message_content):
                     mapped_fields["event_type"] = event_type
                     stats["pattern_matches"] += 1
-                    logger.debug(f"Detected event_type '{event_type}' from message pattern: {pattern}")
                     return
 
     def get_mapping_summary(self) -> Dict[str, Any]:

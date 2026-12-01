@@ -155,6 +155,7 @@ services:
       # The API and ingest gateway; the ingest-worker service processes what it
       # queues (docs/deployment.md#api-and-ingest-workers). `all` runs both here.
       - LOGFORGE_ROLE=${LOGFORGE_API_ROLE:-api}
+      - LOGFORGE_SPREAD_TENANTS=${LOGFORGE_SPREAD_TENANTS:-}  # docs/deployment.md: spread a tenant over workers
       - MIGRATIONS_DIR=/migrations
       - CLICKHOUSE_HOST=clickhouse
       - CLICKHOUSE_PORT=8123
@@ -209,6 +210,8 @@ services:
     environment:
       - PYTHONPATH=/app
       - LOGFORGE_ROLE=worker
+      - LOGFORGE_SPREAD_TENANTS=${LOGFORGE_SPREAD_TENANTS:-}
+      - CORRELATION_STATE=${CORRELATION_STATE:-memory}
       - MIGRATIONS_DIR=/migrations
       - CLICKHOUSE_HOST=clickhouse
       - CLICKHOUSE_PORT=8123

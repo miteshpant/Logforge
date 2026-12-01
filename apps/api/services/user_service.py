@@ -16,6 +16,28 @@ from constants.database_constants import STATUS_ACTIVE, STATUS_INACTIVE, STATUS_
 
 logger = structlog.get_logger()
 
+
+SESSION_ACTIVITY_EVERY_S = 300
+_activity_written: dict = {}
+
+
+def _activity_due(token: str, now: float = None) -> bool:
+    """Whether this session's last_activity should be written now (at most once per SESSION_ACTIVITY_EVERY_S
+    per session in this process). The table of last writes is bounded."""
+    import time as _time
+
+    now = _time.monotonic() if now is None else now
+    last = _activity_written.get(token)
+    if last is not None and now - last < SESSION_ACTIVITY_EVERY_S:
+        return False
+    if len(_activity_written) >= 10_000:
+        for stale in [t for t, at in _activity_written.items() if now - at >= SESSION_ACTIVITY_EVERY_S]:
+            del _activity_written[stale]
+        if len(_activity_written) >= 10_000:
+            _activity_written.clear()
+    _activity_written[token] = now
+    return True
+
 class UserService:
     """Service layer for user management with proper database operations"""
     
@@ -574,9 +596,13 @@ class UserService:
                 session_data = await self.user_dao.get_session(token)
                 
                 if session_data and session_data["status"] == SessionStatus.ACTIVE.value:
-                    # Update last activity in database asynchronously without blocking
-                    import asyncio
-                    asyncio.create_task(self._update_session_activity_async(token))
+                    # Update last activity in database asynchronously without blocking, at most once per
+                    # SESSION_ACTIVITY_EVERY_S per session: in ClickHouse the update is a mutation that rewrites
+                    # data parts, and it ran on every request. Idle sign-out doesn't read it (access/policy.py
+                    # keeps its own clock); it's what the sessions list shows.
+                    if _activity_due(token):
+                        import asyncio
+                        asyncio.create_task(self._update_session_activity_async(token))
                     
                     user = await self.get_user_by_id(user_id)
                     if user and user.status == UserStatus.ACTIVE:

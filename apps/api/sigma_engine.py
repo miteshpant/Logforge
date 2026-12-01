@@ -328,6 +328,27 @@ class SigmaConditionEvaluator:
 
     def __init__(self):
         self.field_matcher = SigmaFieldMatcher()
+        self._values = None  # (event, {field: value}) while one event's rules are evaluated
+
+    def begin_event(self, log_entry: Dict[str, Any]) -> None:
+        """Keep field values for `log_entry` until end_event(): its rules read the same fields many times, and
+        a lookup only reads the event. The cache holds the event itself and is used only for that object, so
+        batches evaluated concurrently with one evaluator still get exact values (just uncached)."""
+        self._values = (log_entry, {})
+
+    def end_event(self) -> None:
+        self._values = None
+
+    def _get_field_value(self, log_entry: Dict[str, Any], field_name: str) -> Any:
+        values = getattr(self, "_values", None)
+        if values is not None and values[0] is log_entry:
+            cache = values[1]
+            try:
+                return cache[field_name]
+            except KeyError:
+                value = cache[field_name] = self._lookup_field_value(log_entry, field_name)
+                return value
+        return self._lookup_field_value(log_entry, field_name)
 
     def evaluate_selection(self, log_entry: Dict[str, Any], selection: Dict[str, Any]) -> Tuple[bool, Dict[str, Any]]:
         """
@@ -372,7 +393,7 @@ class SigmaConditionEvaluator:
             logger.error(f"Error evaluating selection: {e}")
             return False, {}
 
-    def _get_field_value(self, log_entry: Dict[str, Any], field_name: str) -> Any:
+    def _lookup_field_value(self, log_entry: Dict[str, Any], field_name: str) -> Any:
         """
         Get a field value from a log entry, supporting nested fields
 
@@ -421,51 +442,86 @@ class SigmaConditionEvaluator:
 class _RuleIndex:
     """Rules by the plain values every match of theirs needs.
 
-    When a rule's condition is `X and ...` (X an identifier), every match satisfies selection X; its keys without a
-    modifier (`service: windows`, `attrs.event_id: [12, 13]`) are equalities, compared as the matcher does
-    (lower-cased strings). Rules are grouped by those field names and indexed by the values, so an event is only
-    matched against the rules whose required equalities it meets, plus the rules without any. Source pack rules
-    (sigmahq_import) all start with such a selection. A candidate is still evaluated in full."""
+    A selection is required when the condition is false whenever it is (`lf_source and (selection)` requires
+    both). The keys of required selections without a modifier (`service: windows`, `attrs.event_id: [12, 13]`)
+    are equalities, compared as the matcher does (lower-cased strings). Rules are grouped by those field names
+    and indexed by the values, so an event is only matched against the rules whose required equalities it meets,
+    plus the rules without any. Source pack rules (sigmahq_import) all start with such a selection. Candidates
+    then go through _PresenceFilter (fields) and _AnchorFilter (required suffixes, prefixes and substrings); what
+    is left is still evaluated in full."""
 
     MAX_COMBINATIONS = 64
 
     def __init__(self, compiled_rules):
+        """Built from `compiled_rules` ([(rule dict, SigmaRule)]) and bound to them. The structure holds rule
+        positions only and depends only on each rule's detection, so for_batch() can reuse it for a later batch
+        with the same detections, bound to that batch's rule objects."""
         from itertools import product
 
-        from sigma_condition import required_selection
-
-        self.groups: Dict[tuple, Dict[tuple, list]] = {}
-        self.unindexed: list = []
+        self.groups: Dict[tuple, Dict[tuple, list]] = {}  # fields -> values -> positions
+        self._unindexed: list = []  # positions
         for position, (rule_dict, rule) in enumerate(compiled_rules):
-            entry = (position, rule_dict, rule)
+            entry = position
             detection = getattr(rule, "detection", None) or {}
-            name = required_selection(str(detection.get("condition", "selection")))
-            block = detection.get(name) if name else None
-            keys = {}
-            if isinstance(block, dict):
+            keys: Dict[str, set] = {}
+            for block in _required_blocks(detection):
                 for field_name, value in block.items():
                     values = value if isinstance(value, list) else [value]
                     if "|" in str(field_name) or not values or any(
                             v is None or isinstance(v, (dict, list, bool)) or not str(v)
                             or any(c in str(v) for c in "<>") for v in values):
                         continue
-                    keys[str(field_name)] = sorted({str(v).lower() for v in values})
-            combos = 1
-            for values in keys.values():
-                combos *= len(values)
-            if not keys or combos > self.MAX_COMBINATIONS:
-                self.unindexed.append(entry)
+                    lowered = {str(v).lower() for v in values}
+                    # The same field in two required selections: the event's value must be in both.
+                    both = keys[str(field_name)] & lowered if str(field_name) in keys else lowered
+                    keys[str(field_name)] = both or keys.get(str(field_name), lowered)
+            # Too many value combinations: leave out the fields with the most values (still necessary keys).
+            while keys and _combinations(keys) > self.MAX_COMBINATIONS:
+                del keys[max(keys, key=lambda f: (len(keys[f]), f))]
+            keys = {f: sorted(v) for f, v in keys.items()}
+            if not keys:
+                self._unindexed.append(entry)
                 continue
             fields = tuple(sorted(keys))
             table = self.groups.setdefault(fields, {})
             for combo in product(*(keys[f] for f in fields)):
                 table.setdefault(combo, []).append(entry)
 
+        # Unindexed rules are filtered per set of absent fields (one lookup per event); the indexed rules an
+        # event hits, one by one.
+        self.presence = _PresenceFilter(compiled_rules, memo_positions=set(self._unindexed))
+        self.anchors = _AnchorFilter(compiled_rules)
+        self.entries = [(i, d, r) for i, (d, r) in enumerate(compiled_rules)]
+
+    _CACHE: Dict[tuple, "_RuleIndex"] = {}
+    _CACHE_MAX = 32
+
+    @classmethod
+    def for_batch(cls, compiled_rules) -> "_RuleIndex":
+        """The index for these rules: built once per set of detections (in order) and kept, then bound to this
+        batch's rule objects, so a changed title or severity is never served from an older batch. Building it
+        for ~1,900 rules takes ~0.2 s, once per batch before."""
+        key = tuple(json.dumps(getattr(r, "detection", None), sort_keys=True, default=str) for _, r in compiled_rules)
+        index = cls._CACHE.get(key)
+        if index is None:
+            index = cls(compiled_rules)
+            if len(cls._CACHE) >= cls._CACHE_MAX:
+                cls._CACHE.clear()
+            cls._CACHE[key] = index
+        bound = object.__new__(cls)
+        bound.__dict__.update(index.__dict__)
+        bound.entries = [(i, d, r) for i, (d, r) in enumerate(compiled_rules)]
+        return bound
+
+    @property
+    def unindexed(self) -> list:
+        return [self.entries[p] for p in self._unindexed]
+
     def candidates(self, event, get_value) -> list:
-        """The rules to evaluate on `event`, in their original order."""
-        if not self.groups:
-            return self.unindexed
-        found = list(self.unindexed)
+        """The rules to evaluate on `event`, in their original order, without those the event can't match
+        for lack of fields (_PresenceFilter) or for a required suffix, prefix or substring (_AnchorFilter)."""
+        _, unindexed = self.presence.for_event(event, get_value, self._unindexed)
+        hits = []
         for fields, table in self.groups.items():
             values = []
             for f in fields:
@@ -474,9 +530,246 @@ class _RuleIndex:
                     break
                 values.append(str(v).lower())
             else:
-                found.extend(table.get(tuple(values), ()))
-        found.sort(key=lambda e: e[0])
-        return found
+                hits.extend(table.get(tuple(values), ()))
+        if hits and self.anchors.rules:
+            hits = self.anchors.keep(hits, event, get_value)
+        found = list(unindexed) + (self.presence.keep(hits, event, get_value) if hits else [])
+        if unindexed and self.anchors.rules:
+            found = self.anchors.keep(found, event, get_value)
+        found.sort()
+        return [self.entries[p] for p in found]
+
+
+def _combinations(keys) -> int:
+    n = 1
+    for values in keys.values():
+        n *= len(values)
+    return n
+
+
+def _required_blocks(detection) -> list:
+    """The selection blocks (mappings) every match of the rule satisfies: those whose being false makes the
+    condition false (_kleene). None when the condition doesn't parse or names undefined selections."""
+    from sigma_condition import SigmaConditionError, parse_condition
+
+    names = [n for n, b in detection.items() if n != "condition" and isinstance(b, (dict, list))]
+    try:
+        ast = parse_condition(str(detection.get("condition", "selection")))
+    except SigmaConditionError:
+        return []
+    if not names or any(n not in names for n in ast.identifiers()):
+        return []
+    return [detection[n] for n in names if isinstance(detection[n], dict) and _kleene(ast, names, {n}) is False]
+
+
+class _AnchorFilter:
+    """Rules an event can't match because a required key's suffix, prefix or substring isn't in its value.
+
+    An anchor is a key of a required selection (_required_blocks) with `endswith`, `startswith` or `contains`
+    (optionally `|all`) on string values: the matcher lower-cases both sides and needs one value (all values
+    with `|all`) to end, start, or be found in the field's value. An anchor passes when one of its needles is
+    found, the needles being its values, or for `|all` its longest value (necessary, not sufficient). A rule
+    whose anchor doesn't pass is dropped; the rest are evaluated in full. Needles are looked up per field and
+    operator: suffixes and prefixes by length in a table, substrings through a trigram index then `in`. A key
+    with an empty value (or a substring shorter than a trigram) isn't an anchor."""
+
+    GRAM = 3
+
+    def __init__(self, compiled_rules):
+        self.rules: Dict[int, tuple] = {}  # position -> anchor ids, all of which must pass
+        ids: Dict[tuple, int] = {}
+        # (field, op) -> needle structure: suffix/prefix: {length: {needle: {anchor ids}}};
+        # contains: {gram: {needle: {anchor ids}}}
+        self.tables: Dict[tuple, Dict] = {}
+        self._field_of: Dict[int, str] = {}
+        for position, (_, rule) in enumerate(compiled_rules):
+            anchors = []
+            for block in _required_blocks(getattr(rule, "detection", None) or {}):
+                for key, expected in block.items():
+                    base, _, op = str(key).partition("|")
+                    require_all = op.endswith("|all")
+                    op = op[:-len("|all")] if require_all else op
+                    if op not in ("endswith", "startswith", "contains"):
+                        continue
+                    values = expected if isinstance(expected, list) else [expected]
+                    if not values or not all(isinstance(v, str) for v in values):
+                        continue
+                    needles = [v.lower() for v in values]
+                    if require_all:
+                        needles = [max(needles, key=len)]
+                    shortest = self.GRAM if op == "contains" else 1
+                    if any(len(n) < shortest for n in needles):
+                        continue
+                    anchor = (base, op, tuple(sorted(set(needles))))
+                    if anchor not in ids:
+                        ids[anchor] = len(ids)
+                        self._add(anchor, ids[anchor])
+                    anchors.append(ids[anchor])
+            if anchors:
+                self.rules[position] = tuple(sorted(set(anchors)))
+
+    def _add(self, anchor, anchor_id) -> None:
+        field, op, needles = anchor
+        self._field_of[anchor_id] = field
+        table = self.tables.setdefault((field, op), {})
+        for needle in needles:
+            key = needle[:self.GRAM] if op == "contains" else len(needle)
+            table.setdefault(key, {}).setdefault(needle, set()).add(anchor_id)
+
+    def passing(self, event, get_value, fields=None) -> set:
+        """The anchors `event` passes (only those on `fields`, when given)."""
+        out: set = set()
+        for (field, op), table in self.tables.items():
+            if fields is not None and field not in fields:
+                continue
+            value = get_value(event, field)
+            if value is None:
+                continue  # the matcher fails every key on an absent field
+            text = str(value).lower()
+            if op == "endswith":
+                for length, needles in table.items():
+                    hit = needles.get(text[-length:]) if len(text) >= length else None
+                    if hit:
+                        out |= hit
+            elif op == "startswith":
+                for length, needles in table.items():
+                    hit = needles.get(text[:length]) if len(text) >= length else None
+                    if hit:
+                        out |= hit
+            else:
+                grams = {text[i:i + self.GRAM] for i in range(len(text) - self.GRAM + 1)}
+                for gram in grams & table.keys():
+                    for needle, hit in table[gram].items():
+                        if needle in text:
+                            out |= hit
+        return out
+
+    def keep(self, entries, event, get_value) -> list:
+        """`entries` without the rules whose anchors `event` doesn't all pass."""
+        anchored = [self.rules[p] for p in entries if p in self.rules]
+        if not anchored:
+            return entries
+        ok = self.passing(event, get_value, {self._field_of[a] for ids in anchored for a in ids})
+        return [p for p in entries if p not in self.rules or all(a in ok for a in self.rules[p])]
+
+
+class _PresenceFilter:
+    """Rules an event can't match because it lacks fields every match needs.
+
+    A selection block needs a field when the matcher, given no value (what the evaluator gets for an absent field),
+    says no for that key: `command_line|contains: x` needs command_line, `field: null` doesn't. Which selections
+    can't match follows from the event's absent fields; the condition is then evaluated in three-valued logic
+    (false, true, unknown), so `not`, `1 of` and `all of` stay sound, and a rule is dropped only when its condition
+    is false whatever its other selections do. Values are looked up with the evaluator's own lookup, so a field
+    is absent here exactly when the evaluator would see None. Events of one source share their absent fields:
+    the result is kept per set of absent fields. A rule whose condition doesn't parse, or with a block that isn't
+    a mapping, is never dropped (it's evaluated, and reported, as before)."""
+
+    MEMO = 4096
+
+    def __init__(self, compiled_rules, memo_positions=None):
+        """`memo_positions`: the rules filtered per set of absent fields (for_event), by default all; the others
+        are checked one by one (keep)."""
+        from sigma_condition import SigmaConditionError, parse_condition
+
+        matcher = SigmaFieldMatcher()
+        self.rules = []  # (position, condition AST, selection names, {selection: needed fields})
+        fields = set()
+        for position, (_, rule) in enumerate(compiled_rules):
+            detection = getattr(rule, "detection", None) or {}
+            names = [n for n, b in detection.items() if n != "condition" and isinstance(b, (dict, list))]
+            try:
+                ast = parse_condition(str(detection.get("condition", "selection")))
+            except SigmaConditionError:
+                continue
+            if not names or any(n not in names for n in ast.identifiers()):
+                continue
+            needs = {}
+            for name in names:
+                block = detection[name]
+                if not isinstance(block, dict):
+                    continue
+                need = set()
+                for key, expected in block.items():
+                    base, _, op = str(key).partition("|")
+                    try:
+                        if not matcher.match_field(None, expected, op or "eq"):
+                            need.add(base)
+                    except Exception:
+                        pass  # undecided: not needed
+                if need:
+                    needs[name] = frozenset(need)
+            if needs:
+                self.rules.append((position, ast, names, needs))
+                if memo_positions is None or position in memo_positions:
+                    fields |= {f for need in needs.values() for f in need}
+        self.by_position = {r[0]: r for r in self.rules}
+        if memo_positions is not None:
+            self.rules = [r for r in self.rules if r[0] in memo_positions]
+        self.fields = sorted(fields)
+        self._memo: Dict[frozenset, tuple] = {}
+        self._verdicts: Dict[tuple, bool] = {}  # (position, failed selections) -> the rule can still match
+
+    def for_event(self, event, get_value, unindexed) -> tuple:
+        """(positions of the rules `event` can't match, `unindexed` without them)."""
+        if not self.rules:
+            return frozenset(), unindexed
+        absent = frozenset(f for f in self.fields if get_value(event, f) is None)
+        hit = self._memo.get(absent)
+        if hit is None:
+            impossible = frozenset(
+                position for position, ast, names, needs in self.rules
+                if _kleene(ast, names, {n for n, need in needs.items() if need & absent}) is False)
+            hit = (impossible, [p for p in unindexed if p not in impossible] if impossible else unindexed)
+            if len(self._memo) >= self.MEMO:
+                self._memo.clear()
+            self._memo[absent] = hit
+        return hit
+
+    def keep(self, entries, event, get_value) -> list:
+        """`entries` without the rules `event` can't match for lack of fields, checked rule by rule."""
+        out = []
+        for entry in entries:
+            rule = self.by_position.get(entry)
+            if rule is not None:
+                position, ast, names, needs = rule
+                failed = frozenset(n for n, need in needs.items() if any(get_value(event, f) is None for f in need))
+                if failed:
+                    key = (position, failed)
+                    verdict = self._verdicts.get(key)
+                    if verdict is None:
+                        if len(self._verdicts) >= self.MEMO * 4:
+                            self._verdicts.clear()
+                        verdict = self._verdicts[key] = _kleene(ast, names, failed) is not False
+                    if not verdict:
+                        continue
+            out.append(entry)
+        return out
+
+
+def _kleene(node, names, failed) -> Optional[bool]:
+    """The condition's value when the selections in `failed` are false and the others unknown: True, False, or
+    None (unknown). Quantifiers as Quantifier.evaluate: no target is false."""
+    from sigma_condition import And, Identifier, Not, Or, Quantifier
+
+    if isinstance(node, Identifier):
+        return False if node.name in failed else None
+    if isinstance(node, Not):
+        v = _kleene(node.operand, names, failed)
+        return None if v is None else not v
+    if isinstance(node, (And, Or)):
+        values = (_kleene(node.left, names, failed), _kleene(node.right, names, failed))
+    elif isinstance(node, Quantifier):
+        targets = node._targets(names)
+        if not targets:
+            return False
+        values = tuple(False if t in failed else None for t in targets)
+        node = And if node.mode == "all" else Or
+    else:
+        return None
+    if node is And or isinstance(node, And):
+        return False if False in values else (True if all(v is True for v in values) else None)
+    return True if True in values else (False if all(v is False for v in values) else None)
 
 
 def compile_correlation_rules(correlation_dicts, count_rules):
@@ -649,37 +942,10 @@ class SigmaRuleEngine:
 
             # Separate rules: correlation rules (Sigma correlation format),
             # count() rules and per-event rules.
-            count_rules = []
-            simple_rules = []
-            correlation_dicts = []
-
-            for rule_dict in rules:
-                if rule_dict.get('correlation'):
-                    correlation_dicts.append(rule_dict)
-                    continue
-                detection = rule_dict.get('detection', {})
-                condition = detection.get('condition', 'selection')
-
-                # Check if this is a count-based rule
-                count_condition = CountCondition.parse(condition)
-                if count_condition:
-                    count_rules.append((rule_dict, count_condition))
-                else:
-                    simple_rules.append(rule_dict)
-
-            # Each rule becomes a SigmaRule once per batch, not once per event
-            # (this was ~25% of a batch's CPU with ~300 rules).
-            compiled_rules = []
-            for rule_dict in simple_rules:
-                try:
-                    compiled_rules.append((rule_dict, self._dict_to_sigma_rule(rule_dict)
-                                           if isinstance(rule_dict, dict) else rule_dict))
-                except Exception as e:
-                    logger.error(f"Error compiling rule {rule_dict.get('id', 'unknown')}: {e}")
+            count_rules, simple_rules, correlation_dicts, compiled_rules, rule_index = self._prepare_rules(rules)
 
             correlation_rules, correlation_meta = self._compile_correlations(correlation_dicts, count_rules)
             tuning = await self._tuning(customer_id)
-            rule_index = _RuleIndex(compiled_rules)
 
             for original_log, normalized_log in normalized_logs:
                 # Names of the base rules this event matched (rule `name` and
@@ -688,6 +954,7 @@ class SigmaRuleEngine:
                 # Alerts raised for this event, for correlations over alerts.
                 raised = []
 
+                self.condition_evaluator.begin_event(normalized_log)
                 for _, rule_dict, rule in rule_index.candidates(normalized_log, self.condition_evaluator._get_field_value):
                     try:
                         # Evaluate the rule against the normalized log
@@ -721,6 +988,7 @@ class SigmaRuleEngine:
                     selection = rule_dict.get('detection', {}).get('selection') or {}
                     if selection and self.condition_evaluator.evaluate_selection(normalized_log, selection)[0]:
                         matched_names.add(_count_rule_name(rule_dict))
+                self.condition_evaluator.end_event()
 
                 alerts = []
                 if correlation_rules and matched_names:
@@ -754,6 +1022,45 @@ class SigmaRuleEngine:
         except Exception as e:
             logger.error(f"Error in Sigma rule evaluation: {e}")
             return []
+
+    _PREPARED_MAX = 64
+
+    def _prepare_rules(self, rules) -> tuple:
+        """The batch's rules split (count() rules, per-event rules, correlations), the per-event ones as
+        SigmaRules, and their index. Kept for the same list object: the rule cache hands every batch within its
+        local TTL the same list (sigma_rule_cache.LOCAL_TTL_S), and preparing ~1,900 rules took ~50 ms a batch.
+        The entry holds the list itself, so its id can't be reused while it's kept."""
+        prepared = getattr(self, "_prepared", None)
+        if prepared is None:
+            prepared = self._prepared = {}
+        hit = prepared.get(id(rules))
+        if hit is not None and hit[0] is rules:
+            return hit[1]
+        count_rules, simple_rules, correlation_dicts = [], [], []
+        for rule_dict in rules:
+            if rule_dict.get('correlation'):
+                correlation_dicts.append(rule_dict)
+                continue
+            detection = rule_dict.get('detection', {})
+            count_condition = CountCondition.parse(detection.get('condition', 'selection'))
+            if count_condition:
+                count_rules.append((rule_dict, count_condition))
+            else:
+                simple_rules.append(rule_dict)
+        # Each rule becomes a SigmaRule once, not once per event (~25% of a batch's CPU with ~300 rules).
+        compiled_rules = []
+        for rule_dict in simple_rules:
+            try:
+                compiled_rules.append((rule_dict, self._dict_to_sigma_rule(rule_dict)
+                                       if isinstance(rule_dict, dict) else rule_dict))
+            except Exception as e:
+                logger.error(f"Error compiling rule {rule_dict.get('id', 'unknown')}: {e}")
+        result = (count_rules, simple_rules, correlation_dicts, compiled_rules, _RuleIndex.for_batch(compiled_rules))
+        if isinstance(rules, list):
+            if len(prepared) >= self._PREPARED_MAX:
+                prepared.clear()
+            prepared[id(rules)] = (rules, result)
+        return result
 
     async def _tuning(self, customer_id: str):
         """The tenant's tuning; never lets a tuning failure stop detection."""

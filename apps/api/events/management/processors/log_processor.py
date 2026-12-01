@@ -8,6 +8,8 @@ Moved functions exactly as-is from event_processing.py to preserve functionality
 import asyncio
 import json
 import logging
+import queue
+import sys
 import uuid
 from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
@@ -17,6 +19,17 @@ from models import LogEntry
 
 logger = logging.getLogger(__name__)
 
+
+
+def _str(value, default: str = "") -> str:
+    """A String column's value: `default` for None (a pipeline sets absent fields to null; logs_raw_mt and
+    logs_normalized_mt columns aren't Nullable, and one None failed the whole batch's insert)."""
+    return default if value is None else value
+
+
+def _num(value, default: int = 0):
+    """A number column's value: `default` for None."""
+    return default if value is None else value
 
 def _attrs_json(log) -> str:
     """JSON for logs_raw_mt.attrs: the caller's attributes only.
@@ -42,6 +55,41 @@ def _status(log) -> int:
 # Global config access
 config = None
 
+
+# ClickHouse clients for the write path, reused across batches. Creating one per write cost a connection and two
+# queries (version, settings) each time. A client goes back to the pool unless its write raised; at most
+# _POOL_MAX idle clients are kept. clickhouse_connect clients are used by one coroutine at a time here.
+_POOL: "queue.SimpleQueue" = queue.SimpleQueue()
+_POOL_MAX = 8
+
+
+def _new_client():
+    return get_client(
+        host=config["clickhouse_host"],
+        port=config["clickhouse_port"],
+        username=config["clickhouse_user"],
+        password=config["clickhouse_password"],
+        database=config["clickhouse_database"],
+        send_receive_timeout=120)
+
+
+async def _acquire_client():
+    if not config:
+        return None
+    try:
+        return _POOL.get_nowait()
+    except queue.Empty:
+        return await asyncio.to_thread(_new_client)
+
+
+def _release_client(client) -> None:
+    if client is None:
+        return
+    if sys.exc_info()[0] is None and _POOL.qsize() < _POOL_MAX:
+        _POOL.put(client)
+    else:
+        client.close()
+
 def set_config(app_config):
     """Set the global config for this module"""
     global config
@@ -58,15 +106,7 @@ async def process_log_batch_with_client(logs: List[LogEntry], customer_id: str) 
             return True
 
         # Create ClickHouse client
-        client = await asyncio.to_thread(  # off the event loop (enterprise plan 1.1)
-            get_client,
-            host=config["clickhouse_host"],
-            port=config["clickhouse_port"],
-            username=config["clickhouse_user"],
-            password=config["clickhouse_password"],
-            database=config["clickhouse_database"],
-            send_receive_timeout=120
-        ) if config else None
+        client = await _acquire_client()  # pooled; created off the event loop (enterprise plan 1.1)
 
         if not client:
             logger.error("Failed to create ClickHouse client")
@@ -77,7 +117,7 @@ async def process_log_batch_with_client(logs: List[LogEntry], customer_id: str) 
             await process_log_batch_internal(logs, client, customer_id)
             return True
         finally:
-            client.close()
+            _release_client(client)
 
     except Exception as e:
         logger.error(f"Failed to process log batch for customer {customer_id}: {e}")
@@ -124,8 +164,8 @@ async def process_log_batch_internal(logs: List[LogEntry], client, customer_id: 
             log.span_id or "",  # span_id
             _attrs_json(log),  # attrs: the caller's attributes only
             _status(log),  # status
-            getattr(log, 'src_ip', ''),  # src_ip
-            getattr(log, 'user_id', ''),  # user_id
+            _str(getattr(log, 'src_ip', None)),  # src_ip (None -> '': the column isn't Nullable)
+            _str(getattr(log, 'user_id', None)),  # user_id
             log.ingested_at or datetime.now(timezone.utc),  # ingested_at
             0,  # severity_num (UInt8, default 0)
             16,  # facility (UInt8, default 16)
@@ -168,15 +208,7 @@ async def process_log_batch(logs: List[LogEntry], customer_id: str) -> bool:
             return True
 
         # Create ClickHouse client
-        client = await asyncio.to_thread(  # off the event loop (enterprise plan 1.1)
-            get_client,
-            host=config["clickhouse_host"],
-            port=config["clickhouse_port"],
-            username=config["clickhouse_user"],
-            password=config["clickhouse_password"],
-            database=config["clickhouse_database"],
-            send_receive_timeout=120
-        ) if config else None
+        client = await _acquire_client()  # pooled; created off the event loop (enterprise plan 1.1)
 
         if not client:
             logger.error("Failed to create ClickHouse client")
@@ -197,8 +229,8 @@ async def process_log_batch(logs: List[LogEntry], customer_id: str) -> bool:
                     log.span_id or "",  # span_id
                     _attrs_json(log),  # attrs: the caller's attributes only
                     _status(log),  # status
-                    getattr(log, 'src_ip', ''),  # src_ip
-                    getattr(log, 'user_id', ''),  # user_id
+                    _str(getattr(log, 'src_ip', None)),  # src_ip (None -> '': the column isn't Nullable)
+                    _str(getattr(log, 'user_id', None)),  # user_id
                     log.ingested_at or datetime.now(timezone.utc),  # ingested_at
                     0,  # severity_num (UInt8, default 0)
                     16,  # facility (UInt8, default 16)
@@ -223,7 +255,7 @@ async def process_log_batch(logs: List[LogEntry], customer_id: str) -> bool:
             return True
 
         finally:
-            client.close()
+            _release_client(client)
 
     except Exception as e:
         logger.error(f"Failed to process log batch for customer {customer_id}: {e}")
@@ -286,15 +318,7 @@ async def process_dual_write_optimized(
     
     try:
         # Create single ClickHouse client for both operations
-        client = await asyncio.to_thread(  # off the event loop (enterprise plan 1.1)
-            get_client,
-            host=config["clickhouse_host"],
-            port=config["clickhouse_port"],
-            username=config["clickhouse_user"],
-            password=config["clickhouse_password"],
-            database=config["clickhouse_database"],
-            send_receive_timeout=30  # Reduced timeout for performance
-        ) if config else None
+        client = await _acquire_client()  # pooled; created off the event loop (enterprise plan 1.1)
 
         if not client:
             logger.error("Failed to create ClickHouse client for dual-write")
@@ -309,20 +333,20 @@ async def process_dual_write_optimized(
                 for raw_data in raw_table_data:
                     row = [
                         raw_data.get("ts", datetime.now(timezone.utc)),
-                        raw_data.get("host", ""),
-                        raw_data.get("service", "unknown"),
-                        raw_data.get("level", "info"),
-                        raw_data.get("msg", ""),
-                        raw_data.get("trace_id", ""),
-                        raw_data.get("span_id", ""),
+                        _str(raw_data.get("host"), ""),
+                        _str(raw_data.get("service"), "unknown"),
+                        _str(raw_data.get("level"), "info"),
+                        _str(raw_data.get("msg"), ""),
+                        _str(raw_data.get("trace_id"), ""),
+                        _str(raw_data.get("span_id"), ""),
                         json.dumps(raw_data.get("attrs", {}), default=str),
-                        raw_data.get("status", 0),
-                        raw_data.get("src_ip", ""),
-                        raw_data.get("user_id", ""),
+                        _num(raw_data.get("status"), 0),
+                        _str(raw_data.get("src_ip"), ""),
+                        _str(raw_data.get("user_id"), ""),
                         raw_data.get("ingested_at", datetime.now(timezone.utc)),
-                        raw_data.get("severity_num", 0),
-                        raw_data.get("facility", 16),
-                        raw_data.get("parser_version", "smart_v1"),
+                        _num(raw_data.get("severity_num"), 0),
+                        _num(raw_data.get("facility"), 16),
+                        _str(raw_data.get("parser_version"), "smart_v1"),
                         customer_id
                     ]
                     raw_rows.append(row)
@@ -361,17 +385,17 @@ async def process_dual_write_optimized(
                         ts_value,  # ts
                         ts_value.date(),  # date (derived from ts)
                         ts_value.hour,  # hour (derived from ts)
-                        norm_data.get("host", ""),  # host
-                        norm_data.get("service", "unknown"),  # service
-                        norm_data.get("level", "info"),  # level
-                        norm_data.get("msg", ""),  # msg
-                        norm_data.get("trace_id", ""),  # trace_id
-                        norm_data.get("span_id", ""),  # span_id
-                        norm_data.get("status", 0),  # status
-                        norm_data.get("src_ip", ""),  # src_ip (using normalized field name)
-                        norm_data.get("user", ""),  # user_id (using normalized field name)
-                        norm_data.get("severity_num", 0),  # severity_num
-                        norm_data.get("facility", 16),  # facility
+                        _str(norm_data.get("host"), ""),  # host
+                        _str(norm_data.get("service"), "unknown"),  # service
+                        _str(norm_data.get("level"), "info"),  # level
+                        _str(norm_data.get("msg"), ""),  # msg
+                        _str(norm_data.get("trace_id"), ""),  # trace_id
+                        _str(norm_data.get("span_id"), ""),  # span_id
+                        _num(norm_data.get("status"), 0),  # status
+                        _str(norm_data.get("src_ip"), ""),  # src_ip (using normalized field name)
+                        _str(norm_data.get("user"), ""),  # user_id (using normalized field name)
+                        _num(norm_data.get("severity_num"), 0),  # severity_num
+                        _num(norm_data.get("facility"), 16),  # facility
                         norm_data.get("ingested_at", datetime.now(timezone.utc)),  # ingested_at
                         customer_id  # customer_id
                     ]
@@ -411,7 +435,7 @@ async def process_dual_write_optimized(
             return True
 
         finally:
-            client.close()
+            _release_client(client)
 
     except Exception as e:
         total_time_ms = (datetime.now() - start_time).total_seconds() * 1000
@@ -441,15 +465,7 @@ async def process_normalized_write_only(
     
     try:
         # Create ClickHouse client for normalized write only
-        client = await asyncio.to_thread(  # off the event loop (enterprise plan 1.1)
-            get_client,
-            host=config["clickhouse_host"],
-            port=config["clickhouse_port"],
-            username=config["clickhouse_user"],
-            password=config["clickhouse_password"],
-            database=config["clickhouse_database"],
-            send_receive_timeout=30
-        ) if config else None
+        client = await _acquire_client()  # pooled; created off the event loop (enterprise plan 1.1)
 
         if not client:
             logger.error("Failed to create ClickHouse client for normalized write")
@@ -481,17 +497,17 @@ async def process_normalized_write_only(
                     ts_value,  # ts
                     ts_value.date(),  # date (derived from ts)
                     ts_value.hour,  # hour (derived from ts)
-                    norm_data.get("host", ""),  # host
-                    norm_data.get("service", "unknown"),  # service
-                    norm_data.get("level", "info"),  # level
-                    norm_data.get("msg", ""),  # msg
-                    norm_data.get("trace_id", ""),  # trace_id
-                    norm_data.get("span_id", ""),  # span_id
-                    norm_data.get("status", 0),  # status
-                    norm_data.get("src_ip", ""),  # src_ip (normalized field name from field mapping)
-                    norm_data.get("user", "") or norm_data.get("user_id", ""),  # user_id (field mapping creates 'user', fallback to 'user_id')
-                    norm_data.get("severity_num", 0),  # severity_num
-                    norm_data.get("facility", 16),  # facility
+                    _str(norm_data.get("host"), ""),  # host
+                    _str(norm_data.get("service"), "unknown"),  # service
+                    _str(norm_data.get("level"), "info"),  # level
+                    _str(norm_data.get("msg"), ""),  # msg
+                    _str(norm_data.get("trace_id"), ""),  # trace_id
+                    _str(norm_data.get("span_id"), ""),  # span_id
+                    _num(norm_data.get("status"), 0),  # status
+                    _str(norm_data.get("src_ip"), ""),  # src_ip (normalized field name from field mapping)
+                    _str(norm_data.get("user"), "") or _str(norm_data.get("user_id"), ""),  # user_id (field mapping creates 'user', fallback to 'user_id')
+                    _num(norm_data.get("severity_num"), 0),  # severity_num
+                    _num(norm_data.get("facility"), 16),  # facility
                     ingested_at_value,  # ingested_at
                     customer_id  # customer_id
                 ]
@@ -529,7 +545,7 @@ async def process_normalized_write_only(
             return True
 
         finally:
-            client.close()
+            _release_client(client)
 
     except Exception as e:
         write_time_ms = (datetime.now() - start_time).total_seconds() * 1000
